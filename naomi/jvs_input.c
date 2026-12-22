@@ -59,12 +59,12 @@ int naomi_jvs_read_inputs(s18_inputs_t *out)
     clear_if_pressed(&out->p2, 0x40, jvs.player2.right);
     clear_if_pressed(&out->p2, 0x80, jvs.player2.left);
 
-    /* Player start/service and the cabinet-panel service switch. */
+    /* Player start/service and the cabinet-panel SERVICE switch (MIE PSW2). */
     clear_if_pressed(&out->service, 0x08, jvs.player1.service);
     clear_if_pressed(&out->service, 0x10, jvs.player1.start);
     clear_if_pressed(&out->service, 0x20, jvs.player2.start);
     clear_if_pressed(&out->service, 0x40, jvs.player2.service);
-    clear_if_pressed(&out->service, 0x04, jvs.psw2);
+    clear_if_pressed(&out->service, 0x04, jvs.psw2); /* PSW2 = panel service */
 
     /*
      * Coin bits 0, 1 and 7 remain inactive by design for the initial port.
