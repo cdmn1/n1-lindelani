@@ -79,6 +79,13 @@ The core expects local extracted files through standard C file I/O; it does not 
 - High-byte banks: `mpr-13231.a11`, `mpr-13230.a10`, `mpr-13229.a9`, `epr-13228.a8`.
 - Low-byte banks: `mpr-13224.b11`, `mpr-13223.b10`, `mpr-13222.b9`, `epr-13221.b8`.
 
+The protection MCU and sound board require additional files:
+
+- Protection MCU: `315-5437.ic4` (4 KiB).
+- Sound program/data ROMs: `epr-13225.a4` (128 KiB), `mpr-13219.b4` (256 KiB), `mpr-13220.b5` (256 KiB), and `mpr-13249.b6` (256 KiB).
+
+The sound device allocates a 2 MiB ROM region and its other runtime state on the heap; the MCU device is also heap-allocated. Include these allocations in the target memory high-water measurement. The sound ROM files are read directly into the sound device's allocated ROM area.
+
 The video loader currently reads each file into temporary heap buffers before assembling its persistent tile/sprite data. That creates a startup memory peak above the final resident asset footprint. Measure the actual file sizes and peak allocation on the target, and consider a streaming/chunked loader if the NAOMI 1 memory budget requires it. Do not copy these files into this repository or CI artifacts.
 
 The existing file-loading functions use `fopen`, `fread`, `fseek`, `ftell`, and `fclose`; the port therefore needs a mounted libnaomi-supported filesystem path that can hold the user-supplied data. NetDIMM capacity is storage, not RAM. Decide and document the runtime directory layout only after validating the exact filesystem and access path on the cabinet.
