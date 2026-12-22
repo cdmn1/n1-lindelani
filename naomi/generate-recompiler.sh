@@ -24,6 +24,20 @@ if [ "$actual_moondancer_rev" != "$EXPECTED_MOONDANCER_REV" ]; then
     exit 1
 fi
 
+for patch in moondancer-video-loader.patch moondancer-rom-loader.patch; do
+    patch_path="$SCRIPT_DIR/../patches/$patch"
+    if ! git -C "$DEST" apply --reverse --check "$patch_path" >/dev/null 2>&1; then
+        echo "Required MoonDancer patch is missing or does not match: $patch" >&2
+        echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
+        exit 1
+    fi
+done
+[ -s "$DEST/src/generated_game_empty.c" ] || {
+    echo "The local fixed generated-game fallback is missing from the dependency checkout." >&2
+    echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
+    exit 1
+}
+
 python3 - <<'PY'
 import sys
 if sys.version_info < (3, 10):
