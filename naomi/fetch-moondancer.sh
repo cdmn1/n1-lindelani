@@ -81,9 +81,7 @@ VIDEO_CLEANUP_LOADER_PATCH="$SCRIPT_DIR/../patches/moondancer-video-cleanup-load
 echo "== Video source after load_file cleanup =="
 nl -ba "$DEST/src/video.c" | sed -n "138,156p"
 
-VIDEO_CLEANUP_GUARD_PATCH="$SCRIPT_DIR/../patches/moondancer-video-cleanup-guard.patch"
-(cd "$DEST" && patch --dry-run --fuzz=0 -p1 < "$VIDEO_CLEANUP_GUARD_PATCH")
-(cd "$DEST" && patch --fuzz=0 -p1 < "$VIDEO_CLEANUP_GUARD_PATCH")
+python3 "$SCRIPT_DIR/cleanup-video-duplicate-guard.py" "$DEST/src/video.c"
 
 AUDIO_ALLOC_PATCH="$SCRIPT_DIR/../patches/moondancer-audio-allocation.patch"
 git -C "$DEST" apply --verbose --check "$AUDIO_ALLOC_PATCH"
