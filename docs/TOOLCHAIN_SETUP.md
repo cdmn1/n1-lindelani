@@ -1,0 +1,111 @@
+# Reproducible NAOMI toolchain setup
+
+This is the toolchain bootstrap procedure for the NAOMI 1 port. It follows the official [Softdrink117/libnaomi setup instructions](https://github.com/Softdrink117/libnaomi) and deliberately keeps the compiler/toolchain installation separate from this game repository.
+
+## Host requirements
+
+Use a Linux x86-64 build host. On a Windows machine, a current WSL2 Ubuntu environment is a suitable Linux host; do not try to run the GNU cross-toolchain build directly from PowerShell or a Windows-native shell.
+
+The libnaomi README lists `build-essential`, `texinfo`, `autoconf`, Python 3.6+, and archive utilities (including `unzip`) as minimum prerequisites. Also install the normal download tools (`curl` or `wget`) and Python venv/pip support provided by the distribution.
+
+On Ubuntu/Debian, the baseline packages are:
+
+```sh
+sudo apt update
+sudo apt install build-essential texinfo autoconf unzip curl wget \
+    git python3 python3-venv python3-pip
+```
+
+The build itself should run as the normal user. The toolchain prefix is user-owned and user-writable; avoid running its build commands with `sudo`.
+
+## Build the compiler toolchains
+
+The versions currently specified by libnaomi's setup Makefile are:
+
+| Component | Version | Purpose |
+| --- | ---: | --- |
+| SH-4 GCC | 9.4.0 | NAOMI main CPU |
+| ARM GCC | 8.5.0 | AICA sound CPU |
+| Binutils | 2.34 | Both targets |
+| Newlib | 4.1.0 | SH-4 C runtime |
+| GMP | 6.1.0 | GCC build dependency |
+| MPFR | 3.1.4 | GCC build dependency |
+| MPC | 1.0.3 | GCC build dependency |
+
+The setup Makefile defaults to `/opt/toolchains/naomi`. Create that directory and copy the contents of libnaomi's `setup/` directory into it. Keep the directory user-owned:
+
+```sh
+sudo mkdir -p /opt/toolchains/naomi
+sudo chown "$USER":"$(id -gn)" /opt/toolchains/naomi
+cp -a /path/to/libnaomi/setup/. /opt/toolchains/naomi/
+cd /opt/toolchains/naomi
+./download.sh
+./unpack.sh
+```
+
+Build both target toolchains. The ARM compiler is needed for libnaomi's AICA-side audio binary even though the game itself runs on the SH-4:
+
+```sh
+make makejobs=-j2
+```
+
+The setup Makefile's default parallelism follows the host CPU count. Using `makejobs=-j2` keeps peak build memory and resource use more predictable. Its default `erase=1` removes intermediate build directories after each completed toolchain stage, reducing disk usage. If a stage fails, inspect the corresponding log under `/opt/toolchains/naomi/logs/` before retrying.
+
+GDB is optional for the first compile and is not required to produce a NAOMI ROM. It can be added later with `make gdb`.
+
+After a successful build, activate the environment:
+
+```sh
+source /opt/toolchains/naomi/env.sh
+```
+
+The setup cleanup script deletes downloaded archives, unpacked compiler sources, intermediate build directories and logs. It does **not** remove the installed compilers and libraries under the toolchain prefix. Run it only after confirming the toolchains were installed successfully:
+
+```sh
+./cleanup.sh
+```
+
+## Build and install libnaomi
+
+Clone the upstream libnaomi repository in a separate workspace, activate the toolchain environment, then build its libraries, examples and tests:
+
+```sh
+git clone https://github.com/Softdrink117/libnaomi.git
+cd libnaomi
+source /opt/toolchains/naomi/env.sh
+make makejobs=-j2
+make install
+```
+
+The root `make` creates the Python virtual environment and builds libnaomi plus its supporting libraries. `make install` copies the libraries, headers, linker scripts, Makefile rules and helper tools into `/opt/toolchains/naomi`. The game project's `Makefile` includes the installed `tools/Makefile.base`, which is generated from libnaomi's `Makefile.external.base`.
+
+No optional third-party graphics libraries are required for this port's initial build. Do not run `make -C 3rdparty install` unless a specific required dependency is identified.
+
+## Verify the environment before building the game
+
+In the same shell:
+
+```sh
+source /opt/toolchains/naomi/env.sh
+command -v sh-elf-gcc
+command -v sh-elf-g++
+test -x /opt/toolchains/naomi/tools/pyenv/bin/python3
+test -f /opt/toolchains/naomi/tools/Makefile.base
+```
+
+Then build the current diagnostic ROM:
+
+```sh
+cd /path/to/n1-lindelani/naomi
+make
+```
+
+Expected output is `lindelani.bin`. Preserve the accompanying `build/naomi.elf` locally for symbolized debugging. Do not commit the `build/` directory or upload repeated intermediate artifacts to GitHub Actions.
+
+## Reproducibility and safety notes
+
+- Keep the toolchain and libnaomi checkout outside the game repository; record their exact Git commit IDs when a build is confirmed.
+- The versions above are the versions in libnaomi's setup Makefile, not a claim that a build has already succeeded in this project.
+- Do not place game ROMs, FD1094 keys, decrypted data, generated ROM-derived C files or proprietary assets in the toolchain checkout, CI, or this repository.
+- NetDIMM capacity is storage capacity, not extra NAOMI system RAM.
+- A successful compiler build is only a build milestone. It does not establish that the ROM boots on real NAOMI 1 hardware or that gameplay meets the 57.23 Hz frame budget.
