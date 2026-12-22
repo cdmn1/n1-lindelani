@@ -15,18 +15,18 @@ diff --git a/src/video.c b/src/video.c
 +    int low_len = snprintf(low_path, sizeof(low_path), "%s/%s", dir, low_name);
 +    if (high_len < 0 || (size_t)high_len >= sizeof(high_path) ||
 +        low_len < 0 || (size_t)low_len >= sizeof(low_path)) {
-+        fprintf(stderr, "video: sprite ROM path too long\\n");
++        fprintf(stderr, "video: sprite ROM path too long\n");
 +        return -1;
 +    }
 +
 +    FILE *high = fopen(high_path, "rb");
 +    if (!high) {
-+        fprintf(stderr, "video: cannot open %s\\n", high_path);
++        fprintf(stderr, "video: cannot open %s\n", high_path);
 +        return -1;
 +    }
 +    FILE *low = fopen(low_path, "rb");
 +    if (!low) {
-+        fprintf(stderr, "video: cannot open %s\\n", low_path);
++        fprintf(stderr, "video: cannot open %s\n", low_path);
 +        fclose(high);
 +        return -1;
 +    }
@@ -40,7 +40,7 @@ diff --git a/src/video.c b/src/video.c
 +    if (high_size < 0 || (size_t)high_size != 0x40000 ||
 +        low_size < 0 || (size_t)low_size != 0x40000 ||
 +        fseek(high, 0, SEEK_SET) != 0 || fseek(low, 0, SEEK_SET) != 0) {
-+        fprintf(stderr, "video: invalid sprite ROM size or seek failure\\n");
++        fprintf(stderr, "video: invalid sprite ROM size or seek failure\n");
 +        valid = 0;
 +    }
 +
@@ -48,7 +48,7 @@ diff --git a/src/video.c b/src/video.c
 +    for (size_t offset = 0; valid && offset < 0x40000; offset += sizeof(high_chunk)) {
 +        if (fread(high_chunk, 1, sizeof(high_chunk), high) != sizeof(high_chunk) ||
 +            fread(low_chunk, 1, sizeof(low_chunk), low) != sizeof(low_chunk)) {
-+            fprintf(stderr, "video: short read from sprite ROM pair\\n");
++            fprintf(stderr, "video: short read from sprite ROM pair\n");
 +            valid = 0;
 +            break;
 +        }
@@ -73,7 +73,7 @@ diff --git a/src/video.c b/src/video.c
 -            return -1;
 -        }
 -        if (hs != 0x40000 || ls != 0x40000) {
--            fprintf(stderr, "video: invalid sprite ROM size for bank %d\\n", bank);
+-            fprintf(stderr, "video: invalid sprite ROM size for bank %d\n", bank);
 -            free(h); free(l);
 -            return -1;
 -        }
