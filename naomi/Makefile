@@ -67,9 +67,11 @@ GAME_ROM_FILES := \
 ROMFS_INPUTS := $(addprefix $(ROM_DIR)/,$(GAME_ROM_FILES))
 
 $(ROMFS_BIN): $(ROMFS_INPUTS) check-romset.py ${ROMFSGEN_FILE}
-	@mkdir -p build
 	${VENV_PYTHON3} check-romset.py "$(ROM_DIR)"
-	${ROMFSGEN} $@ "$(ROM_DIR)"
+	@rm -rf build/romfs-root
+	@mkdir -p build/romfs-root
+	cp $(ROMFS_INPUTS) build/romfs-root/
+	${ROMFSGEN} $@ build/romfs-root
 
 CORE_ROMFS_DEP := $(ROMFS_BIN)
 CORE_ROMFS_ARGS := --align-before-data 4 --filedata $(ROMFS_BIN)
