@@ -49,9 +49,11 @@ make -C "$SCRIPT_DIR" -j2 CORE=1 ROM_DIR="$ROM_DIR"
 
 OUTPUT="$SCRIPT_DIR/lindelani.bin"
 [ -s "$OUTPUT" ] || fail "Build completed without producing a non-empty lindelani.bin"
+MAP="$SCRIPT_DIR/build/naomi.map"
+[ -s "$MAP" ] || fail "CORE link did not produce the expected build/naomi.map linker map"
 
 printf '\n%s\n' "== Build result =="
-ls -lh "$OUTPUT"
+ls -lh "$OUTPUT" "$MAP"
 if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$OUTPUT"
 fi
