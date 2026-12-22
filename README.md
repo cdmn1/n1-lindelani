@@ -34,6 +34,19 @@ Key integration seams:
 
 Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the initial toolchain and system-library reference. It provides SH-4 build support plus NAOMI JVS, AICA audio, PowerVR, cart/DIMM and NetDIMM facilities. Pin a known-good revision and toolchain once the first clean build is established.
 
+## First bring-up program
+
+`naomi/main.c` and `naomi/Makefile` are the first native target. They use libnaomi's standard ROM build rules, initialize the NAOMI video system, display a diagnostic screen, and count frames. This deliberately does not include MoonDancer or any game data yet.
+
+After installing libnaomi as described in its README and sourcing the toolchain environment:
+
+```sh
+cd naomi
+make
+```
+
+The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM netboot workflow. The program has not yet been compiled or tested on hardware; the first build must confirm the current libnaomi toolchain and Makefile conventions.
+
 ## Milestones
 
 1. **Native bring-up:** build a minimal NAOMI executable with ROM header/entrypoint; initialize video and display a stable test pattern.
@@ -57,7 +70,9 @@ Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the ini
 
 - [x] Repository scaffold and NAOMI 1 target documented.
 - [x] Initial MoonDancer source architecture audit recorded in [issue #1](https://github.com/cdmn1/n1-lindelani/issues/1).
-- [ ] Minimal NAOMI executable and PowerVR test pattern.
+- [x] Initial libnaomi video bring-up source and Makefile added under `naomi/`.
+- [ ] Compile the first NAOMI binary with the toolchain.
+- [ ] Boot the diagnostic binary on real hardware.
 - [ ] JVS and AICA bring-up.
 - [ ] System 18 core cross-build.
 - [ ] Full game integration and hardware performance validation.
