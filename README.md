@@ -34,6 +34,10 @@ Key integration seams:
 
 Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the toolchain and system-library reference. Its documented setup builds SH-4 GCC 9.4.0, ARM GCC 8.5.0, binutils 2.34 and newlib 4.1.0. Its shared project Makefile defaults to C++11, while MoonDancer requires C++17; `naomi/Makefile` now explicitly selects C++17. libnaomi provides the JVS, AICA ringbuffer, PowerVR/video and POSIX/cart/NetDIMM facilities used by the native host layer. See [docs/PORTING.md](docs/PORTING.md) for porting constraints, [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md) for the pinned core source manifest, and [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) for the reproducible Linux toolchain setup. Run [naomi/prepare-libnaomi.sh](naomi/prepare-libnaomi.sh) against the pinned libnaomi checkout to apply the required audio ringbuffer safety patch before rebuilding libnaomi.
 
+## Host regression suite
+
+After fetching the pinned MoonDancer source checkout, run all seven host-side tests from the repository root with `sh naomi/tests/run-host-tests.sh`. The suite covers JVS mapping, framebuffer conversion, the FD1094 cache, AICA audio buffering, System 18 startup/shutdown, and program/tile/sprite ROM loading. It needs a host C/C++ compiler but does not require the SH-4 toolchain, proprietary ROM files or cabinet hardware. Passing these tests does not establish that the NAOMI executable cross-compiles or runs at full speed.
+
 ## Build modes
 
 The default `make` remains a small diagnostic ROM for initial NAOMI video/NetDIMM bring-up. `make CORE=1` selects the native MoonDancer System 18 runtime, mounts the appended ROMFS and runs the game core. The full runtime and its startup error screen are connected at source level, but no SH-4 cross-build or hardware boot has yet been completed.
