@@ -51,6 +51,10 @@ ROM_PATCH="$SCRIPT_DIR/../patches/moondancer-rom-loader.patch"
 git -C "$DEST" apply --check "$ROM_PATCH"
 git -C "$DEST" apply "$ROM_PATCH"
 
+PROGRAM_PATCH="$SCRIPT_DIR/../patches/moondancer-program-rom-streaming.patch"
+git -C "$DEST" apply --check "$PROGRAM_PATCH"
+git -C "$DEST" apply "$PROGRAM_PATCH"
+
 TILE_PATCH="$SCRIPT_DIR/../patches/moondancer-tile-rom-streaming.patch"
 git -C "$DEST" apply --check "$TILE_PATCH"
 git -C "$DEST" apply "$TILE_PATCH"
@@ -89,4 +93,4 @@ cp "$SCRIPT_DIR/generated_game_empty.c" "$DEST/src/generated_game_empty.c"
 CLEANUP_ON_ERROR=0
 trap - EXIT
 
-echo "MoonDancer core source ready at $DEST ($actual, video/ROM/tile-streaming/audio-allocation patches and decoder $decoder_actual)"
+echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile-streaming/audio-allocation patches and decoder $decoder_actual)"
