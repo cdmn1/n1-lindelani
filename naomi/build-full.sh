@@ -17,6 +17,7 @@ fail() {
 
 command -v sh-elf-gcc >/dev/null 2>&1 || fail "sh-elf-gcc is not on PATH; source /opt/toolchains/naomi/env.sh first"
 command -v sh-elf-g++ >/dev/null 2>&1 || fail "sh-elf-g++ is not on PATH; source /opt/toolchains/naomi/env.sh first"
+command -v sh-elf-nm >/dev/null 2>&1 || fail "sh-elf-nm is not on PATH; source /opt/toolchains/naomi/env.sh first"
 command -v cmake >/dev/null 2>&1 || fail "cmake is required for the pinned headless trace host"
 command -v git >/dev/null 2>&1 || fail "git is required to verify/fetch pinned source dependencies"
 command -v python3 >/dev/null 2>&1 || fail "python3 is required for ROM validation and build tools"
@@ -28,6 +29,10 @@ cmake_minor=$(printf "%s" "$cmake_version" | cut -s -d. -f2)
 [ "$cmake_major" -gt 3 ] || { [ "$cmake_major" -eq 3 ] && [ "${cmake_minor:-0}" -ge 20 ]; } || fail "CMake 3.20 or newer is required (found $cmake_version)"
 [ -n "${NAOMI_BASE:-}" ] || fail "NAOMI_BASE is not set; source libnaomi's env.sh first"
 [ -f "$NAOMI_BASE/tools/Makefile.base" ] || fail "NAOMI_BASE does not point to an installed libnaomi tree"
+[ -n "${NAOMI_SH_BASE:-}" ] || fail "NAOMI_SH_BASE is not set; source libnaomi's env.sh first"
+LIBNAOMI_ARCHIVE="$NAOMI_SH_BASE/lib/libnaomi.a"
+[ -s "$LIBNAOMI_ARCHIVE" ] || fail "Installed libnaomi archive is missing: $LIBNAOMI_ARCHIVE"
+sh-elf-nm "$LIBNAOMI_ARCHIVE" | grep -q 'naomi_audio_ringbuffer_safety_patch_marker' || fail "Installed libnaomi archive does not contain the audio ringbuffer safety patch. Re-run naomi/prepare-libnaomi.sh, then rebuild and reinstall libnaomi."
 
 printf '%s\n' "== Validate local Moonwalker ROM set =="
 python3 "$SCRIPT_DIR/check-romset.py" "$ROM_DIR" || fail "ROM set validation failed"
