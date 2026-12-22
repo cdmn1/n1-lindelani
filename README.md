@@ -45,7 +45,7 @@ cd naomi
 make
 ```
 
-The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM netboot workflow. The program has not yet been compiled or tested on hardware; the first build must confirm the current libnaomi toolchain and Makefile conventions. The optional pinned core checkout and compile-only target are documented in [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md): run `./fetch-moondancer.sh` followed by `make CORE=1 core-objects` from `naomi/` to cross-compile the core without game data. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
+The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM netboot workflow. The program has not yet been compiled or tested on hardware; the first build must confirm the current libnaomi toolchain and Makefile conventions. The optional pinned core checkout and compile-only target are documented in [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md): run `sh fetch-moondancer.sh` followed by `make CORE=1 core-objects` from `naomi/` to cross-compile the core without game data. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
 
 ## Milestones
 
