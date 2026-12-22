@@ -1,0 +1,101 @@
+diff --git a/libnaomi/naomi/maple.h b/libnaomi/naomi/maple.h
+index 0000000..0000000 100644
+--- a/libnaomi/naomi/maple.h
++++ b/libnaomi/naomi/maple.h
+@@
+ int maple_request_jvs_id(uint8_t addr, char *outptr);
+ int maple_request_jvs_buttons(uint8_t addr, jvs_buttons_t *buttons);
++// Send a short raw JVS command through the NAOMI MIE and return the response
++// payload after the JVS report code. The current MIE simple-command transport
++// supports up to four command bytes. Returns 0 on success or -1 on failure.
++int maple_request_jvs_command(uint8_t addr, const uint8_t *command,
++                              unsigned int command_length, uint8_t *response,
++                              unsigned int response_capacity,
++                              unsigned int *response_length);
+ 
+ // The following is meant to be a slightly higher-level API for polling
+diff --git a/libnaomi/maple.c b/libnaomi/maple.c
+index 0000000..0000000 100644
+--- a/libnaomi/maple.c
++++ b/libnaomi/maple.c
+@@
+ int maple_request_jvs_id(uint8_t addr, char *outptr)
+ {
+@@
+     return -1;
+ }
+ 
++/*
++ * Synchronous escape hatch for JVS commands not covered by the optimized
++ * button-read helper. The MIE's simple JVS command packet carries at most
++ * four command bytes. Drain any pipelined button response before issuing the
++ * new command so the response cannot be mistaken for the previous request.
++ */
++int maple_request_jvs_command(uint8_t addr, const uint8_t *command,
++                              unsigned int command_length, uint8_t *response,
++                              unsigned int response_capacity,
++                              unsigned int *response_length)
++{
++    jvs_status_t status;
++    uint8_t *payload;
++    unsigned int payload_length;
++    unsigned int result_length;
++
++    if (!command || command_length == 0 || command_length > 4 ||
++        !response_length || (!response && response_capacity != 0))
++    {
++        return -1;
++    }
++
++    if (!mutex_try_lock(&maple_mutex))
++    {
++        return -1;
++    }
++
++    if (__outstanding_request)
++    {
++        /* Discard the already-queued button response before changing command. */
++        _maple_request_recv_jvs();
++        __outstanding_request = 0;
++    }
++
++    if (_maple_request_send_jvs(addr, command_length, (void *)command) != 0)
++    {
++        mutex_unlock(&maple_mutex);
++        return -1;
++    }
++
++    status = _maple_request_recv_jvs();
++    if (!status.packet_length || !_jvs_packet_valid(status.packet) ||
++        _jvs_packet_code(status.packet) != 0x01)
++    {
++        mutex_unlock(&maple_mutex);
++        return -1;
++    }
++
++    payload = _jvs_packet_payload(status.packet);
++    payload_length = _jvs_packet_payload_length_bytes(status.packet);
++    if (payload_length < 1 || payload[0] != 0x01)
++    {
++        mutex_unlock(&maple_mutex);
++        return -1;
++    }
++
++    result_length = payload_length - 1;
++    if (result_length > response_capacity)
++    {
++        mutex_unlock(&maple_mutex);
++        return -1;
++    }
++    if (result_length && response)
++    {
++        memcpy(response, payload + 1, result_length);
++    }
++    *response_length = result_length;
++
++    mutex_unlock(&maple_mutex);
++    return 0;
++}
++
+ int __maple_request_jvs_send_buttons_packet(uint8_t addr, unsigned int unknown)
+ {
