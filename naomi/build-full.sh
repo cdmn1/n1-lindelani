@@ -16,6 +16,9 @@ fail() {
 }
 
 command -v cmake >/dev/null 2>&1 || fail "cmake is required for the pinned headless trace host"
+command -v make >/dev/null 2>&1 || fail "make is required for the cross-build"
+command -v cc >/dev/null 2>&1 || fail "a host C compiler is required for the trace host"
+command -v c++ >/dev/null 2>&1 || fail "a host C++ compiler is required for the trace host"
 command -v git >/dev/null 2>&1 || fail "git is required to verify/fetch pinned source dependencies"
 command -v python3 >/dev/null 2>&1 || fail "python3 is required for ROM validation and build tools"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || fail "Python 3.10 or newer is required"
@@ -26,6 +29,12 @@ cmake_minor=$(printf "%s" "$cmake_version" | cut -s -d. -f2)
 [ "$cmake_major" -gt 3 ] || { [ "$cmake_major" -eq 3 ] && [ "${cmake_minor:-0}" -ge 20 ]; } || fail "CMake 3.20 or newer is required (found $cmake_version)"
 [ -n "${NAOMI_BASE:-}" ] || fail "NAOMI_BASE is not set; source libnaomi's env.sh first"
 [ -f "$NAOMI_BASE/tools/Makefile.base" ] || fail "NAOMI_BASE does not point to an installed libnaomi tree"
+[ -f "$NAOMI_BASE/tools/Makefile.shared" ] || fail "Installed libnaomi Makefile.shared is missing"
+[ -f "$NAOMI_BASE/tools/makerom.py" ] || fail "Installed libnaomi makerom.py is missing"
+[ -f "$NAOMI_BASE/tools/romfsgen.py" ] || fail "Installed libnaomi romfsgen.py is missing"
+[ -f "$NAOMI_BASE/tools/naomi.ld" ] || fail "Installed libnaomi naomi.ld is missing"
+[ -f "$NAOMI_BASE/tools/aica.ld" ] || fail "Installed libnaomi aica.ld is missing"
+[ -x "$NAOMI_BASE/tools/pyenv/bin/python3" ] || fail "Installed libnaomi Python environment is missing"
 [ -n "${NAOMI_SH_BASE:-}" ] || fail "NAOMI_SH_BASE is not set; source libnaomi's env.sh first"
 [ -x "$NAOMI_SH_BASE/bin/sh-elf-gcc" ] || fail "SH-4 compiler is missing: $NAOMI_SH_BASE/bin/sh-elf-gcc"
 [ -x "$NAOMI_SH_BASE/bin/sh-elf-g++" ] || fail "SH-4 C++ compiler is missing: $NAOMI_SH_BASE/bin/sh-elf-g++"
