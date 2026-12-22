@@ -45,7 +45,6 @@ for patch in \
     moondancer-sprite-helper.patch \
     moondancer-sprite-rom-streaming.patch \
     moondancer-audio-allocation.patch \
-    moondancer-device-rom-validation.patch \
     moondancer-fd1094-cache.patch
 do
     patch_path="$SCRIPT_DIR/../patches/$patch"
@@ -55,6 +54,14 @@ do
         exit 1
     fi
 done
+grep -Fq 'sound: invalid ROM size' "$DEST/src/sound.cpp" || {
+    echo "Sound ROM size validation is missing." >&2
+    exit 1
+}
+grep -Fq 'mcu: invalid ROM size' "$DEST/src/mcu.c" || {
+    echo "MCU ROM size validation is missing." >&2
+    exit 1
+}
 if grep -q '^static int load_file(' "$DEST/src/video.c"; then
     echo "The obsolete allocating video ROM loader is still present." >&2
     exit 1
