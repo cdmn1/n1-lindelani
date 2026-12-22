@@ -25,7 +25,7 @@ The NAOMI build uses the local empty-table fallback and Musashi interpreter unti
 - audio synthesis state and the PCM staging/ringbuffer;
 - code, stack, libnaomi and any ROM/key storage.
 
-A 256 MB or 512 MB NetDIMM is not extra SH-4 RAM. It is not a reason to allocate large buffers without accounting.
+The currently known fixed graphics/decryption allocations alone total about 4.35 MiB: 768 KiB tile ROM, 2 MiB sprite ROM, 560 x 224 x 5 bytes (about 612 KiB) for the renderer frame and priority buffers, and up to 1 MiB for the two-entry FD1094 cache. This excludes `sizeof(s18_t)`, sound/MCU objects, code, stack, libnaomi and temporary startup buffers; the exact total must be taken from the SH-4 link map and runtime measurements. A 256 MB or 512 MB NetDIMM is not extra SH-4 RAM. It is not a reason to allocate large buffers without accounting.
 
 ## NAOMI MIE/JVS input path
 
