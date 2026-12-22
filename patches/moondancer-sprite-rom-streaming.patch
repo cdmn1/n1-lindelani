@@ -1,70 +1,7 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -95,1 +95,62 @@
-+/*
-+ * Interleave each sprite ROM pair directly into the final word buffer.
-+ * Two 4 KiB input chunks replace the previous pair of 256 KiB staging
-+ * allocations, reducing startup's temporary SH-4 RAM requirement.
-+ */
-+static int load_sprite_pair(const char *dir, const char *high_name,
-+                            const char *low_name, uint16_t *destination)
-+{
-+    char high_path[1024], low_path[1024];
-+    int high_len = snprintf(high_path, sizeof(high_path), "%s/%s", dir, high_name);
-+    int low_len = snprintf(low_path, sizeof(low_path), "%s/%s", dir, low_name);
-+    if (high_len < 0 || (size_t)high_len >= sizeof(high_path) ||
-+        low_len < 0 || (size_t)low_len >= sizeof(low_path)) {
-+        fprintf(stderr, "video: sprite ROM path too long\n");
-+        return -1;
-+    }
-+
-+    FILE *high = fopen(high_path, "rb");
-+    if (!high) {
-+        fprintf(stderr, "video: cannot open %s\n", high_path);
-+        return -1;
-+    }
-+    FILE *low = fopen(low_path, "rb");
-+    if (!low) {
-+        fprintf(stderr, "video: cannot open %s\n", low_path);
-+        fclose(high);
-+        return -1;
-+    }
-+
-+    int valid = 1;
-+    long high_size = -1, low_size = -1;
-+    if (fseek(high, 0, SEEK_END) == 0)
-+        high_size = ftell(high);
-+    if (fseek(low, 0, SEEK_END) == 0)
-+        low_size = ftell(low);
-+    if (high_size < 0 || (size_t)high_size != 0x40000 ||
-+        low_size < 0 || (size_t)low_size != 0x40000 ||
-+        fseek(high, 0, SEEK_SET) != 0 || fseek(low, 0, SEEK_SET) != 0) {
-+        fprintf(stderr, "video: invalid sprite ROM size or seek failure\n");
-+        valid = 0;
-+    }
-+
-+    uint8_t high_chunk[4096], low_chunk[4096];
-+    for (size_t offset = 0; valid && offset < 0x40000; offset += sizeof(high_chunk)) {
-+        if (fread(high_chunk, 1, sizeof(high_chunk), high) != sizeof(high_chunk) ||
-+            fread(low_chunk, 1, sizeof(low_chunk), low) != sizeof(low_chunk)) {
-+            fprintf(stderr, "video: short read from sprite ROM pair\n");
-+            valid = 0;
-+            break;
-+        }
-+        for (size_t i = 0; i < sizeof(high_chunk); ++i)
-+            destination[offset + i] =
-+                (uint16_t)(((uint16_t)high_chunk[i] << 8) | low_chunk[i]);
-+    }
-+
-+    if (fclose(high) != 0)
-+        valid = 0;
-+    if (fclose(low) != 0)
-+        valid = 0;
-+    return valid ? 0 : -1;
-+}
- int s18_video_init(s18_t *m, const char *romdir)
-@@ -117,2 +178,6 @@
+@@ -178,2 +178,6 @@
      sprite_rom_words = 0x200000 / 2;
 -    sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
 +    sprite_rom = (uint16_t *)malloc(sprite_rom_words * sizeof(uint16_t));
@@ -72,7 +9,7 @@ diff --git a/src/video.c b/src/video.c
 +        sprite_rom_words = 0;
 +        return -1;
 +    }
-@@ -123,17 +188,5 @@
+@@ -184,17 +188,5 @@
      for (int bank = 0; bank < 4; bank++) {
 -        uint8_t *h = NULL, *l = NULL;
 -        size_t hs = 0, ls = 0;
