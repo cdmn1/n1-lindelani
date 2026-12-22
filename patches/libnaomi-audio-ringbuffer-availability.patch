@@ -1,7 +1,7 @@
 diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 --- a/libnaomi/audio.c
 +++ b/libnaomi/audio.c
-@@ -7,2 +7,8 @@
+@@ -7,2 +7,7 @@
  #include "irqinternal.h"
  
 +/* Build marker: the game build checks the installed archive for this symbol. */
@@ -9,7 +9,7 @@ diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 +{
 +    return 1;
 +}
-@@ -589,6 +595,10 @@
+@@ -589,6 +594,10 @@
      // Calculate how many actual samples we can copy over, since everything
      // must be 32-bit aligned.
      unsigned int actual_samples = num_samples;
@@ -22,7 +22,7 @@ diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 +        if ((unsigned int)rightavailable < actual_samples) { actual_samples = (unsigned int)rightavailable; }
 +    }
  
-@@ -777,5 +787,6 @@
+@@ -777,5 +785,6 @@
      // Calculate how many actual samples we can copy over, since everything
      // must be 32-bit aligned.
      unsigned int actual_samples = num_samples;
