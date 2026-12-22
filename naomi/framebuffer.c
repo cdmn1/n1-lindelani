@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include <naomi/video.h>
+#include <naomi/timer.h>
 
 /*
  * libnaomi VIDEO_COLOR_1555 stores pixels as:
@@ -55,5 +56,8 @@ int naomi_present_argb8888(const uint32_t *source,
     }
 
     video_display_on_vblank();
+    /* libnaomi's default output is 60 Hz; System 18 runs at 57.23 Hz.
+     * Add the nominal 807 us period difference after each vblank. */
+    timer_wait(807);
     return 0;
 }
