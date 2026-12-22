@@ -35,6 +35,8 @@ source "$TOOLCHAIN/env.sh"
 
 echo "== Apply audio safety patch and install pinned libnaomi =="
 sh "$PROJECT/naomi/prepare-libnaomi.sh" "$LIBNAOMI"
+rm -rf "$TOOLCHAIN/tools/pyenv"
+make -C "$LIBNAOMI" -j1 pyenv
 make -C "$LIBNAOMI" -j1 install
 
 echo "== Build MoonDancer for NAOMI 1 =="
