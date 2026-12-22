@@ -80,7 +80,7 @@ if not any(entry == "system18_host.c" for entry, _ in resolved):
     fail("NAOMI System 18 host adapter is missing")
 
 if not re.search(
-    r"(?m)^SRCS\\s*\\+=\\s*\\$\\(CORE_SRCS\\)\\s+audio_bridge\\.c\\s+jvs_input\\.c\\s*$",
+    r"(?m)^SRCS\s*\+=\s*\$\(CORE_SRCS\)\s+audio_bridge\.c\s+jvs_input\.c\s*$",
     text,
 ):
     fail("audio_bridge.c and jvs_input.c must both be linked into the NAOMI image")
