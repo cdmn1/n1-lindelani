@@ -89,7 +89,7 @@ For a ROM directory outside the default folder, pass the same path to both comma
 - [ ] Boot the diagnostic binary on real hardware.
 - [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).
 - [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; cross-build pending).
-- [x] Add local MoonDancer ROM-loader hardening and streaming patches: program, tile and sprite data now load into final buffers with small bounded staging; MCU and sound ROM reads validate exact file sizes and paths. The FD1094 decrypted instruction cache is capped at two 512 KiB entries (1 MiB maximum) instead of potentially retaining all 256 key states.
+- [x] Add local MoonDancer ROM-loader hardening and streaming patches: program, tile and sprite data now load into final buffers with small bounded staging, and the fully overwritten sprite destination is not needlessly zeroed; MCU and sound ROM reads validate exact file sizes and paths. The FD1094 decrypted instruction cache is capped at two 512 KiB entries (1 MiB maximum) instead of potentially retaining all 256 key states.
 - [x] Add a local trace-guided static recompiler workflow; generated ROM-derived C remains in the ignored dependency checkout.
 - [x] Add stage-specific startup/frame error messages to the native runtime so hardware bring-up failures are identifiable.
 - [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
