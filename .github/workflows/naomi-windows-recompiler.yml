@@ -3,7 +3,14 @@ name: NAOMI Windows recompiler host
 on:
   push:
     paths:
-      - "naomi/**"
+      # Only rebuild portable Windows tools when their own sources or packaging inputs change.
+      - "naomi/fetch-moondancer.sh"
+      - "naomi/package-windows-sources.py"
+      - "naomi/package-image.py"
+      - "naomi/prepare-local-romset.py"
+      - "naomi/check-romset.py"
+      - "naomi/windows-recompiler-entry.py"
+      - "naomi/windows-image-entry.py"
       - "patches/**"
       - ".github/workflows/naomi-windows-recompiler.yml"
   workflow_dispatch:
