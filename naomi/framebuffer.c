@@ -37,22 +37,59 @@ int naomi_present_argb8888(const uint32_t *source,
     if (!destination || !screen_width || !screen_height)
         return -1;
 
-    unsigned int copy_width = source_width < screen_width ? source_width : screen_width;
-    unsigned int copy_height = source_height < screen_height ? source_height : screen_height;
-    unsigned int source_x = (source_width - copy_width) / 2;
-    unsigned int source_y = (source_height - copy_height) / 2;
-    unsigned int destination_x = (screen_width - copy_width) / 2;
-    unsigned int destination_y = (screen_height - copy_height) / 2;
+    /*
+     * The original System 18 viewport is 320x224. On the NAOMI's 640x480
+     * output, integer 2x scaling gives a 640x448 image with 16-pixel
+     * top/bottom borders. Wider 560-pixel views remain 1:1 and centred.
+     */
+    unsigned int scale = 1;
+    while (source_width <= screen_width / (scale + 1) &&
+           source_height <= screen_height / (scale + 1))
+        ++scale;
 
-    /* Clear the screen so that smaller source images have clean borders. */
     video_fill_screen(rgb(0, 0, 0));
 
-    for (unsigned int y = 0; y < copy_height; ++y)
+    if (scale > 1)
     {
-        const uint32_t *src = source + (source_y + y) * source_width + source_x;
-        uint16_t *dst = destination + (destination_y + y) * screen_width + destination_x;
-        for (unsigned int x = 0; x < copy_width; ++x)
-            dst[x] = argb8888_to_rgb0555(src[x]);
+        unsigned int output_width = source_width * scale;
+        unsigned int output_height = source_height * scale;
+        unsigned int destination_x = (screen_width - output_width) / 2;
+        unsigned int destination_y = (screen_height - output_height) / 2;
+
+        for (unsigned int y = 0; y < source_height; ++y)
+        {
+            const uint32_t *src = source + y * source_width;
+            for (unsigned int x = 0; x < source_width; ++x)
+            {
+                uint16_t pixel = argb8888_to_rgb0555(src[x]);
+                unsigned int output_x = destination_x + x * scale;
+                unsigned int output_y = destination_y + y * scale;
+                for (unsigned int sy = 0; sy < scale; ++sy)
+                {
+                    uint16_t *dst = destination +
+                        (output_y + sy) * screen_width + output_x;
+                    for (unsigned int sx = 0; sx < scale; ++sx)
+                        dst[sx] = pixel;
+                }
+            }
+        }
+    }
+    else
+    {
+        unsigned int copy_width = source_width < screen_width ? source_width : screen_width;
+        unsigned int copy_height = source_height < screen_height ? source_height : screen_height;
+        unsigned int source_x = (source_width - copy_width) / 2;
+        unsigned int source_y = (source_height - copy_height) / 2;
+        unsigned int destination_x = (screen_width - copy_width) / 2;
+        unsigned int destination_y = (screen_height - copy_height) / 2;
+
+        for (unsigned int y = 0; y < copy_height; ++y)
+        {
+            const uint32_t *src = source + (source_y + y) * source_width + source_x;
+            uint16_t *dst = destination + (destination_y + y) * screen_width + destination_x;
+            for (unsigned int x = 0; x < copy_width; ++x)
+                dst[x] = argb8888_to_rgb0555(src[x]);
+        }
     }
 
     video_display_on_vblank();
