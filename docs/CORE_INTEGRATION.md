@@ -90,6 +90,12 @@ The video loader currently reads each file into temporary heap buffers before as
 
 The existing file-loading functions use `fopen`, `fread`, `fseek`, `ftell`, and `fclose`; the port therefore needs a mounted libnaomi-supported filesystem path that can hold the user-supplied data. NetDIMM capacity is storage, not RAM. Decide and document the runtime directory layout only after validating the exact filesystem and access path on the cabinet.
 
+## NAOMI runtime host layer
+
+`naomi/system18_host.c` now owns the first complete host-side lifecycle: it keeps the machine and temporary ROM/key staging buffers in static storage, loads the program ROMs, initializes the 68000 bridge and machine, loads video assets, creates the protection MCU and sound board, enables real audio synthesis, and starts the AICA bridge. Its frame function polls MIE/JVS, releases controls on a failed poll, runs one System 18 frame, pumps audio, renders the frame, converts it to RGB0555, and swaps the NAOMI framebuffer at vblank. The ROM directory is supplied by its caller; no unverified storage mount or path is hardcoded. Shutdown unwinds audio, MCU, video, and machine resources in reverse order.
+
+This is a callable host module, not yet wired into `main.c`: the diagnostic ROM remains the default entrypoint until the toolchain build, storage mount, and runtime path are verified. The module is included in `CORE=1 core-objects` so it will be cross-compiled with the rest of the core.
+
 ## Runtime initialization contract
 
 The upstream headless host establishes the integration order. The NAOMI host should preserve the same device lifecycle while replacing only the host I/O:
@@ -135,7 +141,7 @@ sh fetch-moondancer.sh
 make CORE=1 core-objects
 ```
 
-The default `make` still builds only the small diagnostic ROM. `CORE=1 core-objects` compiles the full core source set for SH-4 without yet linking it into the executable or requiring game ROMs/keys. This separates compiler/source compatibility problems from runtime integration. The generated-game empty fallback is selected explicitly; no ROM-derived code is fetched.
+The default `make` still builds only the small diagnostic ROM. `CORE=1 core-objects` compiles the full core source set, including `system18_host.c`, for SH-4 without yet linking it into the executable or requiring game ROMs/keys. This separates compiler/source compatibility problems from runtime integration. The generated-game empty fallback is selected explicitly; no ROM-derived code is fetched.
 
 The object files are written under `naomi/build/`, and both the dependency checkout and build directory are excluded from version control. Do not upload these intermediate objects as CI artifacts.
 
