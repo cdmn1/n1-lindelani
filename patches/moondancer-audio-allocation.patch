@@ -1,7 +1,7 @@
 diff --git a/src/sound.cpp b/src/sound.cpp
 --- a/src/sound.cpp
 +++ b/src/sound.cpp
-@@ -10,7 +10,8 @@
+@@ -10,6 +10,7 @@
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
