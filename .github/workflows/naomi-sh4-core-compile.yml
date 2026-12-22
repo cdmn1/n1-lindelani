@@ -65,7 +65,11 @@ jobs:
           source /opt/toolchains/naomi/env.sh
           # The install target builds only the required libraries and tools. Avoid the
           # default target: it also builds examples/tests, which are not needed here.
-          # Serial prerequisites ensure wipe-install-venv finishes before installation.
+          # The installed toolchain may leave an empty tools/pyenv directory. Remove it
+          # so the explicit pyenv target really creates the interpreter before AICA
+          # helpers use it. The install target refreshes the venv again after libraries.
+          rm -rf "$NAOMI_BASE/tools/pyenv"
+          make -C "$LIBNAOMI_DIR" -j1 pyenv
           make -C "$LIBNAOMI_DIR" -j1 install
           "$NAOMI_SH_BASE/bin/sh-elf-nm" "$NAOMI_SH_BASE/lib/libnaomi.a" \
             | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null
