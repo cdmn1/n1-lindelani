@@ -9,7 +9,7 @@ diff --git a/src/sound.cpp b/src/sound.cpp
  
  extern "C" {
  #include "z80.h"
-@@ -217,7 +218,9 @@ extern "C" s18_audio_t *s18_audio_create(s18_t *machine, const char *romdir)
+@@ -218,5 +219,7 @@ extern "C" s18_audio_t *s18_audio_create(s18_t *machine, const char *romdir)
  {
 -    s18_audio *a = new s18_audio();
 +    s18_audio *a = new (std::nothrow) s18_audio();
