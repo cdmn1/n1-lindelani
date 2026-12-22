@@ -11,16 +11,19 @@ trap 'rm -f "$OUT"' EXIT HUP INT TERM
     exit 1
 }
 [ -f "$DEPS/.lindelani-patchset" ] &&
-[ "$(cat "$DEPS/.lindelani-patchset")" = "16" ] || {
-    echo "MoonDancer dependency does not have patch-set revision 16; recreate it with sh naomi/fetch-moondancer.sh." >&2
+[ "$(cat "$DEPS/.lindelani-patchset")" = "17" ] || {
+    echo "MoonDancer dependency does not have patch-set revision 17; recreate it with sh naomi/fetch-moondancer.sh." >&2
     exit 1
 }
-# The final cleanup patch is reverse-checkable on the completed source;
-# earlier video patches are covered by the patch-set marker and by compiling
-# and calling their static streaming helpers in the test translation unit.
-git -C "$DEPS" apply --reverse --check \
-    "$ROOT/../patches/moondancer-video-cleanup.patch" >/dev/null 2>&1 || {
-    echo "The final video loader cleanup patch is missing." >&2
+# Verify the final video loader has replaced the allocating loader and
+# retained exactly one sprite allocation guard.
+if grep -q '^static int load_file(' "$DEPS/src/video.c"; then
+    echo "The obsolete allocating video ROM loader is still present." >&2
+    exit 1
+fi
+sprite_guard_count=$(grep -c 'if (!sprite_rom)' "$DEPS/src/video.c" || true)
+[ "$sprite_guard_count" = "1" ] || {
+    echo "Expected exactly one sprite allocation guard, found $sprite_guard_count." >&2
     exit 1
 }
 
