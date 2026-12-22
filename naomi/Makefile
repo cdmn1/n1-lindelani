@@ -10,6 +10,12 @@ CSTD := gnu11
 CORE ?= 0
 MOONDANCER_DIR ?= deps/moondancer
 
+ifeq ($(CORE),1)
+ROM_TITLE := MoonDancer - NAOMI 1
+else
+ROM_TITLE := N1 Lindelani - NAOMI 1 Bring-up
+endif
+
 all: lindelani.bin
 
 SRCS += main.c framebuffer.c
@@ -95,7 +101,7 @@ endif
 
 lindelani.bin: ${MAKEROM_FILE} ${NAOMI_BIN_FILE} $(CORE_ROMFS_DEP)
 	${MAKEROM} $@ \
-		--title "N1 Lindelani - NAOMI 1 Bring-up" \
+		--title "$(ROM_TITLE)" \
 		--publisher "cdmn1" \
 		--serial "${SERIAL}" \
 		--section ${NAOMI_BIN_FILE},${START_ADDR} \
