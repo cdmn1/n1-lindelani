@@ -87,11 +87,7 @@ AUDIO_ALLOC_PATCH="$SCRIPT_DIR/../patches/moondancer-audio-allocation.patch"
 git -C "$DEST" apply --verbose --check "$AUDIO_ALLOC_PATCH"
 git -C "$DEST" apply "$AUDIO_ALLOC_PATCH"
 
-echo "== MCU source before device ROM validation patch =="
-nl -ba "$DEST/src/mcu.c" | sed -n "54,80p"
-DEVICE_PATCH="$SCRIPT_DIR/../patches/moondancer-device-rom-validation.patch"
-(cd "$DEST" && patch --dry-run --fuzz=0 -p1 < "$DEVICE_PATCH")
-(cd "$DEST" && patch --fuzz=0 -p1 < "$DEVICE_PATCH")
+python3 "$SCRIPT_DIR/validate-device-rom-loaders.py" "$DEST/src/sound.cpp" "$DEST/src/mcu.c"
 
 FD1094_PATCH="$SCRIPT_DIR/../patches/moondancer-fd1094-cache.patch"
 git -C "$DEST" apply --verbose --check "$FD1094_PATCH"
