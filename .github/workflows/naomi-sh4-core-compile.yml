@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 # Cross-toolchain builds are expensive; only the newest source revision should run.
 concurrency:
@@ -105,3 +105,19 @@ jobs:
           "$NAOMI_SH_BASE/bin/sh-elf-objdump" -h naomi/build/naomi.elf
           echo "== Largest linked symbols (including static machine state) =="
           "$NAOMI_SH_BASE/bin/sh-elf-nm" -S --size-sort --radix=dec naomi/build/naomi.elf | tail -n 30
+
+      - name: Publish ROM-independent interpreter core
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp naomi/build/naomi.bin dist/naomi-core-interpreter.bin
+          tag="naomi-windows-tools"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --title "NAOMI Windows host tools" \
+              --notes "ROM-free Windows tools and native core. All ROM extraction, ROMFS packaging and ROM-derived translation are performed locally." || gh release view "$tag" >/dev/null
+          fi
+          gh release upload "$tag" dist/naomi-core-interpreter.bin --clobber
