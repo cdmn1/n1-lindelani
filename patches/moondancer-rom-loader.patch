@@ -1,0 +1,41 @@
+diff --git a/src/rom_loader.c b/src/rom_loader.c
+--- a/src/rom_loader.c
++++ b/src/rom_loader.c
+@@ -7,17 +7,33 @@ static int read_file(const char *dir, const char *name, uint8_t *out, size_t expected)
+ {
+     char path[1024];
+-    snprintf(path, sizeof(path), "%s/%s", dir, name);
++    int pathlen = snprintf(path, sizeof(path), "%s/%s", dir, name);
++    if (pathlen < 0 || (size_t)pathlen >= sizeof(path)) {
++        fprintf(stderr, "ROM path is too long for %s\n", name);
++        return -1;
++    }
+     FILE *f = fopen(path, "rb");
+     if (!f) {
+         fprintf(stderr, "cannot open %s\n", path);
+         return -1;
+     }
+-    fseek(f, 0, SEEK_END);
++    if (fseek(f, 0, SEEK_END) != 0) {
++        fprintf(stderr, "cannot seek to end of %s\n", path);
++        fclose(f);
++        return -1;
++    }
+     long len = ftell(f);
+-    fseek(f, 0, SEEK_SET);
+-    if (len != (long)expected) {
++    if (len < 0 || (size_t)len != expected) {
+         fprintf(stderr, "%s has %ld bytes, expected %zu\n", path, len, expected);
+         fclose(f);
+         return -1;
+     }
++    if (fseek(f, 0, SEEK_SET) != 0) {
++        fprintf(stderr, "cannot rewind %s\n", path);
++        fclose(f);
++        return -1;
++    }
+     if (fread(out, 1, expected, f) != expected) {
+         fprintf(stderr, "short read on %s\n", path);
+         fclose(f);
+         return -1;
+     }
