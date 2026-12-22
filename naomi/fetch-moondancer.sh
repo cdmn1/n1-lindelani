@@ -5,7 +5,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DEST="$SCRIPT_DIR/deps/moondancer"
 REPO="https://github.com/sergiomanzur/MoonDancer.git"
 REV="edcb1d4a3da8756f5899f7050578bfe8d191c82d"
-PATCHSET_REV=3
+PATCHSET_REV=4
 
 if [ -e "$DEST" ]; then
     echo "Refusing to overwrite existing dependency checkout: $DEST" >&2
@@ -72,6 +72,10 @@ DEVICE_PATCH="$SCRIPT_DIR/../patches/moondancer-device-rom-validation.patch"
 git -C "$DEST" apply --check "$DEVICE_PATCH"
 git -C "$DEST" apply "$DEVICE_PATCH"
 
+FD1094_PATCH="$SCRIPT_DIR/../patches/moondancer-fd1094-cache.patch"
+git -C "$DEST" apply --check "$FD1094_PATCH"
+git -C "$DEST" apply "$FD1094_PATCH"
+
 # The trace-guided recompiler uses this pinned 68000 decoder submodule.
 DECODER="$DEST/tools/arcade-decomp"
 DECODER_REV="ec413d6eb04bc419f1677ee132358dc65efe0785"
@@ -103,4 +107,4 @@ printf '%s\n' "$PATCHSET_REV" > "$DEST/.lindelani-patchset"
 CLEANUP_ON_ERROR=0
 trap - EXIT
 
-echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile/sprite-streaming/audio/device-ROM validation patches and decoder $decoder_actual)"
+echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile/sprite-streaming/audio/device-ROM/FD1094 bounded-cache patches and decoder $decoder_actual)"
