@@ -1,0 +1,75 @@
+name: NAOMI SH-4 core compile
+
+on:
+  push:
+    paths:
+      - "naomi/**"
+      - "patches/**"
+      - ".github/workflows/naomi-sh4-core-compile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sh4-core:
+    name: Build toolchains and compile native System 18 core
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    steps:
+      - name: Check out port
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install toolchain build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential texinfo autoconf automake bison flex gawk \
+            libtool libtool-bin libgmp-dev libmpfr-dev libmpc-dev libisl-dev \
+            unzip curl wget git cmake python3 python3-venv python3-pip
+
+      - name: Fetch pinned libnaomi checkout
+        env:
+          LIBNAOMI_COMMIT: 50ab64dce9643e3f09eb46a62297b6510a1ae630
+        run: |
+          set -eu
+          git clone --no-checkout https://github.com/Softdrink117/libnaomi.git "$RUNNER_TEMP/libnaomi"
+          git -C "$RUNNER_TEMP/libnaomi" fetch --depth 1 origin "$LIBNAOMI_COMMIT"
+          git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/libnaomi" rev-parse HEAD)" = "$LIBNAOMI_COMMIT"
+          echo "LIBNAOMI_DIR=$RUNNER_TEMP/libnaomi" >> "$GITHUB_ENV"
+
+      - name: Prepare the NAOMI cross-toolchains
+        run: |
+          set -eu
+          sudo mkdir -p /opt/toolchains/naomi
+          sudo chown "$USER":"$(id -gn)" /opt/toolchains/naomi
+          cp -a "$LIBNAOMI_DIR/setup/." /opt/toolchains/naomi/
+          cd /opt/toolchains/naomi
+          sh download.sh
+          sh unpack.sh
+          make makejobs=-j2
+
+      - name: Patch and install pinned libnaomi
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh naomi/prepare-libnaomi.sh "$LIBNAOMI_DIR"
+          source /opt/toolchains/naomi/env.sh
+          make -C "$LIBNAOMI_DIR" -j2 install
+          "$NAOMI_SH_BASE/bin/sh-elf-nm" "$NAOMI_SH_BASE/lib/libnaomi.a" \
+            | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null
+
+      - name: Fetch pinned MoonDancer source and validate manifest
+        run: |
+          sh naomi/fetch-moondancer.sh
+          python3 naomi/check-core-manifest.py
+
+      - name: Compile every native NAOMI core object
+        shell: bash
+        run: |
+          set -euo pipefail
+          source /opt/toolchains/naomi/env.sh
+          make -C naomi -j2 CORE=1 core-objects
