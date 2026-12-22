@@ -8,6 +8,7 @@ The core integration is based on the MoonDancer upstream repository:
 - Revision inspected: `edcb1d4a3da8756f5899f7050578bfe8d191c82d`
 - Build definition: upstream `CMakeLists.txt`
 - Target platform: Sega NAOMI 1 (SH-4), using Softdrink117/libnaomi.
+- libnaomi revision inspected: `50ab64dce9643e3f09eb46a62297b6510a1ae630`.
 
 This is a source manifest and porting contract, not a vendored copy of MoonDancer. Keep upstream source and its license notices intact when bringing it into a local development checkout. Do not commit game ROMs, FD1094 keys, decrypted ROMs, generated ROM-derived code, or other copyrighted game data.
 
