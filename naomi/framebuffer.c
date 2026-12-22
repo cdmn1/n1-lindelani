@@ -54,5 +54,6 @@ int naomi_present_argb8888(const uint32_t *source,
             dst[x] = argb8888_to_rgb0555(src[x]);
     }
 
+    video_display_on_vblank();
     return 0;
 }
