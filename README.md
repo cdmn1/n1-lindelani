@@ -22,7 +22,7 @@ The current SDL2/ImGui host (`main_sdl.c`) owns desktop display, audio, input, s
 
 Key integration seams:
 
-- **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` now converts it to the NAOMI RGB0555 software framebuffer as a correctness baseline; optimize the presentation path only after measuring it.
+- **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` converts it to the NAOMI RGB0555 software framebuffer, scaling the original 320x224 view to 640x448 and keeping the wider 560-pixel view centred at 1:1; optimize only after measuring it.
 - **Input:** `naomi/jvs_input.c` now maps the NAOMI MIE/JVS cabinet player controls into active-low System 18 inputs. It does not poll Dreamcast controllers or use an external serial connection. Coin-meter support is intentionally deferred; the initial target is the cabinet service button and required player controls.
 - **Audio:** `naomi/audio_bridge.c` connects mono PCM output to libnaomi's AICA stereo ringbuffer. `naomi/system18_host.c` owns the machine/device lifecycle and frame loop, including JVS polling, audio pumping, rendering and vblank presentation. In the full build, `main.c` mounts the embedded ROMFS and starts the host from `rom:/`.
 - **Storage:** the native build embeds the user's local ROM set in libnaomi's read-only cartridge ROMFS. `romfs_init_default()` mounts it as `rom://`; the MoonDancer file loader then uses ordinary stdio. The ROMs and FD1094 key are not committed.
