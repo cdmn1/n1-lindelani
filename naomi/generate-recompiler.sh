@@ -54,6 +54,38 @@ with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
 PY
 
 mkdir -p "$DEST/build"
+GENERATED="$DEST/src/generated_game.c"
+PREVIOUS="$DEST/build/generated_game.previous.c"
+HAD_PREVIOUS=0
+SUCCESS=0
+
+if [ -e "$PREVIOUS" ]; then
+    echo "A previous recompiler backup exists: $PREVIOUS" >&2
+    echo "Inspect or restore it before running the generator again." >&2
+    exit 1
+fi
+
+# Always build the host interpreter against the small fallback, not an old
+# generated translation unit that could take a long time to compile.
+if [ -f "$GENERATED" ]; then
+    mv "$GENERATED" "$PREVIOUS"
+    HAD_PREVIOUS=1
+fi
+
+restore_previous()
+{
+    status=$?
+    if [ "$SUCCESS" -ne 1 ]; then
+        rm -f "$GENERATED"
+        if [ "$HAD_PREVIOUS" -eq 1 ]; then
+            mv "$PREVIOUS" "$GENERATED"
+        fi
+    fi
+    rm -f "$PREVIOUS"
+    return "$status"
+}
+trap restore_previous EXIT
+
 cmake -S "$DEST" -B "$DEST/build-host" \
     -DMW_BUILD_SDL=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build "$DEST/build-host" --target mwalk_headless --parallel 2
@@ -77,7 +109,6 @@ echo "Generating ROM-derived static 68000 translations..."
     python3 tools/gen_recomp.py build/trace.txt
 )
 
-GENERATED="$DEST/src/generated_game.c"
 if [ ! -s "$GENERATED" ]; then
     echo "The recompiler did not produce src/generated_game.c." >&2
     exit 1
@@ -106,6 +137,10 @@ print(
     f"{counts['mw_bb_block_count']} basic blocks."
 )
 PY
+
+SUCCESS=1
+rm -f "$PREVIOUS"
+trap - EXIT
 
 echo "Generated local ROM-derived code: $GENERATED"
 echo "Now build the NAOMI image with: cd naomi && make CORE=1 ROM_DIR=\"$ROM_DIR\""
