@@ -135,6 +135,8 @@ cmake -S "$DEST" -B "$DEST/build-host" \
 cmake --build "$DEST/build-host" --target mwalk_headless --parallel 2
 
 echo "Running the headless interpreter to record executed 68000 PCs..."
+# Never allow a failed trace run to fall back to a previous run\x27s trace.
+rm -f "$DEST/build/trace.txt"
 (
     cd "$DEST"
     MW_NO_RECOMP=1 ./build-host/mwalk_headless \
