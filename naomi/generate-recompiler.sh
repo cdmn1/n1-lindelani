@@ -91,7 +91,7 @@ from pathlib import Path
 source = Path(sys.argv[1]).read_text(encoding="utf-8")
 counts = {}
 for name in ("mw_block_count", "mw_bb_block_count"):
-    match = re.search(rf"const unsigned {name} = (\\d+);", source)
+    match = re.search(rf"const unsigned {name} = (\d+);", source)
     if not match:
         raise SystemExit(f"Generated source is missing {name}.")
     counts[name] = int(match.group(1))
