@@ -9,7 +9,7 @@ echo "== Shell syntax checks =="
 sh -n "$ROOT/naomi/build-full.sh"
 sh -n "$ROOT/naomi/generate-recompiler.sh"
 sh -n "$ROOT/naomi/check-moondancer-patches.sh"
-python3 -c 'import ast,sys; [ast.parse(open(p, encoding="utf-8").read()) for p in sys.argv[1:]]' "$ROOT/naomi/prepare-local-romset.py" "$ROOT/naomi/package-image.py" "$ROOT/naomi/tests/test-package-image.py" "$ROOT/naomi/windows-recompiler-entry.py" "$ROOT/naomi/package-windows-sources.py"
+python3 -c 'import ast,sys; [ast.parse(open(p, encoding="utf-8").read()) for p in sys.argv[1:]]' "$ROOT/naomi/prepare-local-romset.py" "$ROOT/naomi/package-image.py" "$ROOT/naomi/tests/test-package-image.py" "$ROOT/naomi/windows-recompiler-entry.py" "$ROOT/naomi/windows-image-entry.py" "$ROOT/naomi/package-windows-sources.py"
 
 if [ ! -f "$DEPS/.lindelani-patchset" ] ||
    [ "$(cat "$DEPS/.lindelani-patchset")" != "19" ]; then
