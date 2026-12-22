@@ -32,11 +32,11 @@ Key integration seams:
 
 ## NAOMI toolchain
 
-Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the toolchain and system-library reference. Its documented setup builds SH-4 GCC 9.4.0, ARM GCC 8.5.0, binutils 2.34 and newlib 4.1.0. Its shared project Makefile defaults to C++11, while MoonDancer requires C++17; `naomi/Makefile` now explicitly selects C++17. libnaomi provides the JVS, AICA ringbuffer, PowerVR/video and POSIX/cart/NetDIMM facilities needed by the planned host layer. See [docs/PORTING.md](docs/PORTING.md) for porting constraints, [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md) for the pinned core source manifest, and [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) for the reproducible Linux toolchain setup.
+Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the toolchain and system-library reference. Its documented setup builds SH-4 GCC 9.4.0, ARM GCC 8.5.0, binutils 2.34 and newlib 4.1.0. Its shared project Makefile defaults to C++11, while MoonDancer requires C++17; `naomi/Makefile` now explicitly selects C++17. libnaomi provides the JVS, AICA ringbuffer, PowerVR/video and POSIX/cart/NetDIMM facilities needed by the planned host layer. See [docs/PORTING.md](docs/PORTING.md) for porting constraints, [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md) for the pinned core source manifest, and [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) for the reproducible Linux toolchain setup. Run [naomi/prepare-libnaomi.sh](naomi/prepare-libnaomi.sh) against the pinned libnaomi checkout to apply the required audio ringbuffer safety patch before rebuilding libnaomi.
 
-## First bring-up program
+## Build modes
 
-`naomi/main.c` and `naomi/Makefile` are the first native target. They use libnaomi's standard ROM build rules, initialize the NAOMI video system, display a diagnostic screen, and count frames. This deliberately does not include MoonDancer or any game data yet.
+The default `make` remains a small diagnostic ROM for initial NAOMI video/NetDIMM bring-up. `make CORE=1` selects the native MoonDancer System 18 runtime, mounts the appended ROMFS and runs the game core. The full runtime and its startup error screen are connected at source level, but no SH-4 cross-build or hardware boot has yet been completed.
 
 After installing libnaomi as described in its README and sourcing the toolchain environment:
 
@@ -62,7 +62,7 @@ For a ROM directory outside the default folder, pass the same path to both comma
 2. **Hardware interfaces:** read the cabinet service button and required JVS player/start controls; verify AICA output; confirm cart/NetDIMM file access. Coin input is not an initial requirement.
 3. **Core cross-build:** compile the portable System 18 core for SH-4 without SDL/ImGui; measure static memory, stack and binary size.
 4. **Video integration:** transfer the 320x224 software frame to PowerVR efficiently; verify colors, aspect ratio and stable 57.23 Hz presentation.
-5. **Machine integration:** run the System 18 core with locally generated game translation, then connect sound, controls and NVRAM.
+5. **Machine integration:** cross-build and run the System 18 core with locally generated game translation; sound and JVS controls are connected at source level. Add persistent NVRAM after the first stable boot.
 6. **Performance:** profile on real NAOMI 1 and optimize only where measurements show a bottleneck.
 7. **Netboot release:** package a tested executable for the existing NetDIMM workflow.
 
@@ -91,6 +91,7 @@ For a ROM directory outside the default folder, pass the same path to both comma
 - [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; cross-build pending).
 - [x] Add local MoonDancer video-ROM allocation and size-validation patch.
 - [x] Add a local trace-guided static recompiler workflow; generated ROM-derived C remains in the ignored dependency checkout.
+- [x] Add stage-specific startup/frame error messages to the native runtime so hardware bring-up failures are identifiable.
 - [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
 - [x] Add callable System 18 host lifecycle and frame loop (source-level; cross-build pending).
 - [ ] System 18 core cross-build and full ROMFS-linked executable.
