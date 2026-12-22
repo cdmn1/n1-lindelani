@@ -64,6 +64,13 @@ diff --git a/src/video.c b/src/video.c
 +    return valid ? 0 : -1;
 +}
  int s18_video_init(s18_t *m, const char *romdir)
+@@ -121,2 +182,6 @@
+     sprite_rom_words = 0x200000 / 2;
+     sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
++    if (!sprite_rom) {
++        sprite_rom_words = 0;
++        return -1;
++    }
 @@ -123,17 +184,5 @@
      for (int bank = 0; bank < 4; bank++) {
 -        uint8_t *h = NULL, *l = NULL;
@@ -85,10 +92,3 @@ diff --git a/src/video.c b/src/video.c
 +                             sprite_rom + bank * 0x40000) != 0)
 +            return -1;
      }
-@@ -121,2 +182,6 @@
-     sprite_rom_words = 0x200000 / 2;
-     sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
-+    if (!sprite_rom) {
-+        sprite_rom_words = 0;
-+        return -1;
-+    }
