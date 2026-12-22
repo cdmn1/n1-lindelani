@@ -4,7 +4,7 @@ diff --git a/src/video.c b/src/video.c
 @@ -25,14 +25,21 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
      FILE *f = fopen(path, "rb");
      if (!f) {
-         fprintf(stderr, "video: cannot open %s\\n", path);
+         fprintf(stderr, "video: cannot open %s\n", path);
          return -1;
      }
 -    fseek(f, 0, SEEK_END);
@@ -15,7 +15,7 @@ diff --git a/src/video.c b/src/video.c
      long len = ftell(f);
 -    fseek(f, 0, SEEK_SET);
 +    if (len <= 0 || fseek(f, 0, SEEK_SET) != 0) {
-+        fprintf(stderr, "video: invalid file size for %s\\n", path);
++        fprintf(stderr, "video: invalid file size for %s\n", path);
 +        fclose(f);
 +        return -1;
 +    }
@@ -29,7 +29,7 @@ diff --git a/src/video.c b/src/video.c
          return -1;
      }
 +    if (s1 != 0x40000 || s2 != 0x40000 || s3 != 0x40000) {
-+        fprintf(stderr, "video: invalid tile ROM sizes\\n");
++        fprintf(stderr, "video: invalid tile ROM sizes\n");
 +        free(b1); free(b2); free(b3);
 +        return -1;
 +    }
@@ -57,7 +57,7 @@ diff --git a/src/video.c b/src/video.c
              return -1;
          }
 +        if (hs != 0x40000 || ls != 0x40000) {
-+            fprintf(stderr, "video: invalid sprite ROM size for bank %d\\n", bank);
++            fprintf(stderr, "video: invalid sprite ROM size for bank %d\n", bank);
 +            free(h); free(l);
 +            return -1;
 +        }
