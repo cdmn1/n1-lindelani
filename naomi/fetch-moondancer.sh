@@ -29,4 +29,8 @@ if [ "$actual" != "$REV" ]; then
     exit 1
 fi
 
-echo "MoonDancer core source ready at $DEST ($actual)"
+PATCH="$SCRIPT_DIR/../patches/moondancer-video-loader.patch"
+git -C "$DEST" apply --check "$PATCH"
+git -C "$DEST" apply "$PATCH"
+
+echo "MoonDancer core source ready at $DEST ($actual, local video-loader patch applied)"
