@@ -41,7 +41,13 @@ System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/st
 
 ## Host-side regression tests
 
-Host-compiler regression tests exercise the NAOMI adapters and System 18 host lifecycle without requiring the SH-4 toolchain or cabinet hardware. Run them from the repository root:
+Host-compiler regression tests exercise the NAOMI adapters and System 18 host lifecycle without requiring the SH-4 toolchain or cabinet hardware. After fetching the pinned dependency checkout with `sh naomi/fetch-moondancer.sh`, run the complete seven-test suite from the repository root with:
+
+```sh
+sh naomi/tests/run-host-tests.sh
+```
+
+Individual tests can also be run separately:
 
 ```sh
 sh naomi/tests/test-jvs-input.sh
