@@ -32,7 +32,7 @@ Key integration seams:
 
 ## NAOMI toolchain
 
-Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the toolchain and system-library reference. Its documented setup builds SH-4 GCC 9.4.0, ARM GCC 8.5.0, binutils 2.34 and newlib 4.1.0. Its shared project Makefile defaults to C++11, while MoonDancer requires C++17; `naomi/Makefile` now explicitly selects C++17. libnaomi provides the JVS, AICA ringbuffer, PowerVR/video and POSIX/cart/NetDIMM facilities needed by the planned host layer. See [docs/PORTING.md](docs/PORTING.md) for the porting constraints and [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md) for the pinned upstream source manifest, core-only build boundary and integration contract.
+Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the toolchain and system-library reference. Its documented setup builds SH-4 GCC 9.4.0, ARM GCC 8.5.0, binutils 2.34 and newlib 4.1.0. Its shared project Makefile defaults to C++11, while MoonDancer requires C++17; `naomi/Makefile` now explicitly selects C++17. libnaomi provides the JVS, AICA ringbuffer, PowerVR/video and POSIX/cart/NetDIMM facilities needed by the planned host layer. See [docs/PORTING.md](docs/PORTING.md) for porting constraints, [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md) for the pinned core source manifest, and [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) for the reproducible Linux toolchain setup.
 
 ## First bring-up program
 
@@ -81,4 +81,4 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 - [ ] System 18 core cross-build.
 - [ ] Full game integration and hardware performance validation.
 
-No NAOMI build or real-hardware test has been completed yet.
+No NAOMI build or real-hardware test has been completed yet. The toolchain bootstrap procedure is documented in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md); it has not yet been executed for this project.
