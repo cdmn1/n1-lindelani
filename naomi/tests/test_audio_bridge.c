@@ -100,7 +100,6 @@ int main(void)
     unsigned int phase = 0;
     unsigned int first_chunk;
     unsigned int next_frame_samples;
-    unsigned int requested_total = 0;
 
     /* Reject unsupported rates and clean up a failed AICA registration. */
     sample_rate = 7999;
@@ -124,18 +123,13 @@ int main(void)
      * before the queued samples are submitted.
      */
     first_chunk = samples_for_frame(&phase);
-    requested_total += first_chunk;
     stalled = 1;
-    for (unsigned int frame = 1; frame < 8; ++frame) {
-        requested_total += samples_for_frame(&phase);
-        naomi_audio_pump_frame();
-    }
-    /* Include frame zero, which is pumped separately to create pending data. */
     naomi_audio_pump_frame();
+    for (unsigned int frame = 1; frame < 8; ++frame)
+        naomi_audio_pump_frame();
     assert(audio.frames_read > first_chunk);
 
     next_frame_samples = samples_for_frame(&phase);
-    requested_total += next_frame_samples;
     unsigned int first_after_recovery =
         audio.next_sample + next_frame_samples;
 
