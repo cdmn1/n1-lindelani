@@ -36,4 +36,3 @@ diff --git a/src/video.c b/src/video.c
 -    *size = (size_t)len;
 -    return 0;
 -}
-@@ -178,10 +144,6 @@
