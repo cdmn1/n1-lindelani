@@ -27,6 +27,48 @@ jobs:
           command -v c++
           command -v python3
 
+      - name: Set up Python for packaging integration tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned NAOMI ROM-header library
+        run: python -m pip install naomiutils==0.5.4
+
+      - name: Exercise Windows image packager against real NAOMI header API
+        run: |
+          python - <<'PY'
+          import importlib.util
+          import tempfile
+          from pathlib import Path
+          from naomi import NaomiRom
+
+          spec = importlib.util.spec_from_file_location("package_image", "naomi/package-image.py")
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          with tempfile.TemporaryDirectory() as temporary:
+              root = Path(temporary)
+              core = root / "core.bin"
+              roms = root / "roms"
+              output = root / "test.bin"
+              core.write_bytes(b"synthetic executable")
+              roms.mkdir()
+              (roms / "probe.dat").write_bytes(b"synthetic ROMFS payload")
+              module.validate_romset = lambda directory: None
+              module.build_image(core, roms, output)
+              header_size = len(NaomiRom.default().data)
+              parsed = NaomiRom(output.read_bytes()[:header_size])
+              assert parsed.valid, "generated NAOMI header did not validate"
+              executable = parsed.main_executable
+              assert executable.entrypoint == 0x0C021000
+              assert executable.sections[0].offset == header_size
+              assert executable.sections[0].length == len(core.read_bytes())
+              image = output.read_bytes()
+              romfs_offset = (header_size + core.stat().st_size + 3) & ~3
+              assert image[romfs_offset:romfs_offset + 6] == b"ROMFS\\0"
+          print("Windows packager produced a valid NAOMI header and aligned ROMFS.")
+          PY
+
       - name: Fetch pinned and locally patched MoonDancer sources
         run: sh naomi/fetch-moondancer.sh
 
