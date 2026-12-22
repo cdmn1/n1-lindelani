@@ -50,6 +50,8 @@ FLAGS += -Wextra -Wno-unused-parameter \
     -I$(MOONDANCER_DIR)/third_party/emu8051 \
     -I$(MOONDANCER_DIR)/third_party/musashi
 
+include ${NAOMI_BASE}/tools/Makefile.base
+
 # The ROMs and FD1094 key are user-supplied locally. They are packed into the
 # NetDIMM image as ROMFS data and are never committed to this repository.
 ROM_DIR ?= roms/moonwalker
@@ -70,8 +72,6 @@ $(ROMFS_BIN): $(ROMFS_INPUTS) check-romset.py ${ROMFSGEN_FILE}
 CORE_ROMFS_DEP := $(ROMFS_BIN)
 CORE_ROMFS_ARGS := --align-before-data 4 --filedata $(ROMFS_BIN)
 endif
-
-include ${NAOMI_BASE}/tools/Makefile.base
 
 # Compile the complete core without requiring the final game integration.
 # This catches SH-4 compiler and source-compatibility issues independently.
