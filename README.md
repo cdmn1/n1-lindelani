@@ -28,7 +28,7 @@ Key integration seams:
 - **Storage:** replace desktop ROM/NVRAM paths with NAOMI cart/NetDIMM-accessible storage.
 - **Timing:** preserve the System 18 frame cadence of 57.23 Hz and measure actual SH-4 frame execution time.
 
-`src/generated_game.c` is intentionally not shipped. The fallback uses the Musashi interpreter; the ROM-derived static recompiler output must be generated locally from the owner's ROM and must not be committed or redistributed.
+`src/generated_game.c` is intentionally not shipped. The NAOMI build supplies a local empty fallback for both recompiler tables and uses the Musashi interpreter; this avoids an unresolved basic-block table in the pinned upstream empty fallback. ROM-derived static recompiler output must be generated locally from the owner's ROM and must not be committed or redistributed.
 
 ## NAOMI toolchain
 
