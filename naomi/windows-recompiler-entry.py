@@ -14,6 +14,8 @@ import sys
 import zipfile
 import zlib
 
+import gen_recomp
+
 EXPECTED = {
     "epr-13235.a6": (0x40000, 0x6983E129),
     "epr-13234.a5": (0x40000, 0xC9FD20F2),
@@ -124,7 +126,6 @@ def run(args: argparse.Namespace) -> None:
     if not trace.is_file() or trace.stat().st_size == 0:
         raise ValueError("No 68000 execution trace was recorded.")
 
-    import gen_recomp
     gen_recomp.ROOT = source_dir
     sys.argv = ["gen_recomp.py", str(trace)]
     print("Generating ROM-derived static 68000 translations locally...")
