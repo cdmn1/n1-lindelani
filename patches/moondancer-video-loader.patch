@@ -1,0 +1,64 @@
+diff --git a/src/video.c b/src/video.c
+index 0000000..0000000 100644
+--- a/src/video.c
++++ b/src/video.c
+@@ -23,15 +23,25 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
+     FILE *f = fopen(path, "rb");
+     if (!f) {
+         fprintf(stderr, "video: cannot open %s\n", path);
+         return -1;
+     }
+-    fseek(f, 0, SEEK_END);
++    if (fseek(f, 0, SEEK_END) != 0) {
++        fclose(f);
++        return -1;
++    }
+     long len = ftell(f);
+-    fseek(f, 0, SEEK_SET);
++    if (len <= 0 || fseek(f, 0, SEEK_SET) != 0) {
++        fprintf(stderr, "video: invalid file size for %s\n", path);
++        fclose(f);
++        return -1;
++    }
+     uint8_t *buf = (uint8_t *)malloc((size_t)len);
+     if (!buf || fread(buf, 1, (size_t)len, f) != (size_t)len) {
+         fclose(f);
+         free(buf);
+         return -1;
+@@ -52,11 +62,17 @@ int s18_video_init(s18_t *m, const char *romdir)
+         return -1;
+     }
+     tile_rom_size = s1 + s2 + s3;
+     tile_rom = (uint8_t *)malloc(tile_rom_size);
++    if (!tile_rom) {
++        free(b1); free(b2); free(b3);
++        tile_rom_size = 0;
++        return -1;
++    }
+     memcpy(tile_rom, b1, s1);
+     memcpy(tile_rom + s1, b2, s2);
+     memcpy(tile_rom + s1 + s2, b3, s3);
+     free(b1); free(b2); free(b3);
+@@ -66,12 +82,25 @@ int s18_video_init(s18_t *m, const char *romdir)
+     static const char *low[4]  = { "mpr-13224.b11", "mpr-13223.b10", "mpr-13222.b9",  "epr-13221.b8" };
+     sprite_rom_words = 0x200000 / 2;
+     sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
++    if (!sprite_rom) {
++        sprite_rom_words = 0;
++        return -1;
++    }
+     for (int bank = 0; bank < 4; bank++) {
+         uint8_t *h = NULL, *l = NULL;
+         size_t hs = 0, ls = 0;
+         if (load_file(romdir, high[bank], &h, &hs) || load_file(romdir, low[bank], &l, &ls)) {
+             free(h); free(l);
+             return -1;
+         }
++        if (hs != 0x40000 || ls != 0x40000) {
++            fprintf(stderr, "video: invalid sprite ROM size for bank %d\n", bank);
++            free(h); free(l);
++            return -1;
++        }
+         size_t count = hs < ls ? hs : ls;
+         for (size_t i = 0; i < count; i++)
+             sprite_rom[bank * 0x40000 + i] = (uint16_t)((h[i] << 8) | l[i]);
