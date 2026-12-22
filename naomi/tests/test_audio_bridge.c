@@ -12,7 +12,8 @@ void naomi_audio_stop(void);
 
 static int sample_rate = 55555;
 static int registration_result;
-static int stalled;
+static int stall_left;
+static int stall_right;
 static unsigned int max_left = 200;
 static unsigned int max_right = 251;
 static int16_t left_samples[20000];
@@ -59,7 +60,8 @@ int audio_write_mono_data(audio_channel_t channel, const int16_t *samples,
     unsigned int *destination_count = channel == AUDIO_CHANNEL_LEFT
         ? &left_count : &right_count;
 
-    if (stalled)
+    if ((channel == AUDIO_CHANNEL_LEFT && stall_left) ||
+        (channel == AUDIO_CHANNEL_RIGHT && stall_right))
         return 0;
 
     assert(*destination_count + written <= 20000);
@@ -117,13 +119,13 @@ int main(void)
     assert(naomi_audio_start(&audio) == -1);
 
     /*
-     * Hold AICA writes for eight frames. The first 970-sample chunk becomes
-     * pending; the remaining source queue is capped at 4096 by dropping its
-     * oldest samples. On recovery, another frame of excess is discarded
-     * before the queued samples are submitted.
+     * Hold left-channel AICA writes for eight frames while right continues. The
+     * first 970-sample chunk is therefore partially submitted; it must remain
+     * intact while the unsent source queue is capped at 4096. On recovery,
+     * left catches up and both channels must contain identical samples.
      */
     first_chunk = samples_for_frame(&phase);
-    stalled = 1;
+    stall_left = 1;
     naomi_audio_pump_frame();
     for (unsigned int frame = 1; frame < 8; ++frame)
         naomi_audio_pump_frame();
@@ -133,7 +135,7 @@ int main(void)
     unsigned int first_after_recovery =
         audio.next_sample + next_frame_samples;
 
-    stalled = 0;
+    stall_left = 0;
     for (unsigned int frame = 0; frame < 12; ++frame)
         naomi_audio_pump_frame();
 
