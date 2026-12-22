@@ -39,15 +39,16 @@ MoonDancer's `s18_inputs_t` is active-low. Convert each cabinet switch by cleari
 
 System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/start/service signals live in `s18_inputs_t.service`. The JVS system TEST switch, cabinet-panel PSW1/PSW2, and NAOMI-board TEST input are distinct system controls; none should be invented as a player button. No external serial connection is required.
 
-## Host-side input regression test
+## Host-side regression tests
 
-The JVS adapter has a small host-compiler test with stubbed libnaomi MIE/JVS responses. From the repository root, run:
+Two small host-compiler tests exercise the NAOMI adapters without requiring the SH-4 toolchain or cabinet hardware. Run both from the repository root:
 
 ```sh
 sh naomi/tests/test-jvs-input.sh
+sh naomi/tests/test-framebuffer.sh
 ```
 
-The test exercises released defaults, all mapped P1/P2 directions and buttons, both player start/service inputs, the distinction between cabinet PSW1 TEST and PSW2 SERVICE, inactive coin bits, and the failed-poll return path. It validates the adapter's bit translation only; it does not replace a real cabinet JVS test.
+The JVS test covers released defaults, P1/P2 directions and buttons, player start/service, PSW1 TEST versus PSW2 SERVICE, inactive coin bits and failed-poll handling. The framebuffer test covers ARGB8888-to-RGB0555 conversion, original-view 2x scaling, enhanced-view 1x centring, vblank swaps and invalid input rejection. These are host-side adapter regression tests, not substitutes for real NAOMI/JVS hardware validation.
 
 ## Video path
 
