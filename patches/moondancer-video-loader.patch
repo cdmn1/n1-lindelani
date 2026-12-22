@@ -24,7 +24,7 @@ diff --git a/src/video.c b/src/video.c
          fclose(f);
          free(buf);
          return -1;
-@@ -49,8 +56,20 @@ int s18_video_init(s18_t *m, const char *romdir)
+@@ -49,10 +56,22 @@ int s18_video_init(s18_t *m, const char *romdir)
          free(b1); free(b2); free(b3);
          return -1;
      }
