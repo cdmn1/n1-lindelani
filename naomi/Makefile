@@ -15,6 +15,14 @@ all: lindelani.bin
 SRCS += main.c framebuffer.c
 
 ifeq ($(CORE),1)
+# Use local ROM-derived static translations when generated; otherwise retain
+# the portable Musashi interpreter fallback.
+ifneq ($(wildcard $(MOONDANCER_DIR)/src/generated_game.c),)
+GAME_RECOMP_SOURCE := $(MOONDANCER_DIR)/src/generated_game.c
+else
+GAME_RECOMP_SOURCE := generated_game_empty.c
+endif
+
 CORE_SRCS := \
     $(MOONDANCER_DIR)/src/s18.c \
     $(MOONDANCER_DIR)/src/display.c \
@@ -24,7 +32,7 @@ CORE_SRCS := \
     $(MOONDANCER_DIR)/src/video.c \
     $(MOONDANCER_DIR)/src/recomp.c \
     system18_host.c \
-    generated_game_empty.c \
+    $(GAME_RECOMP_SOURCE) \
     $(MOONDANCER_DIR)/src/sound.cpp \
     $(MOONDANCER_DIR)/src/mcu.c \
     $(MOONDANCER_DIR)/third_party/emu8051/core.c \
