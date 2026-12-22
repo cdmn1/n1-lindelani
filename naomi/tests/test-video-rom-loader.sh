@@ -15,17 +15,14 @@ trap 'rm -f "$OUT"' EXIT HUP INT TERM
     echo "MoonDancer dependency does not have patch-set revision 9; recreate it with sh naomi/fetch-moondancer.sh." >&2
     exit 1
 }
-for patch in \
-    moondancer-video-loader.patch \
-    moondancer-tile-rom-streaming.patch \
-    moondancer-sprite-rom-streaming.patch \
-    moondancer-video-cleanup.patch
-do
-    git -C "$DEPS" apply --reverse --check "$ROOT/../patches/$patch" >/dev/null 2>&1 || {
-        echo "Required video loader patch is missing: $patch" >&2
-        exit 1
-    }
-done
+# The final cleanup patch is reverse-checkable on the completed source;
+# earlier video patches are covered by the patch-set marker and by compiling
+# and calling their static streaming helpers in the test translation unit.
+git -C "$DEPS" apply --reverse --check \
+    "$ROOT/../patches/moondancer-video-cleanup.patch" >/dev/null 2>&1 || {
+    echo "The final video loader cleanup patch is missing." >&2
+    exit 1
+}
 
 cc -std=c11 -O2 -Wall -Wextra -Wno-unused-parameter \
     -ffunction-sections -fdata-sections \
