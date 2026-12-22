@@ -37,18 +37,31 @@ patchset_rev=$(cat "$PATCHSET_MARKER")
     exit 1
 }
 
+# Verify every patch in the same order used by fetch-moondancer.sh.
+# Most patches are applied with git apply; the two large video loader patches
+# are applied with patch(1), so use the matching reverse-check mechanism.
 for patch in \
     moondancer-video-loader.patch \
     moondancer-rom-loader.patch \
     moondancer-program-rom-streaming.patch \
     moondancer-tile-rom-streaming.patch \
     moondancer-sprite-helper.patch \
-    moondancer-sprite-rom-streaming.patch \
     moondancer-audio-allocation.patch \
     moondancer-fd1094-cache.patch
 do
     patch_path="$SCRIPT_DIR/../patches/$patch"
     if ! git -C "$DEST" apply --reverse --check "$patch_path" >/dev/null 2>&1; then
+        echo "Required MoonDancer patch is missing or does not match: $patch" >&2
+        echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
+        exit 1
+    fi
+done
+for patch in \
+    moondancer-sprite-rom-streaming.patch \
+    moondancer-video-cleanup-loader.patch
+do
+    patch_path="$SCRIPT_DIR/../patches/$patch"
+    if ! (cd "$DEST" && patch --dry-run --fuzz=0 -R -p1 < "$patch_path") >/dev/null 2>&1; then
         echo "Required MoonDancer patch is missing or does not match: $patch" >&2
         echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
         exit 1
