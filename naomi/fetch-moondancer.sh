@@ -49,35 +49,35 @@ git -C "$DEST" apply --verbose --check "$PATCH"
 git -C "$DEST" apply "$PATCH"
 
 ROM_PATCH="$SCRIPT_DIR/../patches/moondancer-rom-loader.patch"
-git -C "$DEST" apply --check "$ROM_PATCH"
+git -C "$DEST" apply --verbose --check "$ROM_PATCH"
 git -C "$DEST" apply "$ROM_PATCH"
 
 PROGRAM_PATCH="$SCRIPT_DIR/../patches/moondancer-program-rom-streaming.patch"
-git -C "$DEST" apply --check "$PROGRAM_PATCH"
+git -C "$DEST" apply --verbose --check "$PROGRAM_PATCH"
 git -C "$DEST" apply "$PROGRAM_PATCH"
 
 TILE_PATCH="$SCRIPT_DIR/../patches/moondancer-tile-rom-streaming.patch"
-git -C "$DEST" apply --check "$TILE_PATCH"
+git -C "$DEST" apply --verbose --check "$TILE_PATCH"
 git -C "$DEST" apply "$TILE_PATCH"
 
 SPRITE_PATCH="$SCRIPT_DIR/../patches/moondancer-sprite-rom-streaming.patch"
-git -C "$DEST" apply --check "$SPRITE_PATCH"
+git -C "$DEST" apply --verbose --check "$SPRITE_PATCH"
 git -C "$DEST" apply "$SPRITE_PATCH"
 
 VIDEO_CLEANUP_PATCH="$SCRIPT_DIR/../patches/moondancer-video-cleanup.patch"
-git -C "$DEST" apply --check "$VIDEO_CLEANUP_PATCH"
+git -C "$DEST" apply --verbose --check "$VIDEO_CLEANUP_PATCH"
 git -C "$DEST" apply "$VIDEO_CLEANUP_PATCH"
 
 AUDIO_ALLOC_PATCH="$SCRIPT_DIR/../patches/moondancer-audio-allocation.patch"
-git -C "$DEST" apply --check "$AUDIO_ALLOC_PATCH"
+git -C "$DEST" apply --verbose --check "$AUDIO_ALLOC_PATCH"
 git -C "$DEST" apply "$AUDIO_ALLOC_PATCH"
 
 DEVICE_PATCH="$SCRIPT_DIR/../patches/moondancer-device-rom-validation.patch"
-git -C "$DEST" apply --check "$DEVICE_PATCH"
+git -C "$DEST" apply --verbose --check "$DEVICE_PATCH"
 git -C "$DEST" apply "$DEVICE_PATCH"
 
 FD1094_PATCH="$SCRIPT_DIR/../patches/moondancer-fd1094-cache.patch"
-git -C "$DEST" apply --check "$FD1094_PATCH"
+git -C "$DEST" apply --verbose --check "$FD1094_PATCH"
 git -C "$DEST" apply "$FD1094_PATCH"
 
 # The trace-guided recompiler uses this pinned 68000 decoder submodule.
