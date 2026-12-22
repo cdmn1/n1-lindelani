@@ -1,0 +1,13 @@
+diff --git a/libnaomi/audio.c b/libnaomi/audio.c
+--- a/libnaomi/audio.c
++++ b/libnaomi/audio.c
+@@ -873,3 +873,8 @@
+ 
+     return retval;
+ }
++
++/* Build marker: the game build checks the installed archive for this symbol. */
++int naomi_audio_ringbuffer_safety_patch_marker(void)
++{
++    return 1;
++}
