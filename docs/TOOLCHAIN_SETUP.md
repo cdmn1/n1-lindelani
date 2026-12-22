@@ -19,6 +19,7 @@ sudo apt install build-essential texinfo autoconf unzip curl wget \
 The build itself should run as the normal user. The toolchain prefix is user-owned and user-writable; avoid running its build commands with `sudo`.
 
 The local trace-recompiler workflow uses upstream CMake 3.20 or newer to build MoonDancer's headless interpreter on the development PC. The `build-full.sh` helper checks this before starting; install a current distribution CMake package if your Ubuntu release provides an older version.
+The same workflow requires Python 3.10 or newer for the pinned recompiler scripts. The helper checks this before compiling the headless host.
 
 ## Obtain the audited libnaomi checkout
 
