@@ -1,7 +1,7 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -54,2 +54,41 @@
+@@ -55,1 +55,40 @@
 +/*
 + * Load a fixed-size ROM directly into its final allocation.  The tile ROMs
 + * are three contiguous 256 KiB planes, so staging each file separately would
