@@ -1,7 +1,7 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -20,34 +20,0 @@
+@@ -20,34 +19,0 @@
 -static int load_file(const char *dir, const char *name, uint8_t **out, size_t *size)
 -{
 -    char path[1024];
