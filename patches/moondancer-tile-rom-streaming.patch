@@ -1,10 +1,7 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -45,6 +45,37 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
-     *size = (size_t)len;
-     return 0;
- }
+@@ -54,2 +54,41 @@
  
 +/*
 + * Load a fixed-size ROM directly into its final allocation.  The tile ROMs
@@ -63,17 +60,22 @@ diff --git a/src/video.c b/src/video.c
 -        return -1;
 -    }
 -    tile_rom_size = s1 + s2 + s3;
-+    tile_rom_size = 0xC0000;
-     tile_rom = (uint8_t *)malloc(tile_rom_size);
-     if (!tile_rom) {
+-    tile_rom = (uint8_t *)malloc(tile_rom_size);
+-    if (!tile_rom) {
 -        free(b1); free(b2); free(b3);
-         tile_rom_size = 0;
-         return -1;
-     }
+-        tile_rom_size = 0;
+-        return -1;
+-    }
 -    memcpy(tile_rom, b1, s1);
 -    memcpy(tile_rom + s1, b2, s2);
 -    memcpy(tile_rom + s1 + s2, b3, s3);
 -    free(b1); free(b2); free(b3);
++    tile_rom_size = 0xC0000;
++    tile_rom = (uint8_t *)malloc(tile_rom_size);
++    if (!tile_rom) {
++        tile_rom_size = 0;
++        return -1;
++    }
 +    if (load_file_into(romdir, "mpr-13216.b1", tile_rom, 0x40000) ||
 +        load_file_into(romdir, "mpr-13217.b2", tile_rom + 0x40000, 0x40000) ||
 +        load_file_into(romdir, "mpr-13218.b3", tile_rom + 0x80000, 0x40000)) {
@@ -84,3 +86,4 @@ diff --git a/src/video.c b/src/video.c
 +    }
  
      /* System 16B sprite ROMs: four 512 KiB banks, each split into two byte
+      * halves, combined into big-endian 16-bit words. */
