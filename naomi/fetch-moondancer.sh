@@ -20,7 +20,10 @@ git -C "$DEST" sparse-checkout set --no-cone \
     '/third_party/emu8051/' \
     '/third_party/ymfm/' \
     '/third_party/musashi/' \
-    '/third_party/z80.c'
+    '/third_party/z80.c' \
+    '/CMakeLists.txt' \
+    '/tools/mwalk.py' \
+    '/tools/gen_recomp.py'
 git -C "$DEST" checkout --detach "$REV"
 
 actual=$(git -C "$DEST" rev-parse HEAD)
@@ -33,4 +36,25 @@ PATCH="$SCRIPT_DIR/../patches/moondancer-video-loader.patch"
 git -C "$DEST" apply --check "$PATCH"
 git -C "$DEST" apply "$PATCH"
 
-echo "MoonDancer core source ready at $DEST ($actual, local video-loader patch applied)"
+# The trace-guided recompiler uses this pinned 68000 decoder submodule.
+DECODER="$DEST/tools/arcade-decomp"
+DECODER_REV="ec413d6eb04bc419f1677ee132358dc65efe0785"
+if [ -e "$DECODER" ]; then
+    echo "Refusing to overwrite existing decoder checkout: $DECODER" >&2
+    exit 1
+fi
+git clone --filter=blob:none --no-checkout \
+    https://github.com/cheviman/arcade-decomp.git "$DECODER"
+git -C "$DECODER" checkout --detach "$DECODER_REV"
+decoder_actual=$(git -C "$DECODER" rev-parse HEAD)
+if [ "$decoder_actual" != "$DECODER_REV" ]; then
+    echo "arcade-decomp revision mismatch: expected $DECODER_REV, got $decoder_actual" >&2
+    exit 1
+fi
+
+# MoonDancer's upstream empty fallback omits mw_bb_blocks. Keep the upstream
+# checkout untouched in Git, but supply our local fixed fallback for its host
+# CMake build until generated ROM-derived code exists.
+cp "$SCRIPT_DIR/generated_game_empty.c" "$DEST/src/generated_game_empty.c"
+
+echo "MoonDancer core source ready at $DEST ($actual, video patch and decoder $decoder_actual)"
