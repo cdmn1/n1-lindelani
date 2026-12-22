@@ -31,8 +31,8 @@ PATCHSET_MARKER="$DEST/.lindelani-patchset"
     exit 1
 }
 patchset_rev=$(cat "$PATCHSET_MARKER")
-[ "$patchset_rev" = "3" ] || {
-    echo "MoonDancer checkout has patch-set revision $patchset_rev; expected 3." >&2
+[ "$patchset_rev" = "4" ] || {
+    echo "MoonDancer checkout has patch-set revision $patchset_rev; expected 4." >&2
     echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
     exit 1
 }
@@ -44,7 +44,8 @@ for patch in \
     moondancer-tile-rom-streaming.patch \
     moondancer-sprite-rom-streaming.patch \
     moondancer-audio-allocation.patch \
-    moondancer-device-rom-validation.patch
+    moondancer-device-rom-validation.patch \
+    moondancer-fd1094-cache.patch
 do
     patch_path="$SCRIPT_DIR/../patches/$patch"
     if ! git -C "$DEST" apply --reverse --check "$patch_path" >/dev/null 2>&1; then
