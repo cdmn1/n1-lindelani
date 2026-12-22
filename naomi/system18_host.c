@@ -3,7 +3,7 @@
 #include "audio_bridge.h"
 #include "framebuffer.h"
 #include "jvs_input.h"
-#include "m68k.h"
+#include "system18_host.h"
 #include "mcu.h"
 #include "rom_loader.h"
 #include "s18.h"
