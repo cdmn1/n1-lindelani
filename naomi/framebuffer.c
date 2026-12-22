@@ -7,7 +7,8 @@
 
 /*
  * libnaomi VIDEO_COLOR_1555 stores pixels as:
- *   bit 15: opaque, bits 10..14: red, bits 5..9: green, bits 0..4: blue.
+ *   bit 15: set by RGB0555 packing, bits 10..14: red, bits 5..9: green,
+ *   bits 0..4: blue. There is no alpha-threshold test in this mode.
  *
  * MoonDancer's renderer produces 0xAARRGGBB pixels. Keep this deliberately
  * simple first: a CPU conversion into the uncached software framebuffer.
