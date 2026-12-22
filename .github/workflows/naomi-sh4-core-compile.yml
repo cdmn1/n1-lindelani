@@ -89,3 +89,15 @@ jobs:
           source /opt/toolchains/naomi/env.sh
           make -C naomi -j1 CORE=1 core-link
           test -s naomi/build/naomi.map
+
+      - name: Report executable sections and largest static allocations
+        shell: bash
+        run: |
+          set -euo pipefail
+          source /opt/toolchains/naomi/env.sh
+          echo "== ELF section sizes =="
+          "$NAOMI_SH_BASE/bin/sh-elf-size" -A naomi/build/naomi.elf
+          echo "== ELF section layout =="
+          "$NAOMI_SH_BASE/bin/sh-elf-objdump" -h naomi/build/naomi.elf
+          echo "== Largest linked symbols (including static machine state) =="
+          "$NAOMI_SH_BASE/bin/sh-elf-nm" -S --size-sort --radix=dec naomi/build/naomi.elf | tail -n 30
