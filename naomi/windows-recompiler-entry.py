@@ -126,7 +126,7 @@ def run(args: argparse.Namespace) -> None:
 
     import gen_recomp
     gen_recomp.ROOT = source_dir
-    sys.argv = ["gen_recomp.py", "build/trace.txt"]
+    sys.argv = ["gen_recomp.py", str(trace)]
     print("Generating ROM-derived static 68000 translations locally...")
     gen_recomp.main()
 
