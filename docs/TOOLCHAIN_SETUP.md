@@ -89,7 +89,7 @@ Use the already-pinned checkout, activate the toolchain environment, then build 
 ```sh
 cd /path/to/libnaomi
 source /opt/toolchains/naomi/env.sh
-make makejobs=-j2
+make
 make install
 ```
 
