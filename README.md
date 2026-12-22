@@ -22,7 +22,7 @@ The current SDL2/ImGui host (`main_sdl.c`) owns desktop display, audio, input, s
 
 Key integration seams:
 
-- **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` now converts it to the NAOMI RGBA1555 software framebuffer as a correctness baseline; optimize the presentation path only after measuring it.
+- **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` now converts it to the NAOMI RGB0555 software framebuffer as a correctness baseline; optimize the presentation path only after measuring it.
 - **Input:** `s18_inputs_t` already exposes active-low System 18 player and service ports. Map NAOMI JVS inputs into it.
 - **Audio:** the sound core exposes a sample read interface. Bridge it to libnaomi's AICA ringbuffer/audio facilities.
 - **Storage:** replace desktop ROM/NVRAM paths with NAOMI cart/NetDIMM-accessible storage.
@@ -32,7 +32,7 @@ Key integration seams:
 
 ## NAOMI toolchain
 
-Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the toolchain and system-library reference. Its documented setup builds SH-4 GCC 9.4.0, ARM GCC 8.5.0, binutils 2.34 and newlib 4.1.0. Its shared project Makefile defaults to C++11, while MoonDancer requires C++17; `naomi/Makefile` now explicitly selects C++17. libnaomi provides the JVS, AICA ringbuffer, PowerVR/video and POSIX/cart/NetDIMM facilities needed by the planned host layer. See [docs/PORTING.md](docs/PORTING.md) for the verified APIs, build contract and porting constraints.
+Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the toolchain and system-library reference. Its documented setup builds SH-4 GCC 9.4.0, ARM GCC 8.5.0, binutils 2.34 and newlib 4.1.0. Its shared project Makefile defaults to C++11, while MoonDancer requires C++17; `naomi/Makefile` now explicitly selects C++17. libnaomi provides the JVS, AICA ringbuffer, PowerVR/video and POSIX/cart/NetDIMM facilities needed by the planned host layer. See [docs/PORTING.md](docs/PORTING.md) for the porting constraints and [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md) for the pinned upstream source manifest, core-only build boundary and integration contract.
 
 ## First bring-up program
 
@@ -73,6 +73,8 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 - [x] Initial libnaomi video bring-up source and Makefile added under `naomi/`.
 - [x] Verified libnaomi's C++11 default and set the project to C++17 for MoonDancer.
 - [x] Documented the JVS, AICA, video, storage and frame-budget integration plan in [docs/PORTING.md](docs/PORTING.md).
+- [x] Pinned the inspected MoonDancer core source set and core-only integration boundary in [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md).
+- [x] Verified libnaomi's RGB0555 packing and guarded the direct framebuffer adapter against vertical orientation.
 - [ ] Compile the first NAOMI binary with the toolchain.
 - [ ] Boot the diagnostic binary on real hardware.
 - [ ] JVS and AICA bring-up.
