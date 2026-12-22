@@ -23,8 +23,8 @@ AUDIO_SOURCE="$LIBNAOMI_DIR/libnaomi/audio.c"
 
 if git -C "$LIBNAOMI_DIR" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
     echo "libnaomi audio ringbuffer safety patch is already applied."
-elif grep -q 'leftavailable <= 0' "$AUDIO_SOURCE" &&
-     grep -q 'available <= 0' "$AUDIO_SOURCE" &&
+elif grep -Fq 'if (leftavailable <= 0 || rightavailable <= 0)' "$AUDIO_SOURCE" &&
+     grep -Fq 'if (available <= 0) { actual_samples = 0; }' "$AUDIO_SOURCE" &&
      ! grep -q 'naomi_audio_ringbuffer_safety_patch_marker' "$AUDIO_SOURCE"; then
     # Migrate checkouts that already have the original safety fix but predate
     # the archive-verification marker.
