@@ -29,17 +29,7 @@ def main() -> int:
 
     module = runpy.run_path(str(package), run_name="windows_packager")
 
-    def build(core: Path, rom_dir: Path, output: Path, validate=True) -> None:
-        if validate:
-            checker_module = runpy.run_path(str(checker))
-            previous = sys.argv
-            try:
-                sys.argv = [str(checker), str(rom_dir.resolve())]
-                result = checker_module["main"]()
-                if result not in (None, 0):
-                    raise SystemExit(result)
-            finally:
-                sys.argv = previous
+    def build(core: Path, rom_dir: Path, output: Path) -> None:
         module["build_image"](core.resolve(), rom_dir.resolve(), output.resolve(), validate=False)
 
     if args.self_test:
@@ -51,7 +41,7 @@ def main() -> int:
             core.write_bytes(b"synthetic executable")
             rom_dir.mkdir()
             (rom_dir / "probe.dat").write_bytes(b"synthetic ROMFS payload")
-            build(core, rom_dir, output, validate=False)
+            build(core, rom_dir, output)
             image = output.read_bytes()
             header_size = len(NaomiRom.default().data)
             parsed = NaomiRom(image[:header_size])
@@ -69,11 +59,15 @@ def main() -> int:
     if args.rom_dir.exists():
         checker_module = runpy.run_path(str(checker))
         sys.argv = [str(checker), str(args.rom_dir.resolve())]
-        checker_module["main"]()
+        result = checker_module["main"]()
+        if result not in (None, 0):
+            raise SystemExit(result)
     else:
         prepare_module = runpy.run_path(str(prepare))
         sys.argv = [str(prepare), str(args.rom_zip.resolve()), str(args.rom_dir.resolve())]
-        prepare_module["main"]()
+        result = prepare_module["main"]()
+        if result not in (None, 0):
+            raise SystemExit(result)
 
     build(args.core, args.rom_dir, args.output)
     return 0
