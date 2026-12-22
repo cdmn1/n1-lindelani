@@ -4,6 +4,8 @@
 
 #define NAOMI_AUDIO_RING_SAMPLES 4096
 #define NAOMI_AUDIO_CHUNK_FRAMES 1024
+/* Keep at most ~74 ms of queued source audio when AICA is back-pressured. */
+#define NAOMI_AUDIO_MAX_QUEUED_FRAMES 4096
 
 static s18_audio_t *game_audio;
 static int audio_ready;
@@ -68,6 +70,27 @@ void naomi_audio_pump_frame(void)
     requested = frame_phase / 5723u;
     frame_phase %= 5723u;
     queued_frames += requested;
+
+    /*
+     * The game continues running if AICA temporarily stops accepting data.
+     * Do not let that turn into an ever-growing audio delay: discard the
+     * oldest not-yet-submitted samples and retain only the newest 4096.
+     * A pending stereo chunk is deliberately left untouched so the two
+     * channels remain sample-aligned if one channel accepted more than the
+     * other before back-pressure occurred.
+     */
+    if (queued_frames > NAOMI_AUDIO_MAX_QUEUED_FRAMES) {
+        int16_t discard[NAOMI_AUDIO_CHUNK_FRAMES];
+        unsigned int excess = queued_frames - NAOMI_AUDIO_MAX_QUEUED_FRAMES;
+
+        while (excess > 0) {
+            unsigned int batch = excess > NAOMI_AUDIO_CHUNK_FRAMES
+                ? NAOMI_AUDIO_CHUNK_FRAMES : excess;
+            (void)s18_audio_read(game_audio, discard, (int)batch);
+            queued_frames -= batch;
+            excess -= batch;
+        }
+    }
 
     while (guard++ < 8) {
         int left_written = 0;
