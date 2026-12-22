@@ -107,6 +107,12 @@ CORE_OBJECTS := $(addprefix build/,$(addsuffix .o,$(basename $(CORE_SRCS) audio_
 core-objects: $(CORE_OBJECTS)
 endif
 
+# Link the complete NAOMI executable without requiring a local copyrighted ROM set.
+.PHONY: core-link
+core-link: $(NAOMI_BIN_FILE)
+	@test -s "$(NAOMI_BIN_FILE)"
+	@echo "Linked native NAOMI executable: $(NAOMI_BIN_FILE)"
+
 lindelani.bin: ${MAKEROM_FILE} ${NAOMI_BIN_FILE} $(CORE_ROMFS_DEP)
 	${MAKEROM} $@ \
 		--title "$(ROM_TITLE)" \
