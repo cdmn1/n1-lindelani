@@ -60,10 +60,29 @@ for entry, _ in resolved:
     if Path(entry).name in desktop_names or "SDL" in entry or "imgui" in entry.lower():
         fail(f"desktop-only source leaked into the NAOMI core: {entry}")
 
-if sum(1 for entry, _ in resolved if entry.endswith("/src/display.c")) != 1:
-    fail("MoonDancer src/display.c must appear exactly once")
+required_suffixes = (
+    "/src/s18.c",
+    "/src/display.c",
+    "/src/fd1094.c",
+    "/src/m68k_glue.c",
+    "/src/rom_loader.c",
+    "/src/video.c",
+    "/src/recomp.c",
+    "/src/sound.cpp",
+    "/src/mcu.c",
+)
+for suffix in required_suffixes:
+    matches = [entry for entry, _ in resolved if entry.endswith(suffix)]
+    if len(matches) != 1:
+        fail(f"required MoonDancer source must appear exactly once: {suffix}")
 
-if not any(entry.endswith("/src/sound.cpp") for entry, _ in resolved):
-    fail("MoonDancer src/sound.cpp is missing")
+if not any(entry == "system18_host.c" for entry, _ in resolved):
+    fail("NAOMI System 18 host adapter is missing")
 
-print(f"Validated {len(resolved)} unique NAOMI core source files.")
+if not re.search(
+    r"(?m)^SRCS\\s*\\+=\\s*\\$\\(CORE_SRCS\\)\\s+audio_bridge\\.c\\s+jvs_input\\.c\\s*$",
+    text,
+):
+    fail("audio_bridge.c and jvs_input.c must both be linked into the NAOMI image")
+
+print(f"Validated {len(resolved)} unique NAOMI core source files and both NAOMI bridges.")
