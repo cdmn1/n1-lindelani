@@ -17,7 +17,7 @@ The NAOMI build uses the local empty-table fallback and Musashi interpreter unti
 
 ## Machine state and memory
 
-`s18_t` owns the 512 KiB program ROM image, FD1094 key/state, System 18 RAM and video-device RAM. Keep the machine object in static storage, not on the stack. The renderer additionally reserves about 612 KiB for its full-width frame and priority buffers, and `s18_video_init()` loads the three tile ROM parts (`mpr-13216.b1`, `mpr-13217.b2`, `mpr-13218.b3`) into heap memory. Add explicit accounting for:
+`s18_t` owns the 512 KiB program ROM image, FD1094 key/state, System 18 RAM and video-device RAM. Keep the machine object in static storage, not on the stack. The renderer additionally reserves about 612 KiB for its full-width frame and priority buffers, and `s18_video_init()` loads the three tile ROM parts (`mpr-13216.b1`, `mpr-13217.b2`, `mpr-13218.b3`) into heap memory. The upstream FD1094 decryptor cached a full 512 KiB decrypted ROM for every key state, potentially retaining 128 MiB. The NAOMI patch limits this to two MRU entries (1 MiB maximum), which retains the normal program key and interrupt key together while keeping memory bounded. Add explicit accounting for:
 
 - `sizeof(s18_t)`;
 - the renderer's 32-bit output frame (560 x 224 maximum in the current core);
@@ -46,9 +46,10 @@ Two small host-compiler tests exercise the NAOMI adapters without requiring the 
 ```sh
 sh naomi/tests/test-jvs-input.sh
 sh naomi/tests/test-framebuffer.sh
+sh naomi/tests/test-fd1094-cache.sh
 ```
 
-The JVS test covers released defaults, P1/P2 directions and buttons, player start/service, PSW1 TEST versus PSW2 SERVICE, inactive coin bits and failed-poll handling. The framebuffer test covers ARGB8888-to-RGB0555 conversion, original-view 2x scaling, enhanced-view 1x centring, vblank swaps and invalid input rejection. These are host-side adapter regression tests, not substitutes for real NAOMI/JVS hardware validation.
+The JVS test covers released defaults, P1/P2 directions and buttons, player start/service, PSW1 TEST versus PSW2 SERVICE, inactive coin bits and failed-poll handling. The framebuffer test covers ARGB8888-to-RGB0555 conversion, original-view 2x scaling, enhanced-view 1x centring, vblank swaps and invalid input rejection. The FD1094 cache test exercises normal/interrupt key retention, replacement of the least-recently-used slot and cleanup. It requires the pinned dependency checkout created by `sh naomi/fetch-moondancer.sh`. These are host-side regression tests, not substitutes for real NAOMI/JVS hardware validation.
 
 ## Video path
 
