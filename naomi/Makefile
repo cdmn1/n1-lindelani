@@ -1,5 +1,10 @@
 # Build with the Softdrink117/libnaomi toolchain installed and env.sh sourced.
 
+# MoonDancer's sound implementation is C++17. libnaomi defaults to C++11,
+# so override it explicitly even while the initial bring-up target is C-only.
+CPPSTD := c++17
+CSTD := gnu11
+
 all: lindelani.bin
 
 SRCS += main.c
