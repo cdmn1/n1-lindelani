@@ -24,7 +24,28 @@ if [ "$actual_moondancer_rev" != "$EXPECTED_MOONDANCER_REV" ]; then
     exit 1
 fi
 
-for patch in moondancer-video-loader.patch moondancer-rom-loader.patch; do
+PATCHSET_MARKER="$DEST/.lindelani-patchset"
+[ -f "$PATCHSET_MARKER" ] || {
+    echo "MoonDancer checkout is missing the current Lindelani patch-set marker." >&2
+    echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
+    exit 1
+}
+patchset_rev=$(cat "$PATCHSET_MARKER")
+[ "$patchset_rev" = "3" ] || {
+    echo "MoonDancer checkout has patch-set revision $patchset_rev; expected 3." >&2
+    echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
+    exit 1
+}
+
+for patch in \
+    moondancer-video-loader.patch \
+    moondancer-rom-loader.patch \
+    moondancer-program-rom-streaming.patch \
+    moondancer-tile-rom-streaming.patch \
+    moondancer-sprite-rom-streaming.patch \
+    moondancer-audio-allocation.patch \
+    moondancer-device-rom-validation.patch
+do
     patch_path="$SCRIPT_DIR/../patches/$patch"
     if ! git -C "$DEST" apply --reverse --check "$patch_path" >/dev/null 2>&1; then
         echo "Required MoonDancer patch is missing or does not match: $patch" >&2
