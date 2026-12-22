@@ -96,6 +96,22 @@ libnaomi's software framebuffer is a double-buffered, uncached VRAM surface. `vi
 
 The libnaomi `VIDEO_COLOR_1555` mode uses RGB0555 with no alpha threshold. Its pixel packing is `0x8000 | (R5 << 10) | (G5 << 5) | B5`. The top bit is set by the RGB0555 packing macro; it is not an alpha test. Conversion from ARGB8888 therefore uses the source's R/G/B channels and sets bit 15.
 
+## Local source checkout and cross-compile target
+
+The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches only the source directories needed by the core and refuses to overwrite an existing checkout. The dependency checkout is ignored by Git; it is not vendored into this project.
+
+After installing libnaomi and sourcing its environment:
+
+```sh
+cd naomi
+./fetch-moondancer.sh
+make CORE=1 core-objects
+```
+
+The default `make` still builds only the small diagnostic ROM. `CORE=1 core-objects` compiles the full core source set for SH-4 without yet linking it into the executable or requiring game ROMs/keys. This separates compiler/source compatibility problems from runtime integration. The generated-game empty fallback is selected explicitly; no ROM-derived code is fetched.
+
+The object files are written under `naomi/build/`, and both the dependency checkout and build directory are excluded from version control. Do not upload these intermediate objects as CI artifacts.
+
 ## Build and verification sequence
 
 1. Establish a clean, reproducible libnaomi toolchain environment and build its minimal example.
