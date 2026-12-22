@@ -89,6 +89,7 @@ jobs:
           test -s dist/moondancer-naomi-sources.zip
           test -s dist/naomi_packager.exe
           dist/naomi_packager.exe --help
+          dist/mwalk_recompiler.exe --help
 
       - name: Publish ROM-independent Windows trace generator
         if: github.ref == 'refs/heads/main'
