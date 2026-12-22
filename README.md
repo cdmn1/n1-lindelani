@@ -54,7 +54,7 @@ sh generate-recompiler.sh
 make CORE=1
 ```
 
-The recompiler helper builds MoonDancer's headless interpreter on the development PC, records executed 68000 addresses, and generates `src/generated_game.c` inside the ignored dependency checkout. The NAOMI Makefile automatically uses it; the generated source is ROM-derived and must never be committed or redistributed. Without it, the Musashi interpreter fallback is retained for bring-up only. The final command creates `naomi/lindelani.bin` with the game data appended as ROMFS. The local ROM directory and generated source are ignored by Git. To compile only the core objects without ROM data, use `make CORE=1 core-objects`. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
+For a ROM directory outside the default folder, pass the same path to both commands: `sh generate-recompiler.sh /path/to/roms` and `make CORE=1 ROM_DIR=/path/to/roms`. The recompiler helper builds MoonDancer's headless interpreter on the development PC, records executed 68000 addresses, and generates `src/generated_game.c` inside the ignored dependency checkout. The NAOMI Makefile automatically uses it; the generated source is ROM-derived and must never be committed or redistributed. Without it, the Musashi interpreter fallback is retained for bring-up only. The final command creates `naomi/lindelani.bin` with the game data appended as ROMFS. The local ROM directory and generated source are ignored by Git. To compile only the core objects without ROM data, use `make CORE=1 core-objects`. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
 
 ## Milestones
 
