@@ -64,7 +64,7 @@ diff --git a/src/video.c b/src/video.c
 +    return valid ? 0 : -1;
 +}
  int s18_video_init(s18_t *m, const char *romdir)
-@@ -125,17 +186,5 @@
+@@ -123,17 +184,5 @@
      for (int bank = 0; bank < 4; bank++) {
 -        uint8_t *h = NULL, *l = NULL;
 -        size_t hs = 0, ls = 0;
