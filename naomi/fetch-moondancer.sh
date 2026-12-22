@@ -32,15 +32,15 @@ if [ "${FULL_CHECKOUT:-0}" = "1" ]; then
 else
     git clone --filter=blob:none --no-checkout "$REPO" "$DEST"
     git -C "$DEST" sparse-checkout init --no-cone
-    git -C "$DEST" sparse-checkout set --no-cone \\
-        '/src/' \\
-        '/third_party/emu8051/' \\
-        '/third_party/ymfm/' \\
-        '/third_party/musashi/' \\
-        '/third_party/z80.c' \\
-        '/third_party/z80.h' \\
-        '/CMakeLists.txt' \\
-        '/tools/mwalk.py' \\
+    git -C "$DEST" sparse-checkout set --no-cone \
+        '/src/' \
+        '/third_party/emu8051/' \
+        '/third_party/ymfm/' \
+        '/third_party/musashi/' \
+        '/third_party/z80.c' \
+        '/third_party/z80.h' \
+        '/CMakeLists.txt' \
+        '/tools/mwalk.py' \
         '/tools/gen_recomp.py'
     git -C "$DEST" checkout --detach "$REV"
 fi
