@@ -3,7 +3,15 @@ name: NAOMI SH-4 core compile
 on:
   push:
     paths:
-      - "naomi/**"
+      - "naomi/*.c"
+      - "naomi/*.h"
+      - "naomi/*.cpp"
+      - "naomi/Makefile"
+      - "naomi/build-full.sh"
+      - "naomi/check-core-manifest.py"
+      - "naomi/prepare-libnaomi.sh"
+      - "naomi/fetch-moondancer.sh"
+      - "naomi/generated_game_empty.c"
       - "patches/**"
       - ".github/workflows/naomi-sh4-core-compile.yml"
   workflow_dispatch:
