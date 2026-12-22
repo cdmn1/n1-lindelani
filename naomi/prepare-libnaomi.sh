@@ -4,7 +4,7 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 LIBNAOMI_DIR=${1:-}
 
-if [ -z "$LIBNAOMI_DIR" ] || [ ! -d "$LIBNAOMI_DIR/.git" ]; then
+if [ -z "$LIBNAOMI_DIR" ] || ! git -C "$LIBNAOMI_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     echo "usage: sh prepare-libnaomi.sh /path/to/libnaomi-checkout" >&2
     exit 2
 fi
