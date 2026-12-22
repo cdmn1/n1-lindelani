@@ -71,6 +71,8 @@ nl -ba "$DEST/src/video.c" | sed -n "168,188p"
 SPRITE_PATCH="$SCRIPT_DIR/../patches/moondancer-sprite-rom-streaming.patch"
 (cd "$DEST" && patch --dry-run --fuzz=0 -p1 < "$SPRITE_PATCH")
 (cd "$DEST" && patch --fuzz=0 -p1 < "$SPRITE_PATCH")
+echo "== Video source after sprite streaming patch (load_file) =="
+nl -ba "$DEST/src/video.c" | sed -n "18,56p"
 
 VIDEO_CLEANUP_PATCH="$SCRIPT_DIR/../patches/moondancer-video-cleanup.patch"
 git -C "$DEST" apply --verbose --check "$VIDEO_CLEANUP_PATCH"
