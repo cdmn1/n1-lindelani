@@ -7,7 +7,7 @@ CSTD := gnu11
 
 all: lindelani.bin
 
-SRCS += main.c
+SRCS += main.c framebuffer.c
 
 include ${NAOMI_BASE}/tools/Makefile.base
 
