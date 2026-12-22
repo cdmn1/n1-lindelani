@@ -37,7 +37,7 @@ struct s18_mcu { int marker; };
 
 static int fast_mode;
 static s18_inputs_t last_inputs;
-static uint8_t pixels[320 * 224];
+static uint32_t pixels[320 * 224];
 static s18_mcu_t mcu_instance;
 static s18_audio_t audio_instance;
 
@@ -143,7 +143,7 @@ void s18_run_frame(s18_t *machine)
 uint32_t *s18_render_frame(s18_t *machine)
 {
     (void)machine;
-    return render_null ? NULL : (uint32_t *)pixels;
+    return render_null ? NULL : pixels;
 }
 
 int naomi_present_argb8888(const uint32_t *source,
