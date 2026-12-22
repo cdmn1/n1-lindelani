@@ -45,7 +45,16 @@ cd naomi
 make
 ```
 
-For the full build, place the 19 locally owned/extracted Moonwalker ROM and key files in `naomi/roms/moonwalker/` (or point `ROM_DIR` at another directory). The exact filenames and byte sizes are checked by `check-romset.py` before packaging. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:\n\n```sh\ncd naomi\nsh fetch-moondancer.sh\nmake CORE=1\n```\n\nThe recompiler helper builds MoonDancer's headless interpreter on the development PC, records executed 68000 addresses, and generates `src/generated_game.c` inside the ignored dependency checkout. The NAOMI Makefile automatically uses it; the generated source is ROM-derived and must never be committed or redistributed. Without it, the Musashi interpreter fallback is retained for bring-up only. The final command creates `naomi/lindelani.bin` with the game data appended as ROMFS. The local ROM directory and generated source are ignored by Git. To compile only the core objects without ROM data, use `make CORE=1 core-objects`. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
+For the full build, place the 19 locally owned/extracted Moonwalker ROM and key files in `naomi/roms/moonwalker/` (or point `ROM_DIR` at another directory). The exact filenames and byte sizes are checked by `check-romset.py` before packaging. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:
+
+```sh
+cd naomi
+sh fetch-moondancer.sh
+sh generate-recompiler.sh
+make CORE=1
+```
+
+The recompiler helper builds MoonDancer's headless interpreter on the development PC, records executed 68000 addresses, and generates `src/generated_game.c` inside the ignored dependency checkout. The NAOMI Makefile automatically uses it; the generated source is ROM-derived and must never be committed or redistributed. Without it, the Musashi interpreter fallback is retained for bring-up only. The final command creates `naomi/lindelani.bin` with the game data appended as ROMFS. The local ROM directory and generated source are ignored by Git. To compile only the core objects without ROM data, use `make CORE=1 core-objects`. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
 
 ## Milestones
 
@@ -78,7 +87,9 @@ For the full build, place the 19 locally owned/extracted Moonwalker ROM and key 
 - [x] Add a pinned sparse checkout helper and optional core-only SH-4 object build target.
 - [ ] Compile the first NAOMI binary with the toolchain.
 - [ ] Boot the diagnostic binary on real hardware.
-- [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).\n- [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; cross-build pending).\n- [x] Add local MoonDancer video-ROM allocation and size-validation patch.
+- [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).
+- [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; cross-build pending).
+- [x] Add local MoonDancer video-ROM allocation and size-validation patch.
 - [x] Add a local trace-guided static recompiler workflow; generated ROM-derived C remains in the ignored dependency checkout.
 - [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
 - [x] Add callable System 18 host lifecycle and frame loop (source-level; cross-build pending).
