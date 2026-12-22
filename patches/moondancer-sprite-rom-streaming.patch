@@ -64,9 +64,10 @@ diff --git a/src/video.c b/src/video.c
 +    return valid ? 0 : -1;
 +}
  int s18_video_init(s18_t *m, const char *romdir)
-@@ -121,2 +182,6 @@
+@@ -121,2 +182,7 @@
      sprite_rom_words = 0x200000 / 2;
-     sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
+-    sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
++    sprite_rom = (uint16_t *)malloc(sprite_rom_words * sizeof(uint16_t));
 +    if (!sprite_rom) {
 +        sprite_rom_words = 0;
 +        return -1;
