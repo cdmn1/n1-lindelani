@@ -5,6 +5,11 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 DEPS="$ROOT/naomi/deps/moondancer"
 
+echo "== Shell syntax checks =="
+sh -n "$ROOT/naomi/build-full.sh"
+sh -n "$ROOT/naomi/fetch-reference-mwalk.sh"
+sh -n "$ROOT/naomi/generate-recompiler.sh"
+
 if [ ! -f "$DEPS/.lindelani-patchset" ] ||
    [ "$(cat "$DEPS/.lindelani-patchset")" != "19" ]; then
     echo "Pinned MoonDancer dependency (patch-set revision 19) is required." >&2
