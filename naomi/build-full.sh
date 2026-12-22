@@ -35,6 +35,9 @@ if [ ! -d "$SCRIPT_DIR/deps/moondancer/.git" ]; then
     (cd "$SCRIPT_DIR" && sh fetch-moondancer.sh)
 fi
 
+printf '%s\n' "== Validate NAOMI core source manifest =="
+python3 "$SCRIPT_DIR/check-core-manifest.py" || fail "NAOMI core source manifest validation failed"
+
 printf '%s\n' "== Generate local trace-guided 68000 translations =="
 (cd "$SCRIPT_DIR" && sh generate-recompiler.sh "$ROM_DIR")
 
