@@ -22,10 +22,14 @@ diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 +    if (available <= 0) { actual_samples = 0; }
 +    else if ((unsigned int)available < actual_samples) { actual_samples = (unsigned int)available; }
  
-@@ -868,3 +873,8 @@
- 
-     return retval;
+@@ -870,1 +875,6 @@
  }
++
++/* Build marker: the game build checks the installed archive for this symbol. */
++int naomi_audio_ringbuffer_safety_patch_marker(void)
++{
++    return 1;
++}
 +
 +/* Build marker: the game build checks the installed archive for this symbol. */
 +int naomi_audio_ringbuffer_safety_patch_marker(void)
