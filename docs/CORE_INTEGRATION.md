@@ -83,6 +83,20 @@ The video loader currently reads each file into temporary heap buffers before as
 
 The existing file-loading functions use `fopen`, `fread`, `fseek`, `ftell`, and `fclose`; the port therefore needs a mounted libnaomi-supported filesystem path that can hold the user-supplied data. NetDIMM capacity is storage, not RAM. Decide and document the runtime directory layout only after validating the exact filesystem and access path on the cabinet.
 
+## Runtime initialization contract
+
+The upstream headless host establishes the integration order. The NAOMI host should preserve the same device lifecycle while replacing only the host I/O:
+
+1. Keep the `s18_t` machine and the temporary 512 KiB program ROM / 8 KiB FD1094 key buffers in static storage or heap storage; do not copy the headless host's automatic local arrays onto the small main-thread stack.
+2. Load and interleave the two program ROM banks plus the key with `mw_load_roms()`.
+3. Call `s18_init()`, initialize the 68000 glue with `mw_m68k_init()`, then reset the CPU with `mw_m68k_reset()`.
+4. Initialize graphics assets with `s18_video_init()`, then create the protection MCU with `s18_mcu_create()` and the sound board with `s18_audio_create()`. Check every return value; the MCU and sound devices are required for normal board operation.
+5. Set the System 18 viewport to original 320x224 framing initially with `s18_set_view(&machine, 0)`. Do not enable the 560-pixel enhanced viewport until its output and cabinet framing are validated.
+6. Each emulated frame, poll JVS, translate inputs into active-low `s18_inputs_t`, call `s18_set_inputs()`, run `s18_run_frame()`, render with `s18_render_frame()`, transfer the image, and present at vblank.
+7. On shutdown, destroy the audio and MCU devices, shut down video assets, and call `s18_shutdown()`.
+
+The headless host calls `s18_audio_set_fast(1)` when it does not need captured audio. That mode still runs the Z80/MCU handshake but skips FM/PCM synthesis. A real game port that should produce sound must explicitly select synthesis mode (`s18_audio_set_fast(0)`) and drain samples with `s18_audio_read()`. The returned samples are mono signed 16-bit PCM at `s18_audio_sample_rate()` = 8,000,000 / 144 Hz (approximately 55.56 kHz). Bridge these to AICA deliberately; do not assume the emulator's sample rate matches libnaomi's default ringbuffer rate.
+
 ## Input and audio integration still required
 
 - MoonDancer's `s18_inputs_t` fields are active-low. Preserve that polarity when translating JVS state.
