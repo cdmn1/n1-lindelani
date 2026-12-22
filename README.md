@@ -24,7 +24,7 @@ Key integration seams:
 
 - **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` now converts it to the NAOMI RGB0555 software framebuffer as a correctness baseline; optimize the presentation path only after measuring it.
 - **Input:** `s18_inputs_t` already exposes active-low System 18 player and service ports. Map NAOMI JVS inputs into it.
-- **Audio:** the sound core exposes a sample read interface. Bridge it to libnaomi's AICA ringbuffer/audio facilities.
+- **Audio:** `naomi/audio_bridge.c` now connects the core's mono PCM output to libnaomi's AICA stereo ringbuffer; its source-level timing and partial-write handling are documented in `docs/CORE_INTEGRATION.md`.
 - **Storage:** replace desktop ROM/NVRAM paths with NAOMI cart/NetDIMM-accessible storage.
 - **Timing:** preserve the System 18 frame cadence of 57.23 Hz and measure actual SH-4 frame execution time.
 
@@ -45,7 +45,7 @@ cd naomi
 make
 ```
 
-The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM netboot workflow. The program has not yet been compiled or tested on hardware; the first build must confirm the current libnaomi toolchain and Makefile conventions. The optional pinned core checkout and compile-only target are documented in [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md): run `sh fetch-moondancer.sh` followed by `make CORE=1 core-objects` from `naomi/` to cross-compile the core without game data. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
+The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM netboot workflow. The program and new audio bridge have not yet been compiled or tested on hardware; the first build must confirm the current libnaomi toolchain and Makefile conventions. The optional pinned core checkout and compile-only target are documented in [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md): run `sh fetch-moondancer.sh` followed by `make CORE=1 core-objects` from `naomi/` to cross-compile the core without game data. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
 
 ## Milestones
 
@@ -78,7 +78,8 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 - [x] Add a pinned sparse checkout helper and optional core-only SH-4 object build target.
 - [ ] Compile the first NAOMI binary with the toolchain.
 - [ ] Boot the diagnostic binary on real hardware.
-- [ ] JVS and AICA bring-up.
+- [x] First-pass AICA bridge source added (not yet cross-compiled or hardware-validated).
+- [ ] JVS coin-input protocol and AICA hardware validation.
 - [ ] System 18 core cross-build.
 - [ ] Full game integration and hardware performance validation.
 
