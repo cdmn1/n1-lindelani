@@ -3,21 +3,8 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-ROM_DIR=${1:-"$SCRIPT_DIR/roms/moonwalker"}
-if [ ! -d "$ROM_DIR" ]; then
-    if [ "$#" -eq 0 ]; then
-        printf '%s\n' "== Fetch and validate reference-mwalk release asset =="
-        sh "$SCRIPT_DIR/fetch-reference-mwalk.sh"
-    else
-        printf "ERROR: ROM directory does not exist: %s\n" "$ROM_DIR" >&2
-        exit 1
-    fi
-fi
-[ -d "$ROM_DIR" ] || {
-    printf "ERROR: ROM directory does not exist: %s\n" "$ROM_DIR" >&2
-    exit 1
-}
-ROM_DIR=$(CDPATH= cd -- "$ROM_DIR" && pwd)
+ROM_ZIP=${1:-"$SCRIPT_DIR/mwalk.zip"}
+ROM_DIR="$SCRIPT_DIR/roms/moonwalker"
 
 fail() {
     printf 'ERROR: %s\n' "$*" >&2
@@ -46,14 +33,19 @@ cmake_minor=$(printf "%s" "$cmake_version" | cut -s -d. -f2)
 [ -x "$NAOMI_BASE/tools/pyenv/bin/python3" ] || fail "Installed libnaomi Python environment is missing"
 [ -n "${NAOMI_SH_BASE:-}" ] || fail "NAOMI_SH_BASE is not set; source libnaomi's env.sh first"
 [ -x "$NAOMI_SH_BASE/bin/sh-elf-gcc" ] || fail "SH-4 compiler is missing: $NAOMI_SH_BASE/bin/sh-elf-gcc"
-[ -x "$NAOMI_SH_BASE/bin/sh-elf-g++" ] || fail "SH-4 C++ compiler is missing: $NAOMI_SH_BASE/bin/sh-elf-g++"
+[ -x "$NAOMI_SH_BASE/bin/sh-elf-g++" ] || fail "SH-4 compiler is missing: $NAOMI_SH_BASE/bin/sh-elf-g++"
 [ -x "$NAOMI_SH_BASE/bin/sh-elf-nm" ] || fail "SH-4 nm utility is missing: $NAOMI_SH_BASE/bin/sh-elf-nm"
 LIBNAOMI_ARCHIVE="$NAOMI_SH_BASE/lib/libnaomi.a"
 [ -s "$LIBNAOMI_ARCHIVE" ] || fail "Installed libnaomi archive is missing: $LIBNAOMI_ARCHIVE"
 "$NAOMI_SH_BASE/bin/sh-elf-nm" "$LIBNAOMI_ARCHIVE" | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null || fail "Installed libnaomi archive does not contain the audio ringbuffer safety patch. Re-run naomi/prepare-libnaomi.sh, then rebuild and reinstall libnaomi."
 
-printf '%s\n' "== Validate local Moonwalker ROM set =="
-python3 "$SCRIPT_DIR/check-romset.py" "$ROM_DIR" || fail "ROM set validation failed"
+printf '%s\n' "== Prepare local Moonwalker ROM set =="
+if [ -d "$ROM_DIR" ]; then
+    python3 "$SCRIPT_DIR/check-romset.py" "$ROM_DIR" || fail "Existing ROM directory is invalid; inspect it before replacing it: $ROM_DIR"
+else
+    [ -s "$ROM_ZIP" ] || fail "Place your locally obtained mwalk.zip at $SCRIPT_DIR/mwalk.zip, or pass its path as the first argument."
+    python3 "$SCRIPT_DIR/prepare-local-romset.py" "$ROM_ZIP" "$ROM_DIR" || fail "Local mwalk.zip validation/extraction failed"
+fi
 
 if [ ! -d "$SCRIPT_DIR/deps/moondancer/.git" ]; then
     printf '%s\n' "== Fetch pinned MoonDancer sources =="
