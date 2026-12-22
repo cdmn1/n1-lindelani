@@ -5,7 +5,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DEST="$SCRIPT_DIR/deps/moondancer"
 REPO="https://github.com/sergiomanzur/MoonDancer.git"
 REV="edcb1d4a3da8756f5899f7050578bfe8d191c82d"
-PATCHSET_REV=6
+PATCHSET_REV=7
 
 if [ -e "$DEST" ]; then
     echo "Refusing to overwrite existing dependency checkout: $DEST" >&2
@@ -64,6 +64,10 @@ SPRITE_PATCH="$SCRIPT_DIR/../patches/moondancer-sprite-rom-streaming.patch"
 git -C "$DEST" apply --check "$SPRITE_PATCH"
 git -C "$DEST" apply "$SPRITE_PATCH"
 
+VIDEO_CLEANUP_PATCH="$SCRIPT_DIR/../patches/moondancer-video-cleanup.patch"
+git -C "$DEST" apply --check "$VIDEO_CLEANUP_PATCH"
+git -C "$DEST" apply "$VIDEO_CLEANUP_PATCH"
+
 AUDIO_ALLOC_PATCH="$SCRIPT_DIR/../patches/moondancer-audio-allocation.patch"
 git -C "$DEST" apply --check "$AUDIO_ALLOC_PATCH"
 git -C "$DEST" apply "$AUDIO_ALLOC_PATCH"
@@ -107,4 +111,4 @@ printf '%s\n' "$PATCHSET_REV" > "$DEST/.lindelani-patchset"
 CLEANUP_ON_ERROR=0
 trap - EXIT
 
-echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile/sprite-streaming with allocation guard/audio/device-ROM/FD1094 bounded-cache patches and decoder $decoder_actual)"
+echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile/sprite-streaming/video cleanup/audio/device-ROM/FD1094 bounded-cache patches and decoder $decoder_actual)"
