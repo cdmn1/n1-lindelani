@@ -40,7 +40,7 @@ fi
 PATCHSET_MARKER="$SCRIPT_DIR/deps/moondancer/.lindelani-patchset"
 [ -f "$PATCHSET_MARKER" ] || fail "MoonDancer checkout is missing the current Lindelani patch-set marker; move naomi/deps/moondancer aside and rerun this helper"
 patchset_rev=$(cat "$PATCHSET_MARKER")
-[ "$patchset_rev" = "4" ] || fail "MoonDancer checkout has patch-set revision $patchset_rev; expected 4. Move naomi/deps/moondancer aside and rerun this helper"
+[ "$patchset_rev" = "5" ] || fail "MoonDancer checkout has patch-set revision $patchset_rev; expected 5. Move naomi/deps/moondancer aside and rerun this helper"
 
 printf '%s\n' "== Validate NAOMI core source manifest =="
 python3 "$SCRIPT_DIR/check-core-manifest.py" || fail "NAOMI core source manifest validation failed"
