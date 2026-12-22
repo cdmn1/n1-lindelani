@@ -15,6 +15,7 @@ int main(void)
     assert(encrypted);
     key[0] = 0xFE; /* The FD1094 uses this key while servicing interrupts. */
     fd1094_init(&fd, key, encrypted);
+    fd1094_change_state(&fd, 0x002A);
 
     program_key = fd1094_decrypted_rom(&fd, 0x2A);
     assert(program_key);
