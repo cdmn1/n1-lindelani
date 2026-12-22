@@ -40,7 +40,7 @@ After fetching the pinned MoonDancer source checkout, run all seven host-side te
 
 ## Build modes
 
-The default `make` remains a small diagnostic ROM for initial NAOMI video/NetDIMM bring-up. `make CORE=1` selects the native MoonDancer System 18 runtime, mounts the appended ROMFS and runs the game core. The full runtime and its startup error screen are connected at source level. All 24 native CORE=1 objects have now cross-compiled successfully; the complete executable link and hardware boot are still pending.
+The default `make` remains a small diagnostic ROM for initial NAOMI video/NetDIMM bring-up. `make CORE=1` selects the native MoonDancer System 18 runtime, mounts the appended ROMFS and runs the game core. The full runtime and its startup error screen are connected at source level. All 24 native CORE=1 objects have now cross-compiled successfully, and CI has linked the complete ROM-independent NAOMI executable. Linker-map inspection, the ROM-backed game build and hardware boot remain.
 
 After installing libnaomi as described in its README and sourcing the toolchain environment:
 
@@ -90,17 +90,19 @@ For a ROM directory outside the default folder, pass the same path to both comma
 - [x] Verified libnaomi's RGB0555 packing and guarded the direct framebuffer adapter against vertical orientation.
 - [x] Add a pinned sparse checkout helper and optional core-only SH-4 object build target.
 - [x] Cross-compile all native CORE=1 source objects with the SH-4 toolchain.
-- [ ] Link and inspect the complete native CORE=1 executable and linker map.
+- [x] Link the complete native CORE=1 executable in ROM-independent SH-4 CI.
+- [ ] Inspect linker-map section placement and static memory usage.
 - [ ] Boot the diagnostic binary on real hardware.
-- [x] First-pass AICA bridge and callable System 18 runtime host added and all 24 native CORE=1 objects cross-compiled (complete link and hardware validation still pending).
-- [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; cross-build pending).
+- [x] First-pass AICA bridge and callable System 18 runtime host added, all 24 native CORE=1 objects cross-compiled, and the complete ROM-independent executable linked (hardware validation still pending).
+- [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; ROM-independent core link verified, ROM-backed build pending).
 - [x] Add local MoonDancer ROM-loader hardening and streaming patches: program, tile and sprite data now load into final buffers with small bounded staging, and the fully overwritten sprite destination is not needlessly zeroed; MCU and sound ROM reads validate exact file sizes and paths. The FD1094 decrypted instruction cache is capped at two 512 KiB entries (1 MiB maximum) instead of potentially retaining all 256 key states.
 - [x] Add a local trace-guided static recompiler workflow; generated ROM-derived C remains in the ignored dependency checkout.
 - [x] Add stage-specific startup/frame error messages to the native runtime so hardware bring-up failures are identifiable.
 - [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
-- [x] Add callable System 18 host lifecycle and frame loop (source-level; cross-build pending).
+- [x] Add callable System 18 host lifecycle and frame loop (all native objects cross-compiled and ROM-independent executable linked).
 - [x] System 18 core object cross-build with pinned SH-4 toolchain (24 native C/C++ objects compiled).
-- [ ] Complete native executable link and memory-map review (ROM-independent CI check added; awaiting result).
+- [x] Complete native executable link (ROM-independent CI check passed).
+- [ ] Review linker-map section placement and static memory usage.
 - [ ] Full game integration and hardware performance validation.
 
-The native core has successfully cross-compiled (all 24 objects). The ROM-independent executable link and linker-map review are still pending, as are the ROM-backed game build and real-hardware boot. The toolchain bootstrap procedure is documented in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) and is now exercised by the ephemeral GitHub Actions cross-build workflow.
+The native core has successfully cross-compiled (all 24 objects), and the complete ROM-independent NAOMI executable has linked successfully in GitHub Actions. The generated linker map still needs a detailed memory-layout review. The ROM-backed game build and real-hardware boot remain outstanding. The toolchain bootstrap procedure is documented in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) and is now exercised by the ephemeral GitHub Actions cross-build workflow.
