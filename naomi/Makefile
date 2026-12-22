@@ -49,9 +49,11 @@ FLAGS += -Wextra -Wno-unused-parameter \
     -I$(MOONDANCER_DIR)/third_party/ymfm \
     -I$(MOONDANCER_DIR)/third_party/emu8051 \
     -I$(MOONDANCER_DIR)/third_party/musashi
+endif
 
 include ${NAOMI_BASE}/tools/Makefile.base
 
+ifeq ($(CORE),1)
 # The ROMs and FD1094 key are user-supplied locally. They are packed into the
 # NetDIMM image as ROMFS data and are never committed to this repository.
 ROM_DIR ?= roms/moonwalker
