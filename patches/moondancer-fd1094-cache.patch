@@ -20,7 +20,7 @@ diff --git a/src/fd1094.h b/src/fd1094.h
 diff --git a/src/fd1094.c b/src/fd1094.c
 --- a/src/fd1094.c
 +++ b/src/fd1094.c
-@@ -197,8 +201,9 @@ void fd1094_init(fd1094_t *fd, const uint8_t *key, const uint8_t *encrypted_rom)
+@@ -197,8 +197,9 @@ void fd1094_init(fd1094_t *fd, const uint8_t *key, const uint8_t *encrypted_rom)
  
  void fd1094_shutdown(fd1094_t *fd)
  {
