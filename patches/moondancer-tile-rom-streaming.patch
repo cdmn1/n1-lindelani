@@ -2,7 +2,6 @@ diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
 @@ -54,2 +54,41 @@
- 
 +/*
 + * Load a fixed-size ROM directly into its final allocation.  The tile ROMs
 + * are three contiguous 256 KiB planes, so staging each file separately would
@@ -46,6 +45,7 @@ diff --git a/src/video.c b/src/video.c
  int s18_video_init(s18_t *m, const char *romdir)
  {
      (void)m;
++@@ -55,30 +94,20 @@ int s18_video_init(s18_t *m, const char *romdir)
 -    uint8_t *b1 = NULL, *b2 = NULL, *b3 = NULL;
 -    size_t s1 = 0, s2 = 0, s3 = 0;
 -    if (load_file(romdir, "mpr-13216.b1", &b1, &s1) ||
