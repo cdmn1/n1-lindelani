@@ -39,6 +39,16 @@ MoonDancer's `s18_inputs_t` is active-low. Convert each cabinet switch by cleari
 
 System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/start/service signals live in `s18_inputs_t.service`. The JVS system TEST switch, cabinet-panel PSW1/PSW2, and NAOMI-board TEST input are distinct system controls; none should be invented as a player button. No external serial connection is required.
 
+## Host-side input regression test
+
+The JVS adapter has a small host-compiler test with stubbed libnaomi MIE/JVS responses. From the repository root, run:
+
+```sh
+sh naomi/tests/test-jvs-input.sh
+```
+
+The test exercises released defaults, all mapped P1/P2 directions and buttons, both player start/service inputs, the distinction between cabinet PSW1 TEST and PSW2 SERVICE, inactive coin bits, and the failed-poll return path. It validates the adapter's bit translation only; it does not replace a real cabinet JVS test.
+
 ## Video path
 
 The current core's `s18_render_frame()` returns a CPU-side 32-bit ARGB framebuffer (pixels are initialized with `0xFF` alpha). The renderer owns a static 560 x 224 x 4-byte frame buffer (about 490 KiB) and a 560 x 224 priority bitmap (about 122 KiB), together roughly 612 KiB. Begin with a correct 320 x 224 image. `naomi/framebuffer.c` now contains the first presentation adapter: it converts ARGB8888 pixels to libnaomi's RGB0555 software framebuffer, centers the source at native 1:1 size, and clears unused borders. This is intentionally a correctness baseline, not a performance claim. The adapter swaps the framebuffer at vblank and adds an initial nominal 807 microsecond delay to match the System 18 57.23 Hz cadence against libnaomi's default 60 Hz mode; actual cabinet timing still needs measurement. The final implementation should use a measured low-copy path or PowerVR texture upload.
