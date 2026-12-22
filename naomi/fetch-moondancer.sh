@@ -13,6 +13,17 @@ if [ -e "$DEST" ]; then
 fi
 
 mkdir -p "$(dirname "$DEST")"
+CLEANUP_ON_ERROR=1
+cleanup_partial_checkout()
+{
+    status=$?
+    if [ "$status" -ne 0 ] && [ "$CLEANUP_ON_ERROR" -eq 1 ]; then
+        rm -rf "$DEST"
+    fi
+    return "$status"
+}
+trap cleanup_partial_checkout EXIT
+
 git clone --filter=blob:none --no-checkout "$REPO" "$DEST"
 git -C "$DEST" sparse-checkout init --no-cone
 git -C "$DEST" sparse-checkout set --no-cone \
@@ -67,4 +78,7 @@ fi
 # CMake build until generated ROM-derived code exists.
 cp "$SCRIPT_DIR/generated_game_empty.c" "$DEST/src/generated_game_empty.c"
 
-echo "MoonDancer core source ready at $DEST ($actual, video patch and decoder $decoder_actual)"
+CLEANUP_ON_ERROR=0
+trap - EXIT
+
+echo "MoonDancer core source ready at $DEST ($actual, video/ROM loader patches and decoder $decoder_actual)"
