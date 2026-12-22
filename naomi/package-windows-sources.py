@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Create a ROM-free archive of the exact patched MoonDancer source tree."""
+import argparse
+from pathlib import Path
+import runpy
+import zipfile
+
+EXCLUDED_DIRS = {".git", "__pycache__", "build", "build-host", ".pytest_cache"}
+EXCLUDED_FILES = {"mwalk.zip", "trace.txt", "generated_game.c"}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    source = args.source.resolve()
+    output = args.output.resolve()
+    if not (source / ".lindelani-patchset").is_file():
+        raise SystemExit("Source checkout is missing the Lindelani patchset marker.")
+    if (source / ".lindelani-patchset").read_text().strip() != "19":
+        raise SystemExit("Unexpected Lindelani patchset revision.")
+    checker = runpy.run_path(str(Path(__file__).with_name("check-romset.py")))
+    rom_names = set(checker["EXPECTED"])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    count = 0
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for path in sorted(source.rglob("*")):
+            relative = path.relative_to(source)
+            if any(part in EXCLUDED_DIRS for part in relative.parts):
+                continue
+            if path.is_dir() or path.is_symlink():
+                continue
+            if path.name in EXCLUDED_FILES or path.name in rom_names or path.suffix.lower() == ".key":
+                continue
+            archive.write(path, Path("moondancer") / relative)
+            count += 1
+        archive.writestr("moondancer/.lindelani-upstream-revision",
+                         "edcb1d4a3da8756f5899f7050578bfe8d191c82d\n")
+    if count < 30:
+        raise SystemExit(f"Refusing suspiciously small source archive ({count} files).")
+    print(f"Packaged {count} ROM-free source files into {output}")
+
+
+if __name__ == "__main__":
+    main()
