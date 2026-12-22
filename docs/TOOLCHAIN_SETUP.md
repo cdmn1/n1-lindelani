@@ -87,19 +87,18 @@ Use the inspected libnaomi revision below rather than following a moving branch.
 - Repository: https://github.com/Softdrink117/libnaomi
 - Inspected commit: `50ab64dce9643e3f09eb46a62297b6510a1ae630`
 
-Use the already-pinned checkout, activate the toolchain environment, then build its libraries, examples and tests:
+Use the already-pinned checkout, activate the toolchain environment, then build and install the required libraries and helper tools:
 
 ```sh
 cd /path/to/libnaomi
 sh /path/to/n1-lindelani/naomi/prepare-libnaomi.sh /path/to/libnaomi
 source /opt/toolchains/naomi/env.sh
-make -j1
 make -j1 install
 ```
 
 Before building, run the project's patch helper against the pinned libnaomi checkout. It verifies the exact commit and applies the compatibility patch idempotently; if the patch is already applied, it leaves the checkout unchanged. It also checks for a dedicated marker in `libnaomi/audio.c`, and upgrades an existing checkout that already has the older two-hunk safety fix but predates the marker. After `make install`, the full-game build helper checks that the installed `$NAOMI_SH_BASE/lib/libnaomi.a` archive contains that marker, so an old or unpatched installed library is rejected instead of silently used. In the audited revision, both stereo and mono ringbuffer writers compare a signed available-sample count with an unsigned requested count. A negative availability value can therefore be converted to a very large unsigned value, allowing a write when the ringbuffer has no safe space. The patch explicitly returns zero writable samples when availability is zero or negative, and performs the remaining comparisons as unsigned only after that check. It does not change any declared libnaomi API; it adds an unheadered marker symbol used only by the build check.
 
-The root `make -j1` creates and populates the Python virtual environment before building libnaomi, its supporting libraries, examples and tests. Keep this root build serial: the upstream `examples` target invokes the sprite converter and can otherwise race the Python environment installation when the top-level make is parallel. `make -j1 install` refreshes the environment and copies the patched libraries, headers, linker scripts, Makefile rules and helper tools into `/opt/toolchains/naomi`. The game project's `Makefile` includes the installed `tools/Makefile.base`, which is generated from libnaomi's `Makefile.external.base`.
+The root `make -j1 install` builds the required libraries, recreates and populates the Python virtual environment, and copies the patched libraries, headers, linker scripts, Makefile rules and helper tools into `/opt/toolchains/naomi`. The project CI deliberately uses this install target only; the upstream default target also builds examples and tests that are not needed for this port. The game project's `Makefile` includes the installed `tools/Makefile.base`, which is generated from libnaomi's `Makefile.external.base`.
 
 No optional third-party graphics libraries are required for this port's initial build. Do not run `make -C 3rdparty install` unless a specific required dependency is identified.
 
