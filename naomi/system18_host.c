@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdlib.h>
 
 #include "audio_bridge.h"
 #include "framebuffer.h"
@@ -15,12 +16,11 @@ void mw_m68k_init(s18_t *machine);
 void mw_m68k_reset(s18_t *machine);
 
 /*
- * Keep the large machine state and ROM staging buffers out of the SH-4
- * startup stack. These buffers are temporary after s18_init() copies them.
+ * Keep the large machine state out of the SH-4 startup stack. ROM staging
+ * buffers are allocated only during startup and released immediately after
+ * s18_init() copies them into the machine state.
  */
 static s18_t machine;
-static uint8_t program_rom[0x80000];
-static uint8_t fd1094_key[0x2000];
 static s18_mcu_t *protection_mcu;
 static s18_audio_t *sound_board;
 static int machine_initialized;
@@ -29,15 +29,30 @@ static int running;
 
 int naomi_system18_start(const char *rom_directory)
 {
-    if (!rom_directory || running) {
+    uint8_t *program_rom;
+    uint8_t *fd1094_key;
+
+    if (!rom_directory || running || machine_initialized) {
+        return -1;
+    }
+
+    program_rom = (uint8_t *)malloc(0x80000);
+    fd1094_key = (uint8_t *)malloc(0x2000);
+    if (!program_rom || !fd1094_key) {
+        free(program_rom);
+        free(fd1094_key);
         return -1;
     }
 
     if (mw_load_roms(rom_directory, program_rom, fd1094_key) != 0) {
+        free(program_rom);
+        free(fd1094_key);
         return -1;
     }
 
     s18_init(&machine, program_rom, fd1094_key);
+    free(program_rom);
+    free(fd1094_key);
     machine_initialized = 1;
 
     mw_m68k_init(&machine);
