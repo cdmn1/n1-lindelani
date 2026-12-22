@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: naomi-host-tests-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   host-regression:
     name: Build and run host regression suite
