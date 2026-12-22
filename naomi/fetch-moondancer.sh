@@ -39,9 +39,15 @@ git -C "$DEST" apply "$PATCH"
 # The trace-guided recompiler uses this pinned 68000 decoder submodule.
 DECODER="$DEST/tools/arcade-decomp"
 DECODER_REV="ec413d6eb04bc419f1677ee132358dc65efe0785"
-if [ -e "$DECODER" ]; then
-    echo "Refusing to overwrite existing decoder checkout: $DECODER" >&2
+if [ -d "$DECODER/.git" ]; then
+    echo "Decoder checkout already exists: $DECODER" >&2
     exit 1
+fi
+if [ -e "$DECODER" ]; then
+    rmdir "$DECODER" || {
+        echo "Decoder path exists and is not empty: $DECODER" >&2
+        exit 1
+    }
 fi
 git clone --filter=blob:none --no-checkout \
     https://github.com/cheviman/arcade-decomp.git "$DECODER"
