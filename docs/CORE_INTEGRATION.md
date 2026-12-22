@@ -88,13 +88,13 @@ The sound device allocates a 2 MiB ROM region and its other runtime state on the
 
 The video loader currently reads each file into temporary heap buffers before assembling its persistent tile/sprite data. That creates a startup memory peak above the final resident asset footprint. Measure the actual file sizes and peak allocation on the target, and consider a streaming/chunked loader if the NAOMI 1 memory budget requires it. Do not copy these files into this repository or CI artifacts.
 
-The existing file-loading functions use `fopen`, `fread`, `fseek`, `ftell`, and `fclose`; the port therefore needs a mounted libnaomi-supported filesystem path that can hold the user-supplied data. NetDIMM capacity is storage, not RAM. Decide and document the runtime directory layout only after validating the exact filesystem and access path on the cabinet.
+The existing file-loading functions use `fopen`, `fread`, `fseek`, `ftell`, and `fclose`. libnaomi provides a read-only cartridge ROMFS that is appended to the executable image and mounted with `romfs_init_default()`. The full build packages the user's local ROM directory into this ROMFS; the host passes `rom:/` to MoonDancer, which constructs ordinary `rom://filename` paths. This avoids inventing a filesystem mount or relying on a host-side `/media/NAOMI` path at runtime. The NetDIMM carries the executable plus ROMFS data, while NAOMI system RAM remains a separate fixed resource.
 
 ## NAOMI runtime host layer
 
-`naomi/system18_host.c` now owns the first complete host-side lifecycle: it keeps the machine and temporary ROM/key staging buffers in static storage, loads the program ROMs, initializes the 68000 bridge and machine, loads video assets, creates the protection MCU and sound board, enables real audio synthesis, and starts the AICA bridge. Its frame function polls MIE/JVS, releases controls on a failed poll, runs one System 18 frame, pumps audio, renders the frame, converts it to RGB0555, and swaps the NAOMI framebuffer at vblank. Because libnaomi's default output mode is 60 Hz while System 18 runs at 57.23 Hz, the first host adds the nominal 807 microsecond period difference after each vblank; cabinet timing must still be measured and tuned on hardware. The caller must initialize libnaomi video first with `video_init(VIDEO_COLOR_1555)`, supply a verified ROM directory, then call the start/frame/stop API; no unverified storage mount or path is hardcoded. Shutdown unwinds audio, MCU, video, and machine resources in reverse order. The video loader can partially allocate assets before reporting a missing ROM, so the host explicitly runs video shutdown on that failure path.
+`naomi/system18_host.c` now owns the first complete host-side lifecycle: it keeps the machine and temporary ROM/key staging buffers in static storage, loads the program ROMs, initializes the 68000 bridge and machine, loads video assets, creates the protection MCU and sound board, enables real audio synthesis, and starts the AICA bridge. Its frame function polls MIE/JVS, releases controls on a failed poll, runs one System 18 frame, pumps audio, renders the frame, converts it to RGB0555, and swaps the NAOMI framebuffer at vblank. Because libnaomi's default output mode is 60 Hz while System 18 runs at 57.23 Hz, the first host adds the nominal 807 microsecond period difference after each vblank; cabinet timing must still be measured and tuned on hardware. The caller must initialize libnaomi video first with `video_init(VIDEO_COLOR_1555)`, mount the embedded cartridge filesystem with `romfs_init_default()`, then call the start/frame/stop API with `rom:/` as the ROM directory. The full-build `main.c` now performs this sequence. Shutdown unwinds audio, MCU, video, and machine resources in reverse order. The video loader can partially allocate assets before reporting a missing ROM, so the host explicitly runs video shutdown on that failure path.
 
-This is a callable host module, not yet wired into `main.c`: the diagnostic ROM remains the default entrypoint until the toolchain build, storage mount, and runtime path are verified. The module is included in `CORE=1 core-objects` so it will be cross-compiled with the rest of the core.
+The full-build entrypoint is now wired to this host module. `CORE=1` enables the runtime, mounts the appended ROMFS, starts the System 18 host and runs frames. The default build remains the diagnostic ROM. This source-level integration has not yet been cross-compiled or booted.
 
 ## Runtime initialization contract
 
@@ -131,7 +131,7 @@ The libnaomi `VIDEO_COLOR_1555` mode uses RGB0555 with no alpha threshold. Its p
 
 ## Local source checkout and cross-compile target
 
-The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches only the source directories needed by the core and refuses to overwrite an existing checkout. The dependency checkout is ignored by Git; it is not vendored into this project.
+The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches only the source directories needed by the core, refuses to overwrite an existing checkout, verifies and applies `patches/moondancer-video-loader.patch`, and leaves the upstream checkout ignored by Git. The patch hardens file seeking, validates the exact tile/sprite ROM sizes, and checks tile/sprite allocation failures before the renderer uses those buffers.
 
 After installing libnaomi and sourcing its environment:
 
@@ -141,7 +141,7 @@ sh fetch-moondancer.sh
 make CORE=1 core-objects
 ```
 
-The default `make` still builds only the small diagnostic ROM. `CORE=1 core-objects` compiles the full core source set, including `system18_host.c`, for SH-4 without yet linking it into the executable or requiring game ROMs/keys. This separates compiler/source compatibility problems from runtime integration. The generated-game empty fallback is selected explicitly; no ROM-derived code is fetched.
+The default `make` still builds only the small diagnostic ROM. `CORE=1 core-objects` compiles the full core source set, including `system18_host.c`, for SH-4 without requiring game ROMs/keys. For a full executable, place the 19 required local files in `naomi/roms/moonwalker/` (or set `ROM_DIR` to another directory), then run `make CORE=1`. `check-romset.py` verifies all filenames and exact byte sizes before `romfsgen` packages them into `build/romfs.bin`; `makerom.py` appends that data after the executable sections. The local ROM directory is Git-ignored. The generated-game empty fallback is selected explicitly; no ROM-derived code is fetched.
 
 The object files are written under `naomi/build/`, and both the dependency checkout and build directory are excluded from version control. Do not upload these intermediate objects as CI artifacts.
 
@@ -151,7 +151,7 @@ The object files are written under `naomi/build/`, and both the dependency check
 2. Build the NAOMI diagnostic program and verify the resulting ROM header and entrypoints.
 3. Build the core object files for SH-4 without the desktop front end.
 4. Resolve compiler/linker incompatibilities without changing emulation behavior.
-5. Link a minimal NAOMI executable that initializes the core with local user-supplied data and presents a frame.
+5. Build the full ROMFS-linked NAOMI executable using the local ROM/key set.
 6. Verify boot, video, the cabinet service button and required player controls, audio, and sustained frame timing on real NAOMI 1 hardware. Coin input is not part of the initial acceptance test. Flycast is a secondary diagnostic only.
 
 Do not upload large intermediate build directories or retain repeated CI artifacts. If CI is introduced, keep it to a compile/link check and retain only a small final binary when explicitly useful.
