@@ -49,6 +49,8 @@ cd naomi
 make
 ```
 
+On Windows, the repository includes a one-click `build-naomi.bat` wrapper. It uses Docker Desktop (no separate Linux installation or Linux shell commands on Windows), keeps the large cross-toolchain in a persistent Docker volume, and leaves the finished `naomi/lindelani.bin` in the project folder. The first run builds the toolchains and is substantially longer; later runs reuse them. Docker Desktop must be installed and running. The local ROM archive is mounted into the container at build time and is excluded from the Docker image build context.
+
 For the full build, place your own locally obtained `mwalk.zip` in `naomi/` (or pass its path to `sh build-full.sh /path/to/mwalk.zip`). The helper extracts only the 19 required ROM/key files, verifies their exact sizes and CRC32 values, and keeps the archive and extracted files local and ignored by Git. There is no automatic ROM download. After sourcing the libnaomi toolchain environment, run `sh build-full.sh` from `naomi/`. The helper checks the toolchain and ROM set, fetches the pinned core if needed, generates local translations, performs a clean `CORE=1` cross-build, and reports the resulting binary size and SHA-256. It does not upload ROM data or build artifacts. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:
 
 ```sh
