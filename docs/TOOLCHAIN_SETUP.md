@@ -88,12 +88,15 @@ Use the already-pinned checkout, activate the toolchain environment, then build 
 
 ```sh
 cd /path/to/libnaomi
+git apply /path/to/n1-lindelani/patches/libnaomi-audio-ringbuffer-availability.patch
 source /opt/toolchains/naomi/env.sh
 make
 make install
 ```
 
-The root `make` creates the Python virtual environment and builds libnaomi plus its supporting libraries. `make install` copies the libraries, headers, linker scripts, Makefile rules and helper tools into `/opt/toolchains/naomi`. The game project's `Makefile` includes the installed `tools/Makefile.base`, which is generated from libnaomi's `Makefile.external.base`.
+Before building, apply the project's small compatibility patch to the pinned libnaomi checkout. In the audited revision, both stereo and mono ringbuffer writers compare a signed available-sample count with an unsigned requested count. A negative availability value can therefore be converted to a very large unsigned value, allowing a write when the ringbuffer has no safe space. The patch explicitly returns zero writable samples when availability is zero or negative, and performs the remaining comparisons as unsigned only after that check. It changes no public API.
+
+The root `make` creates the Python virtual environment and builds libnaomi plus its supporting libraries. `make install` copies the patched libraries, headers, linker scripts, Makefile rules and helper tools into `/opt/toolchains/naomi`. The game project's `Makefile` includes the installed `tools/Makefile.base`, which is generated from libnaomi's `Makefile.external.base`.
 
 No optional third-party graphics libraries are required for this port's initial build. Do not run `make -C 3rdparty install` unless a specific required dependency is identified.
 
