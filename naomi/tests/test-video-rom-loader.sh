@@ -11,8 +11,8 @@ trap 'rm -f "$OUT"' EXIT HUP INT TERM
     exit 1
 }
 [ -f "$DEPS/.lindelani-patchset" ] &&
-[ "$(cat "$DEPS/.lindelani-patchset")" = "8" ] || {
-    echo "MoonDancer dependency does not have patch-set revision 8; recreate it with sh naomi/fetch-moondancer.sh." >&2
+[ "$(cat "$DEPS/.lindelani-patchset")" = "9" ] || {
+    echo "MoonDancer dependency does not have patch-set revision 9; recreate it with sh naomi/fetch-moondancer.sh." >&2
     exit 1
 }
 for patch in \
