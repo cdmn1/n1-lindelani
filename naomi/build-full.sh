@@ -66,7 +66,7 @@ printf '%s\n' "== Clean previous build products =="
 make -C "$SCRIPT_DIR" clean
 
 printf '%s\n' "== Cross-compile and package NAOMI 1 image =="
-make -C "$SCRIPT_DIR" -j2 CORE=1 ROM_DIR="$ROM_DIR"
+make -C "$SCRIPT_DIR" -j1 CORE=1 ROM_DIR="$ROM_DIR"
 
 OUTPUT="$SCRIPT_DIR/lindelani.bin"
 [ -s "$OUTPUT" ] || fail "Build completed without producing a non-empty lindelani.bin"
