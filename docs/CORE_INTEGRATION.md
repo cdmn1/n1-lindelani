@@ -131,7 +131,7 @@ The libnaomi `VIDEO_COLOR_1555` mode uses RGB0555 with no alpha threshold. Its p
 
 ## Local source checkout and cross-compile target
 
-The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches only the source directories needed by the core, refuses to overwrite an existing checkout, verifies and applies `patches/moondancer-video-loader.patch`, and leaves the upstream checkout ignored by Git. The patch hardens file seeking, validates the exact tile/sprite ROM sizes, and checks tile/sprite allocation failures before the renderer uses those buffers.
+The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches the core, headless host and trace-recompiler scripts, refuses to overwrite an existing checkout, verifies and applies `patches/moondancer-video-loader.patch`, and fetches the exact `arcade-decomp` decoder revision used by the generator. It also supplies the fixed local empty fallback for the host CMake build. The checkout and all derived files remain under the Git-ignored `naomi/deps/` directory. The video patch hardens file seeking, validates the exact tile/sprite ROM sizes, and checks tile/sprite allocation failures before the renderer uses those buffers.
 
 After installing libnaomi and sourcing its environment:
 
@@ -141,7 +141,7 @@ sh fetch-moondancer.sh
 make CORE=1 core-objects
 ```
 
-The default `make` still builds only the small diagnostic ROM. `CORE=1 core-objects` compiles the full core source set, including `system18_host.c`, for SH-4 without requiring game ROMs/keys. For a full executable, place the 19 required local files in `naomi/roms/moonwalker/` (or set `ROM_DIR` to another directory), then run `make CORE=1`. `check-romset.py` verifies all filenames and exact byte sizes before `romfsgen` packages them into `build/romfs.bin`; `makerom.py` appends that data after the executable sections. The local ROM directory is Git-ignored. The generated-game empty fallback is selected explicitly; no ROM-derived code is fetched.
+The default `make` still builds only the small diagnostic ROM. `CORE=1 core-objects` compiles the full core source set, including `system18_host.c`, for SH-4 without requiring game ROMs/keys. For performance work, first place the 19 required local files in `naomi/roms/moonwalker/` (or set `ROM_DIR` to another directory), then run `sh generate-recompiler.sh [ROM_DIR]`. This builds MoonDancer's native headless interpreter on the development PC, records executed 68000 PCs, and runs its trace-guided static recompiler. The generated `src/generated_game.c` stays inside the ignored dependency checkout and is automatically selected by the NAOMI Makefile; it is derived from the user's ROM and must never be committed or redistributed. Without that generated file, the build uses the local empty tables and Musashi interpreter fallback, which is useful for bring-up but is not yet a performance claim. For a full executable, run `make CORE=1`. `check-romset.py` verifies all filenames and exact byte sizes before `romfsgen` packages the 19 files into `build/romfs.bin`; `makerom.py` appends that data after the executable sections. The local ROM directory is Git-ignored.
 
 The object files are written under `naomi/build/`, and both the dependency checkout and build directory are excluded from version control. Do not upload these intermediate objects as CI artifacts.
 
@@ -151,7 +151,7 @@ The object files are written under `naomi/build/`, and both the dependency check
 2. Build the NAOMI diagnostic program and verify the resulting ROM header and entrypoints.
 3. Build the core object files for SH-4 without the desktop front end.
 4. Resolve compiler/linker incompatibilities without changing emulation behavior.
-5. Build the full ROMFS-linked NAOMI executable using the local ROM/key set.
+5. Generate local static 68000 translations from a headless interpreter trace, then build the full ROMFS-linked NAOMI executable using the local ROM/key set.
 6. Verify boot, video, the cabinet service button and required player controls, audio, and sustained frame timing on real NAOMI 1 hardware. Coin input is not part of the initial acceptance test. Flycast is a secondary diagnostic only.
 
 Do not upload large intermediate build directories or retain repeated CI artifacts. If CI is introduced, keep it to a compile/link check and retain only a small final binary when explicitly useful.
