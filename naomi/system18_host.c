@@ -10,6 +10,10 @@
 #include "sound.h"
 #include "video.h"
 
+/* MoonDancer's 68000 bridge entrypoints are implemented in m68k_glue.c. */
+void mw_m68k_init(s18_t *machine);
+void mw_m68k_reset(s18_t *machine);
+
 /*
  * Keep the large machine state and ROM staging buffers out of the SH-4
  * startup stack. These buffers are temporary after s18_init() copies them.
