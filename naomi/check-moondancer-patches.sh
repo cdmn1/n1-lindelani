@@ -47,7 +47,7 @@ grep -Fq 'load_sprite_pair' "$DEST/src/video.c" || {
     echo "Streaming sprite ROM loader is missing." >&2
     exit 1
 }
-grep -Fq 'load_file_into' "$DEST/src/rom_loader.c" || {
+grep -Fq 'read_interleaved_pair' "$DEST/src/rom_loader.c" || {
     echo "Streaming program ROM loader is missing." >&2
     exit 1
 }
