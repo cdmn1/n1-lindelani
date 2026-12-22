@@ -68,7 +68,7 @@ When no local ROM-derived `src/generated_game.c` exists, the NAOMI Makefile uses
 
 The `s18_t` machine state contains substantial fixed-size ROM, RAM, palette, and device arrays. Allocate the machine state in static storage or from the heap; never put it on the SH-4 main thread's stack. The renderer also owns sizeable frame and priority buffers. Check the combined static and dynamic memory footprint against NAOMI 1's actual memory budget before adding caches or extra frame copies. A 256 MB or 512 MB NetDIMM does not increase system RAM.
 
-The upstream renderer produces a CPU-side 32-bit ARGB framebuffer. The first NAOMI display adapter converts it to libnaomi's 16-bit RGB0555 software framebuffer. This is a correctness-first path, not a performance claim. The upstream emulation frame cadence is 57.23 Hz (about 17.47 ms per frame); do not assume a full frame can be rendered inside that budget until measured on real NAOMI 1 hardware.
+The upstream renderer produces a CPU-side 32-bit ARGB framebuffer. The NAOMI display adapter converts it to libnaomi's 16-bit RGB0555 software framebuffer. The original 320x224 viewport is centred and enlarged 2x to 640x448 on a 640x480 output; wider 560-pixel views remain 1:1 and centred. This is a correctness-first CPU conversion path, not a performance claim. The upstream emulation frame cadence is 57.23 Hz (about 17.47 ms per frame); do not assume a full frame can be rendered inside that budget until measured on real NAOMI 1 hardware.
 
 ## Game-data loading and memory high-water
 
