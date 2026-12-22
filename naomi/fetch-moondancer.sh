@@ -5,7 +5,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DEST="$SCRIPT_DIR/deps/moondancer"
 REPO="https://github.com/sergiomanzur/MoonDancer.git"
 REV="edcb1d4a3da8756f5899f7050578bfe8d191c82d"
-PATCHSET_REV=12
+PATCHSET_REV=13
 
 if [ -e "$DEST" ]; then
     echo "Refusing to overwrite existing dependency checkout: $DEST" >&2
