@@ -31,7 +31,7 @@ void main(void)
     if (naomi_system18_start("rom:/") != 0)
     {
         romfs_free_default();
-        show_error("System 18 startup failed; check ROM set");
+        show_error(naomi_system18_error());
     }
 
     while (naomi_system18_frame() == 0)
@@ -40,7 +40,7 @@ void main(void)
 
     naomi_system18_stop();
     romfs_free_default();
-    show_error("System 18 frame failed");
+    show_error(naomi_system18_error());
 }
 
 #else
