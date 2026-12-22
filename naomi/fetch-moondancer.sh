@@ -87,6 +87,8 @@ AUDIO_ALLOC_PATCH="$SCRIPT_DIR/../patches/moondancer-audio-allocation.patch"
 git -C "$DEST" apply --verbose --check "$AUDIO_ALLOC_PATCH"
 git -C "$DEST" apply "$AUDIO_ALLOC_PATCH"
 
+echo "== MCU source before device ROM validation patch =="
+nl -ba "$DEST/src/mcu.c" | sed -n "54,80p"
 DEVICE_PATCH="$SCRIPT_DIR/../patches/moondancer-device-rom-validation.patch"
 git -C "$DEST" apply --verbose --check "$DEVICE_PATCH"
 git -C "$DEST" apply "$DEVICE_PATCH"
