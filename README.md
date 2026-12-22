@@ -24,8 +24,8 @@ Key integration seams:
 
 - **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` now converts it to the NAOMI RGB0555 software framebuffer as a correctness baseline; optimize the presentation path only after measuring it.
 - **Input:** `naomi/jvs_input.c` now maps the NAOMI MIE/JVS cabinet player controls into active-low System 18 inputs. It does not poll Dreamcast controllers or use an external serial connection. Coin-meter support is intentionally deferred; the initial target is the cabinet service button and required player controls.
-- **Audio:** `naomi/audio_bridge.c` connects mono PCM output to libnaomi's AICA stereo ringbuffer. `naomi/system18_host.c` now owns the machine/device lifecycle and frame loop, including JVS polling, audio pumping, rendering and vblank presentation; the caller still supplies a verified ROM directory.
-- **Storage:** replace desktop ROM/NVRAM paths with NAOMI cart/NetDIMM-accessible storage.
+- **Audio:** `naomi/audio_bridge.c` connects mono PCM output to libnaomi's AICA stereo ringbuffer. `naomi/system18_host.c` owns the machine/device lifecycle and frame loop, including JVS polling, audio pumping, rendering and vblank presentation. In the full build, `main.c` mounts the embedded ROMFS and starts the host from `rom:/`.
+- **Storage:** the native build embeds the user's local ROM set in libnaomi's read-only cartridge ROMFS. `romfs_init_default()` mounts it as `rom://`; the MoonDancer file loader then uses ordinary stdio. The ROMs and FD1094 key are not committed.
 - **Timing:** preserve the System 18 frame cadence of 57.23 Hz and measure actual SH-4 frame execution time.
 
 `src/generated_game.c` is intentionally not shipped. The NAOMI build supplies a local empty fallback for both recompiler tables and uses the Musashi interpreter; this avoids an unresolved basic-block table in the pinned upstream empty fallback. ROM-derived static recompiler output must be generated locally from the owner's ROM and must not be committed or redistributed.
@@ -45,7 +45,7 @@ cd naomi
 make
 ```
 
-The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM netboot workflow. The program and new audio bridge have not yet been compiled or tested on hardware; the first build must confirm the current libnaomi toolchain and Makefile conventions. The optional pinned core checkout and compile-only target are documented in [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md): run `sh fetch-moondancer.sh` followed by `make CORE=1 core-objects` from `naomi/` to cross-compile the core without game data. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
+For the full build, place the 19 locally owned/extracted Moonwalker ROM and key files in `naomi/roms/moonwalker/` (or point `ROM_DIR` at another directory). The exact filenames and byte sizes are checked by `check-romset.py` before packaging. Then run:\n\n```sh\ncd naomi\nsh fetch-moondancer.sh\nmake CORE=1\n```\n\nThis creates `naomi/lindelani.bin` with the game data appended as ROMFS. The local ROM directory is ignored by Git. To compile only the core objects without ROM data, use `make CORE=1 core-objects`. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
 
 ## Milestones
 
@@ -78,10 +78,10 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 - [x] Add a pinned sparse checkout helper and optional core-only SH-4 object build target.
 - [ ] Compile the first NAOMI binary with the toolchain.
 - [ ] Boot the diagnostic binary on real hardware.
-- [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).
+- [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).\n- [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; cross-build pending).\n- [x] Add local MoonDancer video-ROM allocation and size-validation patch.
 - [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
 - [x] Add callable System 18 host lifecycle and frame loop (source-level; cross-build pending).
-- [ ] System 18 core cross-build.
+- [ ] System 18 core cross-build and full ROMFS-linked executable.
 - [ ] Full game integration and hardware performance validation.
 
 No NAOMI build or real-hardware test has been completed yet. The toolchain bootstrap procedure is documented in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md); it has not yet been executed for this project.
