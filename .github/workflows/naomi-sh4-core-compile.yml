@@ -43,44 +43,67 @@ jobs:
             libtool libtool-bin libgmp-dev libmpfr-dev libmpc-dev libisl-dev \
             unzip curl wget git cmake python3 python3-venv python3-pip
 
-      - name: Fetch pinned libnaomi checkout
+      # The release asset is a durable cache outside Actions artifact/cache storage.
+      # Its key includes the pinned upstream revision and the local libnaomi safety patch.
+      - name: Restore or build the pinned NAOMI toolchain
+        id: toolchain
+        shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           LIBNAOMI_COMMIT: 50ab64dce9643e3f09eb46a62297b6510a1ae630
         run: |
-          set -eu
-          git clone --no-checkout https://github.com/Softdrink117/libnaomi.git "$RUNNER_TEMP/libnaomi"
-          git -C "$RUNNER_TEMP/libnaomi" fetch --depth 1 origin "$LIBNAOMI_COMMIT"
-          git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
-          test "$(git -C "$RUNNER_TEMP/libnaomi" rev-parse HEAD)" = "$LIBNAOMI_COMMIT"
-          echo "LIBNAOMI_DIR=$RUNNER_TEMP/libnaomi" >> "$GITHUB_ENV"
-
-      - name: Prepare the NAOMI cross-toolchains
-        run: |
-          set -eu
-          sudo mkdir -p /opt/toolchains/naomi
-          sudo chown "$USER":"$(id -gn)" /opt/toolchains/naomi
-          cp -a "$LIBNAOMI_DIR/setup/." /opt/toolchains/naomi/
-          cd /opt/toolchains/naomi
-          sh download.sh
-          sh unpack.sh
-          make makejobs=-j2
-
-      - name: Patch and install pinned libnaomi
-        shell: bash
-        run: |
           set -euo pipefail
-          sh naomi/prepare-libnaomi.sh "$LIBNAOMI_DIR"
-          source /opt/toolchains/naomi/env.sh
-          # The install target builds only the required libraries and tools. Avoid the
-          # default target: it also builds examples/tests, which are not needed here.
-          # The installed toolchain may leave an empty tools/pyenv directory. Remove it
-          # so the explicit pyenv target really creates the interpreter before AICA
-          # helpers use it. The install target refreshes the venv again after libraries.
-          rm -rf "$NAOMI_BASE/tools/pyenv"
-          make -C "$LIBNAOMI_DIR" -j1 pyenv
-          make -C "$LIBNAOMI_DIR" -j1 install
-          "$NAOMI_SH_BASE/bin/sh-elf-nm" "$NAOMI_SH_BASE/lib/libnaomi.a" \
-            | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null
+          CACHE_INPUT="$(printf '%s  ' "$LIBNAOMI_COMMIT"; sha256sum naomi/prepare-libnaomi.sh patches/libnaomi-audio-ringbuffer-availability.patch)"
+          CACHE_KEY="$(printf '%s' "$CACHE_INPUT" | sha256sum | cut -c1-16)"
+          ASSET="naomi-toolchain-ubuntu22-${CACHE_KEY}.tar.gz"
+          echo "CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+          echo "CACHE_ASSET=$ASSET" >> "$GITHUB_ENV"
+
+          if ! gh release view naomi-toolchain-cache >/dev/null 2>&1; then
+            gh release create naomi-toolchain-cache \
+              --title "NAOMI Linux toolchain cache" \
+              --notes "Reusable pinned NAOMI cross-toolchain and patched libnaomi installation. Contains no game ROMs or user data."
+          fi
+
+          if gh release download naomi-toolchain-cache \
+              --pattern "$ASSET" --dir "$RUNNER_TEMP"; then
+            echo "CACHE_HIT=true" >> "$GITHUB_OUTPUT"
+            sudo tar -xzf "$RUNNER_TEMP/$ASSET" -C /
+            source /opt/toolchains/naomi/env.sh
+            test -x "$NAOMI_SH_BASE/bin/sh-elf-gcc"
+            test -x "$NAOMI_SH_BASE/bin/sh-elf-nm"
+            "$NAOMI_SH_BASE/bin/sh-elf-nm" "$NAOMI_SH_BASE/lib/libnaomi.a" \
+              | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null
+            echo "Restored cached toolchain $CACHE_KEY"
+          else
+            echo "CACHE_HIT=false" >> "$GITHUB_OUTPUT"
+            echo "No matching release cache; building the toolchain once."
+            git clone --no-checkout https://github.com/Softdrink117/libnaomi.git "$RUNNER_TEMP/libnaomi"
+            git -C "$RUNNER_TEMP/libnaomi" fetch --depth 1 origin "$LIBNAOMI_COMMIT"
+            git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
+            test "$(git -C "$RUNNER_TEMP/libnaomi" rev-parse HEAD)" = "$LIBNAOMI_COMMIT"
+            echo "LIBNAOMI_DIR=$RUNNER_TEMP/libnaomi" >> "$GITHUB_ENV"
+
+            sudo mkdir -p /opt/toolchains/naomi
+            sudo chown "$USER":"$(id -gn)" /opt/toolchains/naomi
+            cp -a "$RUNNER_TEMP/libnaomi/setup/." /opt/toolchains/naomi/
+            cd /opt/toolchains/naomi
+            sh download.sh
+            sh unpack.sh
+            make makejobs=-j2
+
+            sh naomi/prepare-libnaomi.sh "$RUNNER_TEMP/libnaomi"
+            source /opt/toolchains/naomi/env.sh
+            rm -rf "$NAOMI_BASE/tools/pyenv"
+            make -C "$RUNNER_TEMP/libnaomi" -j1 pyenv
+            make -C "$RUNNER_TEMP/libnaomi" -j1 install
+            "$NAOMI_SH_BASE/bin/sh-elf-nm" "$NAOMI_SH_BASE/lib/libnaomi.a" \
+              | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null
+
+            sudo tar -czf "$RUNNER_TEMP/$ASSET" -C / opt/toolchains/naomi
+            gh release upload naomi-toolchain-cache "$RUNNER_TEMP/$ASSET"
+            echo "Built and saved toolchain cache $CACHE_KEY"
+          fi
 
       - name: Fetch pinned MoonDancer source and validate manifest
         run: |
