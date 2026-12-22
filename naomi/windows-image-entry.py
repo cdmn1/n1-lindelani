@@ -21,8 +21,12 @@ def main() -> int:
     if not prepare.is_file() or not checker.is_file() or not package.is_file():
         raise SystemExit("Packager bundle is incomplete; download a fresh release build.")
 
-    sys.argv = [str(prepare), str(args.rom_zip.resolve()), str(args.rom_dir.resolve())]
-    runpy.run_path(str(prepare), run_name="__main__")
+    if args.rom_dir.exists():
+        sys.argv = [str(checker), str(args.rom_dir.resolve())]
+        runpy.run_path(str(checker), run_name="__main__")
+    else:
+        sys.argv = [str(prepare), str(args.rom_zip.resolve()), str(args.rom_dir.resolve())]
+        runpy.run_path(str(prepare), run_name="__main__")
 
     module = runpy.run_path(str(package), run_name="windows_packager")
 
