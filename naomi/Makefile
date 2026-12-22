@@ -23,7 +23,7 @@ CORE_SRCS := \
     $(MOONDANCER_DIR)/src/rom_loader.c \
     $(MOONDANCER_DIR)/src/video.c \
     $(MOONDANCER_DIR)/src/recomp.c \
-    $(MOONDANCER_DIR)/src/generated_game_empty.c \
+    generated_game_empty.c \
     $(MOONDANCER_DIR)/src/sound.cpp \
     $(MOONDANCER_DIR)/src/mcu.c \
     $(MOONDANCER_DIR)/third_party/emu8051/core.c \
