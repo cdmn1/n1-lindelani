@@ -34,7 +34,6 @@ jobs:
       - name: Fetch pinned and locally patched MoonDancer sources
         shell: bash
         env:
-          FULL_CHECKOUT: "1"
         run: sh naomi/fetch-moondancer.sh
 
       - name: Package exact patched MoonDancer sources without ROM data
