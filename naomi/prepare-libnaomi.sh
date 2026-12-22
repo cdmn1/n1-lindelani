@@ -29,6 +29,12 @@ else
     exit 1
 fi
 
+if ! grep -q 'naomi_audio_ringbuffer_safety_patch_marker' "$LIBNAOMI_DIR/libnaomi/audio.c"; then
+    echo "The patched audio ringbuffer marker is missing from libnaomi/audio.c." >&2
+    exit 1
+fi
+
+echo "Verified source marker for the audio ringbuffer safety patch."
 echo "Now rebuild and install libnaomi from that checkout:"
 echo "  make -C \"$LIBNAOMI_DIR\""
 echo "  make -C \"$LIBNAOMI_DIR\" install"
