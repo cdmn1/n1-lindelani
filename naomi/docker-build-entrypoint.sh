@@ -15,6 +15,7 @@ fi
 mkdir -p "$TOOLCHAIN"
 
 if [[ ! -d "$LIBNAOMI/.git" ]]; then
+    rm -rf "$LIBNAOMI"
     git clone --no-checkout https://github.com/Softdrink117/libnaomi.git "$LIBNAOMI"
 fi
 git -C "$LIBNAOMI" fetch --depth 1 origin "$LIBNAOMI_COMMIT"
