@@ -13,7 +13,7 @@ This document records implementation constraints verified against the current Mo
 
 The portable core is the source list in MoonDancer's `mwsystem18` target, plus Musashi and the MCU/Z80/FM dependencies. Do not compile the SDL2 front end, ImGui UI, desktop launcher, host-port implementation or desktop ZIP loader into the NAOMI executable.
 
-The first core build should deliberately use `src/generated_game_empty.c` and the Musashi interpreter. The generated recompiler source is ROM-derived and remains a local build product.
+The NAOMI build uses the local empty-table fallback and Musashi interpreter until a trace-guided `src/generated_game.c` has been generated from the user's own ROM. `naomi/generate-recompiler.sh` builds the headless interpreter on the development PC, records executed 68000 PCs and runs the pinned static recompiler. The generated C remains under the ignored `naomi/deps/` checkout and is automatically selected by the NAOMI Makefile; it must never be committed or redistributed.
 
 ## Machine state and memory
 
@@ -37,21 +37,21 @@ MoonDancer's `s18_inputs_t` is active-low. Convert each cabinet switch by cleari
 
 **Coin input remains a separate integration task.** The current libnaomi `jvs_buttons_t` and optimised `maple_request_jvs_buttons()` report do not expose the JVS coin meter. The correct JVS command is COININP (`0x21`), carried inside the MIE I/O-request/fetch protocol; it is not a direct external serial transaction. The newer KOS MIE driver provides a useful verified reference: it bundles SWINP (`0x20`), COININP (`0x21`), and ANLINP (`0x22`) in one JVS poll and decodes each coin slot's 16-bit meter. Bits 14–15 indicate coin-device faults; the remaining bits are the cumulative meter. The libnaomi port should add equivalent MIE-aware coin reporting and convert positive meter deltas into short active-low System 18 coin impulses. Do not map player service, cabinet service, or test switches to coin.
 
-System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/start/service signals live in `s18_inputs_t.service`. The JVS system TEST switch, cabinet-panel PSW1/PSW2, and NAOMI-board TEST input are distinct system controls; none should be invented as a player button.
+System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/start/service signals live in `s18_inputs_t.service`. The JVS system TEST switch, cabinet-panel PSW1/PSW2, and NAOMI-board TEST input are distinct system controls; none should be invented as a player button. No external serial connection is required.
 
 ## Video path
 
-The current core's `s18_render_frame()` returns a CPU-side 32-bit ARGB framebuffer (pixels are initialized with `0xFF` alpha). The renderer owns a static 560 x 224 x 4-byte frame buffer (about 490 KiB) and a 560 x 224 priority bitmap (about 122 KiB), together roughly 612 KiB. Begin with a correct 320 x 224 image. `naomi/framebuffer.c` now contains the first presentation adapter: it converts ARGB8888 pixels to libnaomi's RGB0555 software framebuffer, centers the source at native 1:1 size, and clears unused borders. This is intentionally a correctness baseline, not a performance claim; the final implementation should use a measured low-copy path or PowerVR texture upload.
+The current core's `s18_render_frame()` returns a CPU-side 32-bit ARGB framebuffer (pixels are initialized with `0xFF` alpha). The renderer owns a static 560 x 224 x 4-byte frame buffer (about 490 KiB) and a 560 x 224 priority bitmap (about 122 KiB), together roughly 612 KiB. Begin with a correct 320 x 224 image. `naomi/framebuffer.c` now contains the first presentation adapter: it converts ARGB8888 pixels to libnaomi's RGB0555 software framebuffer, centers the source at native 1:1 size, and clears unused borders. This is intentionally a correctness baseline, not a performance claim. The adapter swaps the framebuffer at vblank and adds an initial nominal 807 microsecond delay to match the System 18 57.23 Hz cadence against libnaomi's default 60 Hz mode; actual cabinet timing still needs measurement. The final implementation should use a measured low-copy path or PowerVR texture upload.
 
 Do not mix software framebuffer drawing with TA rendering in the wrong order: libnaomi documents that TA rendering overwrites the framebuffer and software drawing should happen after `ta_render()` and before `video_display_on_vblank()`.
 
 ## Audio path
 
-MoonDancer exposes `s18_audio_read()` and `s18_audio_sample_rate()`. libnaomi exposes `audio_register_ringbuffer()` and `audio_write_stereo_data()`. The port needs to convert the core's mono samples to interleaved stereo initially (duplicate L/R), then write bounded chunks while tracking partial writes/underruns. Keep MCU/Z80 timing active even when the audio output is disabled during bring-up.
+MoonDancer exposes mono signed 16-bit PCM through `s18_audio_read()` at approximately 55.56 kHz. `naomi/audio_bridge.c` registers libnaomi's 16-bit stereo ringbuffer at that native rate and duplicates the mono stream using `audio_write_mono_data()` independently for left and right channels. It schedules 970/971 samples per 57.23 Hz frame and retains partial-write offsets. The pinned libnaomi build must include `patches/libnaomi-audio-ringbuffer-availability.patch`, which prevents signed/unsigned availability errors in the mono/stereo ringbuffer writers. Keep MCU/Z80 timing active even when synthesis is muted during host-side trace generation.
 
 ## Persistent data
 
-The desktop `romdir` convention is not a NAOMI storage design. The port needs an explicit ROM/key source and NVRAM destination supported by libnaomi's POSIX/cart/ROMFS facilities. ROMs, keys and generated game code must remain local and untracked. Do not commit any proprietary payload or ask CI to fetch it.
+The full NAOMI build packages the user's 19 validated ROM/key files into libnaomi's read-only cartridge ROMFS using `romfsgen`, then appends that data to the NetDIMM image with `makerom.py`. `main.c` mounts it with `romfs_init_default()` and passes `rom:/` to the System 18 host; the loader accesses ordinary `rom://filename` paths through stdio. `check-romset.py` validates exact filenames, sizes and CRC32 values before packaging. The local ROM directory, temporary ROM ZIP and generated ROM-derived C stay under Git-ignored paths. NVRAM persistence is a later task; do not assume the ROMFS is writable or commit any proprietary payload.
 
 ## Frame budget
 
