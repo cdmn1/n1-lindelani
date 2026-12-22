@@ -22,7 +22,7 @@ The current SDL2/ImGui host (`main_sdl.c`) owns desktop display, audio, input, s
 
 Key integration seams:
 
-- **Video:** `s18_render_frame()` produces a CPU-side 32-bit framebuffer. Add a NAOMI PowerVR texture/presentation path; begin with the original 320x224 output.
+- **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` now converts it to the NAOMI RGBA1555 software framebuffer as a correctness baseline; optimize the presentation path only after measuring it.
 - **Input:** `s18_inputs_t` already exposes active-low System 18 player and service ports. Map NAOMI JVS inputs into it.
 - **Audio:** the sound core exposes a sample read interface. Bridge it to libnaomi's AICA ringbuffer/audio facilities.
 - **Storage:** replace desktop ROM/NVRAM paths with NAOMI cart/NetDIMM-accessible storage.
