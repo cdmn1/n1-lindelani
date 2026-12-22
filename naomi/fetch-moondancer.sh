@@ -51,6 +51,10 @@ ROM_PATCH="$SCRIPT_DIR/../patches/moondancer-rom-loader.patch"
 git -C "$DEST" apply --check "$ROM_PATCH"
 git -C "$DEST" apply "$ROM_PATCH"
 
+TILE_PATCH="$SCRIPT_DIR/../patches/moondancer-tile-rom-streaming.patch"
+git -C "$DEST" apply --check "$TILE_PATCH"
+git -C "$DEST" apply "$TILE_PATCH"
+
 # The trace-guided recompiler uses this pinned 68000 decoder submodule.
 DECODER="$DEST/tools/arcade-decomp"
 DECODER_REV="ec413d6eb04bc419f1677ee132358dc65efe0785"
