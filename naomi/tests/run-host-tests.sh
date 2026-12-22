@@ -7,9 +7,9 @@ DEPS="$ROOT/naomi/deps/moondancer"
 
 echo "== Shell syntax checks =="
 sh -n "$ROOT/naomi/build-full.sh"
-sh -n "$ROOT/naomi/fetch-reference-mwalk.sh"
 sh -n "$ROOT/naomi/generate-recompiler.sh"
 sh -n "$ROOT/naomi/check-moondancer-patches.sh"
+python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$ROOT/naomi/prepare-local-romset.py"
 
 if [ ! -f "$DEPS/.lindelani-patchset" ] ||
    [ "$(cat "$DEPS/.lindelani-patchset")" != "19" ]; then
