@@ -109,8 +109,9 @@ In the same shell:
 
 ```sh
 source /opt/toolchains/naomi/env.sh
-command -v sh-elf-gcc
-command -v sh-elf-g++
+test -x /opt/toolchains/naomi/sh-elf/bin/sh-elf-gcc
+test -x /opt/toolchains/naomi/sh-elf/bin/sh-elf-g++
+test -x /opt/toolchains/naomi/sh-elf/bin/sh-elf-nm
 test -x /opt/toolchains/naomi/tools/pyenv/bin/python3
 test -f /opt/toolchains/naomi/tools/Makefile.base
 ```
