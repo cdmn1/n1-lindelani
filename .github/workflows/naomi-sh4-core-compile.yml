@@ -58,6 +58,9 @@ jobs:
           set -euo pipefail
           sh naomi/prepare-libnaomi.sh "$LIBNAOMI_DIR"
           source /opt/toolchains/naomi/env.sh
+          # The default target creates the Python venv and builds helper tools used by
+          # the installed Makefile rules (makerom/romfsgen), not just libraries.
+          make -C "$LIBNAOMI_DIR" -j2
           make -C "$LIBNAOMI_DIR" -j2 install
           "$NAOMI_SH_BASE/bin/sh-elf-nm" "$NAOMI_SH_BASE/lib/libnaomi.a" \
             | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null
