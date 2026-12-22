@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+LIBNAOMI_DIR=${1:-}
+
+if [ -z "$LIBNAOMI_DIR" ] || [ ! -d "$LIBNAOMI_DIR/.git" ]; then
+    echo "usage: sh prepare-libnaomi.sh /path/to/libnaomi-checkout" >&2
+    exit 2
+fi
+
+EXPECTED_REV="50ab64dce9643e3f09eb46a62297b6510a1ae630"
+actual=$(git -C "$LIBNAOMI_DIR" rev-parse HEAD)
+if [ "$actual" != "$EXPECTED_REV" ]; then
+    echo "Unexpected libnaomi revision: $actual" >&2
+    echo "Expected pinned revision: $EXPECTED_REV" >&2
+    exit 1
+fi
+
+PATCH="$SCRIPT_DIR/../patches/libnaomi-audio-ringbuffer-availability.patch"
+if git -C "$LIBNAOMI_DIR" apply --reverse --check "$PATCH" >/dev/null 2>&1; then
+    echo "libnaomi audio ringbuffer safety patch is already applied."
+elif git -C "$LIBNAOMI_DIR" apply --check "$PATCH"; then
+    git -C "$LIBNAOMI_DIR" apply "$PATCH"
+    echo "Applied libnaomi audio ringbuffer safety patch."
+else
+    echo "Could not apply the expected audio ringbuffer patch cleanly." >&2
+    echo "Check the libnaomi checkout for local changes." >&2
+    exit 1
+fi
+
+echo "Now rebuild and install libnaomi from that checkout:"
+echo "  make -C \"$LIBNAOMI_DIR\""
+echo "  make -C \"$LIBNAOMI_DIR\" install"
