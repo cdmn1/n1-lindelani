@@ -1,7 +1,7 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -25,14 +25,21 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
+@@ -24,14 +24,21 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
      FILE *f = fopen(path, "rb");
      if (!f) {
          fprintf(stderr, "video: cannot open %s\n", path);
@@ -24,7 +24,7 @@ diff --git a/src/video.c b/src/video.c
          fclose(f);
          free(buf);
          return -1;
-@@ -50,10 +57,20 @@ int s18_video_init(s18_t *m, const char *romdir)
+@@ -52,10 +59,20 @@ int s18_video_init(s18_t *m, const char *romdir)
          free(b1); free(b2); free(b3);
          return -1;
      }
