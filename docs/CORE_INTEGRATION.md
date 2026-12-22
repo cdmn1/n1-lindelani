@@ -72,7 +72,7 @@ The upstream renderer produces a CPU-side 32-bit ARGB framebuffer. The NAOMI dis
 
 ## Game-data loading and memory high-water
 
-The core expects local extracted files through standard C file I/O; it does not require SDL or a desktop ZIP loader for these paths. `mw_load_roms()` reads the two 256 KiB 68000 program banks (`epr-13235.a6` and `epr-13234.a5`) and the 8 KiB FD1094 key (`317-0159.key`), then interleaves the program banks into the 512 KiB machine ROM buffer. The key is required for the encrypted CPU path and must remain user-supplied local data.
+The core expects local extracted files through standard C file I/O; it does not require SDL or a desktop ZIP loader for these paths. `mw_load_roms()` reads the two 256 KiB 68000 program banks (`epr-13235.a6` and `epr-13234.a5`) and the 8 KiB FD1094 key (`317-0159.key`), then streams the program banks in 4 KiB chunks directly into the 512 KiB machine ROM buffer, avoiding the former two 256 KiB heap staging buffers. The key is required for the encrypted CPU path and must remain user-supplied local data.
 
 `s18_video_init()` separately loads three tile ROM files (`mpr-13216.b1`, `mpr-13217.b2`, `mpr-13218.b3`) and four pairs of sprite ROM files:
 
@@ -84,7 +84,7 @@ The protection MCU and sound board require additional files:
 - Protection MCU: `315-5437.ic4` (4 KiB).
 - Sound program/data ROMs: `epr-13225.a4` (128 KiB), `mpr-13219.b4` (256 KiB), `mpr-13220.b5` (256 KiB), and `mpr-13249.b6` (256 KiB).
 
-The sound device allocates a 2 MiB ROM region and its other runtime state on the heap; the MCU device is also heap-allocated. Include these allocations in the target memory high-water measurement. The sound ROM files are read directly into the sound device's allocated ROM area.
+The sound device allocates a 2 MiB ROM region and its other runtime state on the heap; the MCU device is also heap-allocated. Include these allocations in the target memory high-water measurement. The sound ROM files are read directly into the sound device's allocated ROM area. The program-ROM interleave likewise uses two 4 KiB stack buffers rather than allocating another 512 KiB during startup.
 
 ### First-pass memory accounting (not a measured target result)
 
@@ -144,7 +144,7 @@ The libnaomi `VIDEO_COLOR_1555` mode uses RGB0555 with no alpha threshold. Its p
 
 ## Local source checkout and cross-compile target
 
-The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches the core, headless host and trace-recompiler scripts, refuses to overwrite an existing checkout, verifies and applies `patches/moondancer-video-loader.patch`, `patches/moondancer-rom-loader.patch`, `patches/moondancer-tile-rom-streaming.patch`, and `patches/moondancer-audio-allocation.patch`; it also fetches the exact `arcade-decomp` decoder revision used by the generator. It also supplies the fixed local empty fallback for the host CMake build. The checkout and all derived files remain under the Git-ignored `naomi/deps/` directory. The video patch validates tile/sprite ROM sizes and allocation failures; the tile-streaming patch removes the 768 KiB temporary tile-ROM staging peak; the audio-allocation patch makes the large sound-board allocation fail cleanly rather than relying on throwing `new`; the ROM-loader patch checks path truncation and both file seeks before reading the program ROMs and FD1094 key.
+The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches the core, headless host and trace-recompiler scripts, refuses to overwrite an existing checkout, verifies and applies `patches/moondancer-video-loader.patch`, `patches/moondancer-rom-loader.patch`, `patches/moondancer-program-rom-streaming.patch`, `patches/moondancer-tile-rom-streaming.patch`, and `patches/moondancer-audio-allocation.patch`; it also fetches the exact `arcade-decomp` decoder revision used by the generator. It also supplies the fixed local empty fallback for the host CMake build. The checkout and all derived files remain under the Git-ignored `naomi/deps/` directory. The video patch validates tile/sprite ROM sizes and allocation failures; the program-ROM streaming patch removes 512 KiB of temporary heap staging; the tile-streaming patch removes the 768 KiB temporary tile-ROM staging peak; the audio-allocation patch makes the large sound-board allocation fail cleanly rather than relying on throwing `new`; the ROM-loader patch checks path truncation and both file seeks before reading the program ROMs and FD1094 key.
 
 After installing libnaomi and sourcing its environment:
 
