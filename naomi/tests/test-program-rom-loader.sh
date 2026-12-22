@@ -12,8 +12,8 @@ trap 'rm -f "$OUT"' EXIT HUP INT TERM
     exit 1
 }
 [ -f "$DEPS/.lindelani-patchset" ] &&
-[ "$(cat "$DEPS/.lindelani-patchset")" = "10" ] || {
-    echo "MoonDancer dependency does not have patch-set revision 10; recreate it with sh naomi/fetch-moondancer.sh." >&2
+[ "$(cat "$DEPS/.lindelani-patchset")" = "11" ] || {
+    echo "MoonDancer dependency does not have patch-set revision 11; recreate it with sh naomi/fetch-moondancer.sh." >&2
     exit 1
 }
 git -C "$DEPS" apply --reverse --check "$PATCH" >/dev/null 2>&1 || {
