@@ -63,6 +63,10 @@ AUDIO_ALLOC_PATCH="$SCRIPT_DIR/../patches/moondancer-audio-allocation.patch"
 git -C "$DEST" apply --check "$AUDIO_ALLOC_PATCH"
 git -C "$DEST" apply "$AUDIO_ALLOC_PATCH"
 
+DEVICE_PATCH="$SCRIPT_DIR/../patches/moondancer-device-rom-validation.patch"
+git -C "$DEST" apply --check "$DEVICE_PATCH"
+git -C "$DEST" apply "$DEVICE_PATCH"
+
 # The trace-guided recompiler uses this pinned 68000 decoder submodule.
 DECODER="$DEST/tools/arcade-decomp"
 DECODER_REV="ec413d6eb04bc419f1677ee132358dc65efe0785"
@@ -93,4 +97,4 @@ cp "$SCRIPT_DIR/generated_game_empty.c" "$DEST/src/generated_game_empty.c"
 CLEANUP_ON_ERROR=0
 trap - EXIT
 
-echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile-streaming/audio-allocation patches and decoder $decoder_actual)"
+echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile-streaming/audio/device-ROM validation patches and decoder $decoder_actual)"
