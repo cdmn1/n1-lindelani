@@ -45,7 +45,7 @@ cd naomi
 make
 ```
 
-For the full build, place the 19 locally owned/extracted Moonwalker ROM and key files in `naomi/roms/moonwalker/` (or point `ROM_DIR` at another directory). The exact filenames and byte sizes are checked by `check-romset.py` before packaging. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:
+For the full build, place the 19 locally owned/extracted Moonwalker ROM and key files in `naomi/roms/moonwalker/` (or point `ROM_DIR` at another directory). The exact filenames, byte sizes and CRC32 values are checked by `check-romset.py` before packaging. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:
 
 ```sh
 cd naomi
