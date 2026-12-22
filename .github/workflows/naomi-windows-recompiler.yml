@@ -1,0 +1,56 @@
+name: NAOMI Windows recompiler host
+
+on:
+  push:
+    paths:
+      - "naomi/**"
+      - "patches/**"
+      - ".github/workflows/naomi-windows-recompiler.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: naomi-windows-recompiler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-headless:
+    name: Build ROM-independent Windows trace generator
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out port
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch pinned and locally patched MoonDancer sources
+        shell: bash
+        run: sh naomi/fetch-moondancer.sh
+
+      - name: Configure the headless interpreter with MSVC
+        shell: bash
+        run: |
+          cmake -S naomi/deps/moondancer -B naomi/deps/moondancer/build-host \
+            -DMW_BUILD_SDL=OFF \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+
+      - name: Build the Windows trace generator
+        shell: bash
+        run: |
+          cmake --build naomi/deps/moondancer/build-host \
+            --config Release --target mwalk_headless --parallel 2
+
+      - name: Verify the portable Windows executable
+        shell: bash
+        run: |
+          test -s naomi/deps/moondancer/build-host/Release/mwalk_headless.exe
+          file naomi/deps/moondancer/build-host/Release/mwalk_headless.exe
