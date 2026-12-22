@@ -35,7 +35,9 @@ def main() -> int:
             previous = sys.argv
             try:
                 sys.argv = [str(checker), str(rom_dir.resolve())]
-                checker_module["main"]()
+                result = checker_module["main"]()
+                if result not in (None, 0):
+                    raise SystemExit(result)
             finally:
                 sys.argv = previous
         module["build_image"](core.resolve(), rom_dir.resolve(), output.resolve(), validate=False)
