@@ -67,8 +67,8 @@ int naomi_jvs_read_inputs(s18_inputs_t *out)
     clear_if_pressed(&out->service, 0x04, jvs.psw2);
 
     /*
-     * Coin bits 0, 1 and 7 remain inactive until the MIE-aware COININP
-     * meter path is implemented. Test inputs are not player buttons.
+     * Coin bits 0, 1 and 7 remain inactive by design for the initial port.
+     * Test inputs are not player buttons and are not mapped to service.
      */
     return 0;
 }
