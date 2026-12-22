@@ -45,7 +45,7 @@ cd naomi
 make
 ```
 
-For the full build, place the 19 locally owned/extracted Moonwalker ROM and key files in `naomi/roms/moonwalker/` (or point `ROM_DIR` at another directory). The exact filenames, byte sizes and CRC32 values are checked by `check-romset.py` before packaging. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:
+For the full build, place the 19 locally owned/extracted Moonwalker ROM and key files in `naomi/roms/moonwalker/` (or point `ROM_DIR` at another directory). After sourcing the libnaomi toolchain environment, the complete local workflow can also be run with `sh build-full.sh` from `naomi/` (or `sh build-full.sh /path/to/roms`). The helper checks the toolchain and ROM set, fetches the pinned core if needed, generates local translations, performs a clean `CORE=1` cross-build, and reports the resulting binary size and SHA-256. It does not upload ROM data or build artifacts. The exact filenames, byte sizes and CRC32 values are checked by `check-romset.py` before packaging. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:
 
 ```sh
 cd naomi
