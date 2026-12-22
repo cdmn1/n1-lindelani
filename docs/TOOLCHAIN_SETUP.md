@@ -18,6 +18,18 @@ sudo apt install build-essential texinfo autoconf unzip curl wget \
 
 The build itself should run as the normal user. The toolchain prefix is user-owned and user-writable; avoid running its build commands with `sudo`.
 
+## Obtain the audited libnaomi checkout
+
+Clone libnaomi once and pin the exact revision audited for this project. Keep this checkout outside `n1-lindelani`:
+
+```sh
+git clone https://github.com/Softdrink117/libnaomi.git
+cd libnaomi
+git checkout 50ab64dce9643e3f09eb46a62297b6510a1ae630
+```
+
+The following compiler setup copies the `setup/` scripts from this checkout. Keep the checkout available; it is reused later to build and install libnaomi itself.
+
 ## Build the compiler toolchains
 
 The versions currently specified by libnaomi's setup Makefile are:
@@ -72,12 +84,10 @@ Use the inspected libnaomi revision below rather than following a moving branch.
 - Repository: https://github.com/Softdrink117/libnaomi
 - Inspected commit: `50ab64dce9643e3f09eb46a62297b6510a1ae630`
 
-Clone the upstream libnaomi repository in a separate workspace, pin that revision, activate the toolchain environment, then build its libraries, examples and tests:
+Use the already-pinned checkout, activate the toolchain environment, then build its libraries, examples and tests:
 
 ```sh
-git clone https://github.com/Softdrink117/libnaomi.git
-cd libnaomi
-git checkout 50ab64dce9643e3f09eb46a62297b6510a1ae630
+cd /path/to/libnaomi
 source /opt/toolchains/naomi/env.sh
 make makejobs=-j2
 make install
