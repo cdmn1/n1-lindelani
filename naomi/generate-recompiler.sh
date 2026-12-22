@@ -31,8 +31,8 @@ PATCHSET_MARKER="$DEST/.lindelani-patchset"
     exit 1
 }
 patchset_rev=$(cat "$PATCHSET_MARKER")
-[ "$patchset_rev" = "16" ] || {
-    echo "MoonDancer checkout has patch-set revision $patchset_rev; expected 16." >&2
+[ "$patchset_rev" = "17" ] || {
+    echo "MoonDancer checkout has patch-set revision $patchset_rev; expected 17." >&2
     echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
     exit 1
 }
