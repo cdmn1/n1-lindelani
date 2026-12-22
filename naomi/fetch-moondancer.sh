@@ -90,8 +90,8 @@ git -C "$DEST" apply "$AUDIO_ALLOC_PATCH"
 echo "== MCU source before device ROM validation patch =="
 nl -ba "$DEST/src/mcu.c" | sed -n "54,80p"
 DEVICE_PATCH="$SCRIPT_DIR/../patches/moondancer-device-rom-validation.patch"
-git -C "$DEST" apply --verbose --check "$DEVICE_PATCH"
-git -C "$DEST" apply "$DEVICE_PATCH"
+(cd "$DEST" && patch --dry-run --fuzz=0 -p1 < "$DEVICE_PATCH")
+(cd "$DEST" && patch --fuzz=0 -p1 < "$DEVICE_PATCH")
 
 FD1094_PATCH="$SCRIPT_DIR/../patches/moondancer-fd1094-cache.patch"
 git -C "$DEST" apply --verbose --check "$FD1094_PATCH"
