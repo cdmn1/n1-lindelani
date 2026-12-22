@@ -53,7 +53,7 @@ jobs:
           LIBNAOMI_COMMIT: 50ab64dce9643e3f09eb46a62297b6510a1ae630
         run: |
           set -euo pipefail
-          CACHE_INPUT="$(printf '%s  ' "$LIBNAOMI_COMMIT"; sha256sum naomi/prepare-libnaomi.sh patches/libnaomi-audio-ringbuffer-availability.patch)"
+          CACHE_INPUT="$(printf '%s  ' "$LIBNAOMI_COMMIT"; sha256sum naomi/prepare-libnaomi.sh patches/libnaomi-audio-ringbuffer-availability.patch patches/libnaomi-audio-ringbuffer-marker.patch)"
           CACHE_KEY="$(printf '%s' "$CACHE_INPUT" | sha256sum | cut -c1-16)"
           ASSET="naomi-toolchain-ubuntu22-${CACHE_KEY}.tar.gz"
           echo "CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
