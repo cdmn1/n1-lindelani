@@ -80,12 +80,11 @@ void naomi_audio_pump_frame(void)
      * other before back-pressure occurred.
      */
     if (queued_frames > NAOMI_AUDIO_MAX_QUEUED_FRAMES) {
-        int16_t discard[NAOMI_AUDIO_CHUNK_FRAMES];
+        int16_t discard[256];
         unsigned int excess = queued_frames - NAOMI_AUDIO_MAX_QUEUED_FRAMES;
 
         while (excess > 0) {
-            unsigned int batch = excess > NAOMI_AUDIO_CHUNK_FRAMES
-                ? NAOMI_AUDIO_CHUNK_FRAMES : excess;
+            unsigned int batch = excess > 256u ? 256u : excess;
             (void)s18_audio_read(game_audio, discard, (int)batch);
             queued_frames -= batch;
             excess -= batch;
