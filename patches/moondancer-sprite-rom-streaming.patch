@@ -1,8 +1,7 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -178,2 +178,6 @@
-     sprite_rom_words = 0x200000 / 2;
+@@ -179,1 +179,5 @@
 -    sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
 +    sprite_rom = (uint16_t *)malloc(sprite_rom_words * sizeof(uint16_t));
 +    if (!sprite_rom) {
