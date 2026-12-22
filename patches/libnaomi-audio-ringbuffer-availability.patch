@@ -22,7 +22,7 @@ diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 +    if (available <= 0) { actual_samples = 0; }
 +    else if ((unsigned int)available < actual_samples) { actual_samples = (unsigned int)available; }
  
-@@ -868,3 +868,8 @@
+@@ -868,3 +873,8 @@
  
      return retval;
  }
