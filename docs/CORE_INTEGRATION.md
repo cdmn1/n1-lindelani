@@ -86,6 +86,19 @@ The protection MCU and sound board require additional files:
 
 The sound device allocates a 2 MiB ROM region and its other runtime state on the heap; the MCU device is also heap-allocated. Include these allocations in the target memory high-water measurement. The sound ROM files are read directly into the sound device's allocated ROM area.
 
+### First-pass memory accounting (not a measured target result)
+
+The pinned source gives a useful lower-bound estimate before the first hardware run:
+
+- `s18_t`'s explicitly sized arrays total 707,616 bytes, before structure fields and the FD1094 state.
+- The renderer's persistent frame and priority arrays total 627,200 bytes (`560 × 224 × 4` plus `560 × 224`).
+- Decoded graphics assets reserve 786,432 bytes for tile data and 2,097,152 bytes for interleaved sprite data.
+- The sound device reserves at least 2,301,952 bytes for its 2 MiB sound ROM, 8 KiB RAM, 64 KiB PCM RAM, and 65,536-sample signed-16-bit audio ring, before CPU/emulator state.
+
+Those explicitly sized regions alone are approximately 6.22 MiB, excluding the MCU, allocator overhead, AICA bridge buffers, libnaomi state, stack, and other globals. Video loading also has temporary buffers: the tile loader currently holds all three 256 KiB source files while allocating the combined 768 KiB destination, briefly adding about 768 KiB; sprite interleave adds up to 512 KiB of temporary source buffers. These are source-derived estimates, not measured free-RAM figures. NAOMI 1's available RAM must be measured after boot and during initialization before declaring the budget safe.
+
+For the first full link, `CORE=1` now emits `build/naomi.map`. Preserve that map when diagnosing static placement or unexpected BSS growth; do not infer runtime heap headroom from the ELF map alone.
+
 The video loader currently reads each file into temporary heap buffers before assembling its persistent tile/sprite data. That creates a startup memory peak above the final resident asset footprint. Measure the actual file sizes and peak allocation on the target, and consider a streaming/chunked loader if the NAOMI 1 memory budget requires it. Do not copy these files into this repository or CI artifacts.
 
 The existing file-loading functions use `fopen`, `fread`, `fseek`, `ftell`, and `fclose`. libnaomi provides a read-only cartridge ROMFS that is appended to the executable image and mounted with `romfs_init_default()`. The full build packages the user's local ROM directory into this ROMFS; the host passes `rom:/` to MoonDancer, which constructs ordinary `rom://filename` paths. This avoids inventing a filesystem mount or relying on a host-side `/media/NAOMI` path at runtime. The NetDIMM carries the executable plus ROMFS data, while NAOMI system RAM remains a separate fixed resource.
