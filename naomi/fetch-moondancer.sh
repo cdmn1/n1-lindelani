@@ -69,8 +69,8 @@ echo "== Video source after sprite helper patch (around allocation) =="
 nl -ba "$DEST/src/video.c" | sed -n "168,188p"
 
 SPRITE_PATCH="$SCRIPT_DIR/../patches/moondancer-sprite-rom-streaming.patch"
-git -C "$DEST" apply --verbose --check "$SPRITE_PATCH"
-git -C "$DEST" apply "$SPRITE_PATCH"
+(cd "$DEST" && patch --dry-run --fuzz=0 -p1 < "$SPRITE_PATCH")
+(cd "$DEST" && patch --fuzz=0 -p1 < "$SPRITE_PATCH")
 
 VIDEO_CLEANUP_PATCH="$SCRIPT_DIR/../patches/moondancer-video-cleanup.patch"
 git -C "$DEST" apply --verbose --check "$VIDEO_CLEANUP_PATCH"
