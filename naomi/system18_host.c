@@ -43,11 +43,13 @@ int naomi_system18_start(const char *rom_directory)
     mw_m68k_init(&machine);
     mw_m68k_reset(&machine);
 
+    /* The upstream loader can allocate tile/sprite buffers before a later
+     * ROM read fails, so mark it active before entering the initializer. */
+    video_initialized = 1;
     if (s18_video_init(&machine, rom_directory) != 0) {
         naomi_system18_stop();
         return -1;
     }
-    video_initialized = 1;
 
     protection_mcu = s18_mcu_create(&machine, rom_directory);
     if (!protection_mcu) {
