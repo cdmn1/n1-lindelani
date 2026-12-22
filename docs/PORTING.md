@@ -17,7 +17,7 @@ The first core build should deliberately use `src/generated_game_empty.c` and th
 
 ## Machine state and memory
 
-`s18_t` owns the 512 KiB program ROM image, FD1094 key/state, System 18 RAM and video-device RAM. Keep the machine object in static storage, not on the stack. Add explicit accounting for:
+`s18_t` owns the 512 KiB program ROM image, FD1094 key/state, System 18 RAM and video-device RAM. Keep the machine object in static storage, not on the stack. The renderer additionally reserves about 612 KiB for its full-width frame and priority buffers, and `s18_video_init()` loads the three tile ROM parts (`mpr-13216.b1`, `mpr-13217.b2`, `mpr-13218.b3`) into heap memory. Add explicit accounting for:
 
 - `sizeof(s18_t)`;
 - the renderer's 32-bit output frame (560 x 224 maximum in the current core);
@@ -29,13 +29,13 @@ A 256 MB or 512 MB NetDIMM is not extra SH-4 RAM. It is not a reason to allocate
 
 ## JVS mapping
 
-MoonDancer's `s18_inputs_t` is active-low. The libnaomi `jvs_buttons_t` fields are active/high booleans. Poll via `maple_poll_buttons()` and `maple_buttons_held()` (or request the raw JVS packet) once per frame, then clear the corresponding bit in the System 18 byte for each pressed control.
+MoonDancer's `s18_inputs_t` is active-low. The libnaomi `jvs_buttons_t` fields are active/high booleans. Poll via `maple_poll_buttons()` and `maple_buttons_held()` (or request the raw JVS packet) once per frame, then clear the corresponding bit in the System 18 byte for each pressed control. **Coin input is a separate gap:** the current libnaomi `jvs_buttons_t` and `maple_request_jvs_buttons()` expose player buttons, start/service, DIP and PSW bits, but do not expose JVS coin counters. Do not silently map a player service or PSW bit to coin. The port must add a proper JVS coin-input request to libnaomi (or a small upstreamable libnaomi extension) and translate coin-counter changes into the System 18 coin input pulse.
 
 System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/start/service signals live in `s18_inputs_t.service`. Do not conflate the cabinet's JVS button numbering with System 18's logical button numbering; keep the mapping in one explicit table and verify it on the cabinet.
 
 ## Video path
 
-The current core's `s18_render_frame()` returns a CPU-side 32-bit framebuffer. Begin with a correct 320 x 224 image. The libnaomi software framebuffer is uncached VRAM, while its TA/PowerVR path has separate render-list requirements. A first implementation can use the software framebuffer as a correctness baseline; the final implementation should upload/convert into a PowerVR texture or use another measured low-copy path.
+The current core's `s18_render_frame()` returns a CPU-side 32-bit ARGB framebuffer (pixels are initialized with `0xFF` alpha). The renderer owns a static 560 x 224 x 4-byte frame buffer (about 490 KiB) and a 560 x 224 priority bitmap (about 122 KiB), together roughly 612 KiB. Begin with a correct 320 x 224 image. The libnaomi software framebuffer is uncached VRAM, while its TA/PowerVR path has separate render-list requirements. A first implementation can use the software framebuffer as a correctness baseline; the final implementation should upload/convert into a PowerVR texture or use another measured low-copy path.
 
 Do not mix software framebuffer drawing with TA rendering in the wrong order: libnaomi documents that TA rendering overwrites the framebuffer and software drawing should happen after `ta_render()` and before `video_display_on_vblank()`.
 
