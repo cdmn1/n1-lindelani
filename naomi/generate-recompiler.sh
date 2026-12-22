@@ -44,7 +44,6 @@ for patch in \
     moondancer-tile-rom-streaming.patch \
     moondancer-sprite-helper.patch \
     moondancer-sprite-rom-streaming.patch \
-    moondancer-video-cleanup.patch \
     moondancer-audio-allocation.patch \
     moondancer-device-rom-validation.patch \
     moondancer-fd1094-cache.patch
@@ -56,6 +55,16 @@ do
         exit 1
     fi
 done
+if grep -q '^static int load_file(' "$DEST/src/video.c"; then
+    echo "The obsolete allocating video ROM loader is still present." >&2
+    exit 1
+fi
+sprite_guard_count=$(grep -c 'if (!sprite_rom)' "$DEST/src/video.c" || true)
+[ "$sprite_guard_count" = "1" ] || {
+    echo "Expected exactly one sprite allocation guard, found $sprite_guard_count." >&2
+    exit 1
+}
+
 [ -s "$DEST/src/generated_game_empty.c" ] || {
     echo "The local fixed generated-game fallback is missing from the dependency checkout." >&2
     echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
