@@ -3,7 +3,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DEST="$SCRIPT_DIR/deps/moondancer"
-ROM_DIR=${1:-"$SCRIPT_DIR/roms/moonwalker"}
+ROM_DIR=${1:-${ROM_DIR:-"$SCRIPT_DIR/roms/moonwalker"}}
 FRAMES=${MW_TRACE_FRAMES:-3000}
 
 if [ ! -f "$DEST/tools/gen_recomp.py" ] || [ ! -f "$DEST/CMakeLists.txt" ]; then
@@ -79,5 +79,5 @@ if [ ! -s "$GENERATED" ]; then
 fi
 
 echo "Generated local ROM-derived code: $GENERATED"
-echo "Now build the NAOMI image with: cd naomi && make CORE=1"
+echo "Now build the NAOMI image with: cd naomi && make CORE=1 ROM_DIR=\"$ROM_DIR\""
 echo "Keep deps/ and all generated ROM-derived code out of version control."
