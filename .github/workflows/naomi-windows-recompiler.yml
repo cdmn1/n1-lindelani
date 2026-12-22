@@ -37,6 +37,12 @@ jobs:
           FULL_CHECKOUT: "1"
         run: sh naomi/fetch-moondancer.sh
 
+      - name: Package exact patched MoonDancer sources without ROM data
+        shell: bash
+        run: |
+          python naomi/package-windows-sources.py \
+            naomi/deps/moondancer dist/moondancer-naomi-sources.zip
+
       - name: Configure the headless interpreter with MSVC
         shell: bash
         run: |
@@ -59,6 +65,8 @@ jobs:
             --name mwalk_recompiler \
             --paths naomi/deps/moondancer/tools \
             --paths naomi/deps/moondancer/tools/arcade-decomp \
+            --hidden-import gen_recomp \
+            --hidden-import mwalk \
             --collect-submodules m68000 \
             naomi/windows-recompiler-entry.py
 
@@ -67,6 +75,7 @@ jobs:
         run: |
           test -s naomi/deps/moondancer/build-host/Release/mwalk_headless.exe
           test -s dist/mwalk_recompiler.exe
+          test -s dist/moondancer-naomi-sources.zip
 
       - name: Publish ROM-independent Windows trace generator
         if: github.ref == 'refs/heads/main'
@@ -77,10 +86,11 @@ jobs:
           tag="naomi-windows-tools"
           headless="naomi/deps/moondancer/build-host/Release/mwalk_headless.exe"
           recompiler="dist/mwalk_recompiler.exe"
+          sources="dist/moondancer-naomi-sources.zip"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$headless" "$recompiler" --clobber
+            gh release upload "$tag" "$headless" "$recompiler" "$sources" --clobber
           else
-            gh release create "$tag" "$headless" "$recompiler" \
+            gh release create "$tag" "$headless" "$recompiler" "$sources" \
               --title "NAOMI Windows host tools" \
               --notes "ROM-independent MoonDancer headless trace generator. This executable contains no game ROMs or ROM-derived code. Use with your own local mwalk.zip."
           fi
