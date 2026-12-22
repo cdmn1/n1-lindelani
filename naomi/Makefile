@@ -88,7 +88,7 @@ endif
 # Compile the complete core without requiring the final game integration.
 # This catches SH-4 compiler and source-compatibility issues independently.
 ifeq ($(CORE),1)
-CORE_OBJECTS := $(addprefix build/,$(addsuffix .o,$(basename $(CORE_SRCS) audio_bridge.c jvs_input.c)))
+CORE_OBJECTS := $(addprefix build/,$(addsuffix .o,$(basename $(CORE_SRCS) audio_bridge.c jvs_input.c main.c framebuffer.c)))
 .PHONY: core-objects
 core-objects: $(CORE_OBJECTS)
 endif
