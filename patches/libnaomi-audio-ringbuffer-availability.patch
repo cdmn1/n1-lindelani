@@ -22,7 +22,7 @@ diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 +    if (available <= 0) { actual_samples = 0; }
 +    else if ((unsigned int)available < actual_samples) { actual_samples = (unsigned int)available; }
  
-@@ -870,1 +875,6 @@
+@@ -870,1 +875,7 @@
  }
 +
 +/* Build marker: the game build checks the installed archive for this symbol. */
