@@ -1,6 +1,50 @@
 #include <stdint.h>
 #include <naomi/video.h>
 
+#ifdef LINDELANI_CORE
+#include <naomi/romfs.h>
+#include "system18_host.h"
+
+static void show_error(const char *message)
+{
+    while (1)
+    {
+        video_fill_screen(rgb(8, 12, 24));
+        video_draw_debug_text(24, 32, rgb(255, 255, 255), "N1 LINDELANI");
+        video_draw_debug_text(24, 64, rgb(255, 100, 100), "%s", message);
+        video_display_on_vblank();
+    }
+}
+
+/* Native System 18 runtime. The user-supplied ROM set is embedded in the
+ * NetDIMM image and exposed by libnaomi's read-only cartridge ROMFS. */
+void main(void)
+{
+    video_init(VIDEO_COLOR_1555);
+
+    if (romfs_init_default() != 0)
+    {
+        show_error("Cartridge ROMFS could not be mounted");
+    }
+
+    /* rom:/ + /filename becomes the POSIX path rom://filename. */
+    if (naomi_system18_start("rom:/") != 0)
+    {
+        romfs_free_default();
+        show_error("System 18 startup failed; check ROM set");
+    }
+
+    while (naomi_system18_frame() == 0)
+    {
+    }
+
+    naomi_system18_stop();
+    romfs_free_default();
+    show_error("System 18 frame failed");
+}
+
+#else
+
 /* First hardware milestone: prove the NAOMI 1 video path and NetDIMM boot. */
 void main(void)
 {
@@ -20,6 +64,8 @@ void main(void)
         video_display_on_vblank();
     }
 }
+
+#endif
 
 /* libnaomi's ROM format supports a separate test entrypoint. */
 void test(void)
