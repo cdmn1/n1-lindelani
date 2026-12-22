@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: naomi-windows-recompiler-${{ github.ref }}
@@ -55,3 +55,19 @@ jobs:
         shell: bash
         run: |
           test -s naomi/deps/moondancer/build-host/Release/mwalk_headless.exe
+
+      - name: Publish ROM-independent Windows trace generator
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="naomi-windows-tools"
+          exe="naomi/deps/moondancer/build-host/Release/mwalk_headless.exe"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$exe" --clobber
+          else
+            gh release create "$tag" "$exe" \
+              --title "NAOMI Windows host tools" \
+              --notes "ROM-independent MoonDancer headless trace generator. This executable contains no game ROMs or ROM-derived code. Use with your own local mwalk.zip."
+          fi
