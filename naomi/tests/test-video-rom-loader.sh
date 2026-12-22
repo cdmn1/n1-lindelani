@@ -11,8 +11,8 @@ trap 'rm -f "$OUT"' EXIT HUP INT TERM
     exit 1
 }
 [ -f "$DEPS/.lindelani-patchset" ] &&
-[ "$(cat "$DEPS/.lindelani-patchset")" = "17" ] || {
-    echo "MoonDancer dependency does not have patch-set revision 17; recreate it with sh naomi/fetch-moondancer.sh." >&2
+[ "$(cat "$DEPS/.lindelani-patchset")" = "18" ] || {
+    echo "MoonDancer dependency does not have patch-set revision 18; recreate it with sh naomi/fetch-moondancer.sh." >&2
     exit 1
 }
 # Verify the final video loader has replaced the allocating loader and
