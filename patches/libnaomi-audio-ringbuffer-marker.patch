@@ -1,7 +1,7 @@
 diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 --- a/libnaomi/audio.c
 +++ b/libnaomi/audio.c
-@@ -7,2 +7,8 @@
+@@ -7,2 +7,7 @@
  #include "irqinternal.h"
  
 +/* Build marker: the game build checks the installed archive for this symbol. */
