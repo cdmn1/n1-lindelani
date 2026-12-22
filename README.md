@@ -40,7 +40,7 @@ After fetching the pinned MoonDancer source checkout, run the seven host-side C 
 
 ## Build modes
 
-The default `make` remains a small diagnostic ROM for initial NAOMI video/NetDIMM bring-up. `make CORE=1` selects the native MoonDancer System 18 runtime, mounts the appended ROMFS and runs the game core. The full runtime and its startup error screen are connected at source level. The 24 native CORE=1 objects have previously cross-compiled successfully. The latest CI workflow is extending this to a complete ROM-independent link and linker-map report; that final link remains to be confirmed.
+The default `make` remains a small diagnostic ROM for initial NAOMI video/NetDIMM bring-up. `make CORE=1` selects the native MoonDancer System 18 runtime, mounts the appended ROMFS and runs the game core. The full runtime and its startup error screen are connected at source level. The 24 native CORE=1 objects have previously cross-compiled successfully. The latest CI workflow has now successfully compiled all 24 native CORE=1 objects, linked the complete ROM-independent NAOMI executable, and generated the linker map. Static review reports 496,208 bytes of `.text`, 61,932 bytes of `.rodata`, 12,008 bytes of `.data`, and 1,981,148 bytes of `.bss`. The largest individual static allocations include the 715,984-byte System 18 machine state, 501,760-byte frame buffer, 327,680-byte Musashi cycle table, and 262,144-byte Musashi instruction jump table. This is a useful static baseline, not a runtime memory or performance measurement.
 
 After installing the pinned, audio-patched libnaomi toolchain as described in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) and sourcing its environment:
 
@@ -66,7 +66,7 @@ For a ROM directory outside the default folder, pass the same path to both comma
 
 1. **Native bring-up:** build a minimal NAOMI executable with ROM header/entrypoint; initialize video and display a stable test pattern.
 2. **Hardware interfaces:** read the cabinet service button and required JVS player/start controls; verify AICA output; confirm cart/NetDIMM file access. Coin input is not an initial requirement.
-3. **Core cross-build:** compile the portable System 18 core for SH-4 without SDL/ImGui; complete the ROM-independent link and inspect static memory, stack and binary size (CI verification pending).
+3. **Core cross-build:** compile the portable System 18 core for SH-4 without SDL/ImGui; complete ROM-independent link and inspect static memory and binary size (CI passed). Runtime heap/stack headroom remains to be measured.
 4. **Video integration:** transfer the 320x224 software frame to PowerVR efficiently; verify colors, aspect ratio and stable 57.23 Hz presentation.
 5. **Machine integration:** cross-build and run the System 18 core with locally generated game translation; sound and JVS controls are connected at source level. Add persistent NVRAM after the first stable boot.
 6. **Performance:** profile on real NAOMI 1 and optimize only where measurements show a bottleneck.
