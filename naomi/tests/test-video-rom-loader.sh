@@ -11,8 +11,8 @@ trap 'rm -f "$OUT"' EXIT HUP INT TERM
     exit 1
 }
 [ -f "$DEPS/.lindelani-patchset" ] &&
-[ "$(cat "$DEPS/.lindelani-patchset")" = "15" ] || {
-    echo "MoonDancer dependency does not have patch-set revision 15; recreate it with sh naomi/fetch-moondancer.sh." >&2
+[ "$(cat "$DEPS/.lindelani-patchset")" = "16" ] || {
+    echo "MoonDancer dependency does not have patch-set revision 16; recreate it with sh naomi/fetch-moondancer.sh." >&2
     exit 1
 }
 # The final cleanup patch is reverse-checkable on the completed source;
