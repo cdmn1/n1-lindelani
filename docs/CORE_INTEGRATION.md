@@ -29,7 +29,7 @@ The exact upstream source partition at the inspected revision is:
 | `src/rom_loader.c` | C |
 | `src/video.c` | C |
 | `src/recomp.c` | C |
-| `src/generated_game.c` or `src/generated_game_empty.c` | C |
+| `src/generated_game.c` or local `naomi/generated_game_empty.c` | C |
 | `src/sound.cpp` | C++ |
 | `src/mcu.c` | C |
 | `third_party/emu8051/core.c` | C |
@@ -54,7 +54,7 @@ Upstream CMake builds Musashi as its own static library and links it publicly in
 
 Its public include directories are `src` and `third_party/musashi`. Keep this target boundary when creating the NAOMI make rules; these objects are linked into the final executable but are not part of the `mwsystem18` source list itself.
 
-When no local ROM-derived `src/generated_game.c` exists, use the upstream empty fallback `src/generated_game_empty.c`. The fallback selects the Musashi interpreter path. Any generated recompiler source must be generated locally from the user's own legally obtained ROM/key data and stay out of version control.
+When no local ROM-derived `src/generated_game.c` exists, the NAOMI Makefile uses `naomi/generated_game_empty.c` instead of upstream `src/generated_game_empty.c`. The pinned upstream fallback defines `mw_blocks` but omits `mw_bb_blocks`, even though `src/recomp.c` references both tables; using it unchanged leaves unresolved symbols at link time. The local fallback defines both tables as empty, selecting the Musashi interpreter path without modifying the pinned dependency checkout. Any generated recompiler source must be generated locally from the user's own legally obtained ROM/key data and stay out of version control.
 
 ## Language and compiler settings
 
