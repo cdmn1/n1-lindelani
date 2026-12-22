@@ -37,7 +37,7 @@ CORE_SRCS := \
     $(MOONDANCER_DIR)/third_party/musashi/m68kops.c \
     $(MOONDANCER_DIR)/third_party/musashi/softfloat/softfloat.c
 
-SRCS += $(CORE_SRCS)
+SRCS += $(CORE_SRCS) audio_bridge.c
 # Match upstream's warning policy: retain warnings but don't turn every legacy
 # third-party warning into a hard failure during the first cross-compile.
 ENABLE_WALL ?= 0
@@ -54,7 +54,7 @@ include ${NAOMI_BASE}/tools/Makefile.base
 # Compile the complete core without requiring the final game integration.
 # This catches SH-4 compiler and source-compatibility issues independently.
 ifeq ($(CORE),1)
-CORE_OBJECTS := $(addprefix build/,$(addsuffix .o,$(basename $(CORE_SRCS))))
+CORE_OBJECTS := $(addprefix build/,$(addsuffix .o,$(basename $(CORE_SRCS) audio_bridge.c)))
 .PHONY: core-objects
 core-objects: $(CORE_OBJECTS)
 endif
