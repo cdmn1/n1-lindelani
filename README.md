@@ -40,7 +40,7 @@ After fetching the pinned MoonDancer source checkout, run all seven host-side te
 
 ## Build modes
 
-The default `make` remains a small diagnostic ROM for initial NAOMI video/NetDIMM bring-up. `make CORE=1` selects the native MoonDancer System 18 runtime, mounts the appended ROMFS and runs the game core. The full runtime and its startup error screen are connected at source level, but no SH-4 cross-build or hardware boot has yet been completed.
+The default `make` remains a small diagnostic ROM for initial NAOMI video/NetDIMM bring-up. `make CORE=1` selects the native MoonDancer System 18 runtime, mounts the appended ROMFS and runs the game core. The full runtime and its startup error screen are connected at source level. All 24 native CORE=1 objects have now cross-compiled successfully; the complete executable link and hardware boot are still pending.
 
 After installing libnaomi as described in its README and sourcing the toolchain environment:
 
@@ -49,7 +49,7 @@ cd naomi
 make
 ```
 
-For the full build, place the 19 locally owned/extracted Moonwalker ROM and key files in `naomi/roms/moonwalker/` (or point `ROM_DIR` at another directory). After sourcing the libnaomi toolchain environment, the complete local workflow can also be run with `sh build-full.sh` from `naomi/` (or `sh build-full.sh /path/to/roms`). The helper checks the toolchain and ROM set, fetches the pinned core if needed, generates local translations, performs a clean `CORE=1` cross-build, and reports the resulting binary size and SHA-256. It does not upload ROM data or build artifacts. The exact filenames, byte sizes and CRC32 values are checked by `check-romset.py` before packaging. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:
+For the full build, the 19 required Moonwalker ROM/key files are fetched from the project's [`reference-mwalk` GitHub Release](https://github.com/cdmn1/naomi-reference-assets/releases/tag/reference-mwalk) when the default `naomi/roms/moonwalker/` directory is absent. Run `sh fetch-reference-mwalk.sh` from `naomi/` to fetch and validate them separately, or provide your own directory with `sh build-full.sh /path/to/roms`. The release archive is downloaded directly into the ignored local ROM directory; it is never committed, cached, or uploaded as a workflow artifact. After sourcing the libnaomi toolchain environment, the complete local workflow can be run with `sh build-full.sh` from `naomi/`. The helper checks the toolchain and ROM set, fetches the pinned core if needed, generates local translations, performs a clean `CORE=1` cross-build, and reports the resulting binary size and SHA-256. It does not upload ROM data or build artifacts. The exact filenames, byte sizes and CRC32 values are checked by `check-romset.py` before packaging. Before expecting gameplay performance, generate the local trace-guided 68000 translations from the same ROM set:
 
 ```sh
 cd naomi
@@ -103,4 +103,4 @@ For a ROM directory outside the default folder, pass the same path to both comma
 - [ ] Complete native executable link and memory-map review (ROM-independent CI check added; awaiting result).
 - [ ] Full game integration and hardware performance validation.
 
-The native core has successfully cross-compiled, but the complete executable link and real-hardware boot are not yet confirmed. The toolchain bootstrap procedure is documented in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) and is now exercised by the ephemeral GitHub Actions cross-build workflow.
+The native core has successfully cross-compiled (all 24 objects). The ROM-independent executable link and linker-map review are still pending, as are the ROM-backed game build and real-hardware boot. The toolchain bootstrap procedure is documented in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) and is now exercised by the ephemeral GitHub Actions cross-build workflow.
