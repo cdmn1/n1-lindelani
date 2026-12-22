@@ -38,7 +38,10 @@ CORE_SRCS := \
     $(MOONDANCER_DIR)/third_party/musashi/softfloat/softfloat.c
 
 SRCS += $(CORE_SRCS)
-FLAGS += \
+# Match upstream's warning policy: retain warnings but don't turn every legacy
+# third-party warning into a hard failure during the first cross-compile.
+ENABLE_WALL ?= 0
+FLAGS += -Wextra -Wno-unused-parameter \\
     -I$(MOONDANCER_DIR)/src \
     -I$(MOONDANCER_DIR)/third_party \
     -I$(MOONDANCER_DIR)/third_party/ymfm \
