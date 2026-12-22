@@ -3,3 +3,6 @@ naomi/deps/
 naomi/build/
 naomi/lindelani.bin
 naomi/roms/
+
+# User-supplied local Moonwalker ROM archive
+naomi/mwalk.zip
