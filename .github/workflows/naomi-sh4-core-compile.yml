@@ -92,7 +92,7 @@ jobs:
             sh unpack.sh
             make makejobs=-j2
 
-            sh naomi/prepare-libnaomi.sh "$RUNNER_TEMP/libnaomi"
+            sh "$GITHUB_WORKSPACE/naomi/prepare-libnaomi.sh" "$RUNNER_TEMP/libnaomi"
             source /opt/toolchains/naomi/env.sh
             rm -rf "$NAOMI_BASE/tools/pyenv"
             make -C "$RUNNER_TEMP/libnaomi" -j1 pyenv
