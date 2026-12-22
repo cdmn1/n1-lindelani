@@ -7,6 +7,8 @@ import zipfile
 
 EXCLUDED_DIRS = {".git", "__pycache__", "build", "build-host", ".pytest_cache"}
 EXCLUDED_FILES = {"mwalk.zip", "trace.txt", "generated_game.c"}
+SOURCE_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".s", ".S", ".asm", ".inc", ".py", ".cmake", ".txt", ".md", ".json", ".def"}
+SOURCE_NAMES = {"Makefile", "CMakeLists.txt", "LICENSE", "COPYING", "README", ".lindelani-patchset"}
 
 
 def main():
@@ -32,6 +34,8 @@ def main():
             if path.is_dir() or path.is_symlink():
                 continue
             if path.name in EXCLUDED_FILES or path.name in rom_names or path.suffix.lower() == ".key":
+                continue
+            if path.suffix not in SOURCE_SUFFIXES and path.name not in SOURCE_NAMES and not path.name.startswith(("LICENSE.", "COPYING")):
                 continue
             archive.write(path, Path("moondancer") / relative)
             count += 1
