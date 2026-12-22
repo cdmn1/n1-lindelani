@@ -22,19 +22,22 @@ def main() -> int:
         raise SystemExit("Packager bundle is incomplete; download a fresh release build.")
 
     if args.rom_dir.exists():
+        checker_module = runpy.run_path(str(checker))
         sys.argv = [str(checker), str(args.rom_dir.resolve())]
-        runpy.run_path(str(checker), run_name="__main__")
+        checker_module["main"]()
     else:
+        prepare_module = runpy.run_path(str(prepare))
         sys.argv = [str(prepare), str(args.rom_zip.resolve()), str(args.rom_dir.resolve())]
-        runpy.run_path(str(prepare), run_name="__main__")
+        prepare_module["main"]()
 
     module = runpy.run_path(str(package), run_name="windows_packager")
 
     def validate_romset(directory: Path) -> None:
+        checker_module = runpy.run_path(str(checker))
         previous = sys.argv
         try:
             sys.argv = [str(checker), str(directory)]
-            runpy.run_path(str(checker), run_name="__main__")
+            checker_module["main"]()
         finally:
             sys.argv = previous
 
