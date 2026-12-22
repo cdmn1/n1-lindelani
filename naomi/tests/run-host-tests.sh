@@ -9,6 +9,7 @@ echo "== Shell syntax checks =="
 sh -n "$ROOT/naomi/build-full.sh"
 sh -n "$ROOT/naomi/fetch-reference-mwalk.sh"
 sh -n "$ROOT/naomi/generate-recompiler.sh"
+sh -n "$ROOT/naomi/check-moondancer-patches.sh"
 
 if [ ! -f "$DEPS/.lindelani-patchset" ] ||
    [ "$(cat "$DEPS/.lindelani-patchset")" != "19" ]; then
@@ -16,6 +17,10 @@ if [ ! -f "$DEPS/.lindelani-patchset" ] ||
     echo "Run: sh naomi/fetch-moondancer.sh" >&2
     exit 2
 fi
+
+echo
+echo "== Verify complete pinned MoonDancer patchset =="
+sh "$ROOT/naomi/check-moondancer-patches.sh" "$DEPS"
 
 run_test()
 {
