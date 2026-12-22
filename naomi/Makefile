@@ -54,6 +54,9 @@ CORE_SRCS := \
 
 SRCS += $(CORE_SRCS) audio_bridge.c jvs_input.c
 FLAGS += -DLINDELANI_CORE
+# GCC 9.4's SH-4 optimizer crashes on the large interpreter/recompiler TU at -O3.
+# Keep the native core build deterministic while using a safer optimization level.
+FLAGS += -O1
 # Match upstream's warning policy: retain warnings but don't turn every legacy
 # third-party warning into a hard failure during the first cross-compile.
 ENABLE_WALL ?= 0
