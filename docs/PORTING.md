@@ -27,11 +27,17 @@ The first core build should deliberately use `src/generated_game_empty.c` and th
 
 A 256 MB or 512 MB NetDIMM is not extra SH-4 RAM. It is not a reason to allocate large buffers without accounting.
 
-## JVS mapping
+## NAOMI MIE/JVS input path
 
-MoonDancer's `s18_inputs_t` is active-low. The libnaomi `jvs_buttons_t` fields are active/high booleans. Poll via `maple_poll_buttons()` and `maple_buttons_held()` (or request the raw JVS packet) once per frame, then clear the corresponding bit in the System 18 byte for each pressed control. **Coin input is a separate gap:** the current libnaomi `jvs_buttons_t` and `maple_request_jvs_buttons()` expose player buttons, start/service, DIP and PSW bits, but do not expose JVS coin counters. Do not silently map a player service or PSW bit to coin. The port must add a proper JVS coin-input request to libnaomi (or a small upstreamable libnaomi extension) and translate coin-counter changes into the System 18 coin input pulse.
+Use the NAOMI's built-in MIE (Maple I/O Emulator) bridge to the cabinet JVS I/O board. The established KallistiOS interface identifies this device as `MAPLE_FUNC_MIE`; it is **not** a standard Dreamcast controller, and the port must not enumerate or poll `MAPLE_FUNC_CONTROLLER` devices as its cabinet input source. No external serial adapter or serial connection is required.
 
-System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/start/service signals live in `s18_inputs_t.service`. Do not conflate the cabinet's JVS button numbering with System 18's logical button numbering; keep the mapping in one explicit table and verify it on the cabinet.
+The pinned libnaomi implementation has its own direct MIE/JVS path in `libnaomi/maple.c`. Its `maple_request_jvs_buttons()` function sends the MIE I/O request (`0x86`) with the optimised JVS button-read subcommand (`0x27`), then fetches and parses the JVS report. Despite the historical function naming, this is cabinet JVS input through the NAOMI MIE bridge, not Dreamcast gamepad polling. The returned `jvs_buttons_t` fields are active/high booleans.
+
+MoonDancer's `s18_inputs_t` is active-low. Convert each cabinet switch by clearing the corresponding System 18 bit when the JVS input is active. Keep this translation in one explicit adapter; do not pass through libnaomi's generic controller mapping or assume Dreamcast button semantics.
+
+**Coin input remains a separate integration task.** The current libnaomi `jvs_buttons_t` and optimised `maple_request_jvs_buttons()` report do not expose the JVS coin meter. The correct JVS command is COININP (`0x21`), carried inside the MIE I/O-request/fetch protocol; it is not a direct external serial transaction. The newer KOS MIE driver provides a useful verified reference: it bundles SWINP (`0x20`), COININP (`0x21`), and ANLINP (`0x22`) in one JVS poll and decodes each coin slot's 16-bit meter. Bits 14–15 indicate coin-device faults; the remaining bits are the cumulative meter. The libnaomi port should add equivalent MIE-aware coin reporting and convert positive meter deltas into short active-low System 18 coin impulses. Do not map player service, cabinet service, or test switches to coin.
+
+System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/start/service signals live in `s18_inputs_t.service`. The JVS system TEST switch, cabinet-panel PSW1/PSW2, and NAOMI-board TEST input are distinct system controls; none should be invented as a player button.
 
 ## Video path
 
