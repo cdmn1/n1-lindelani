@@ -1,7 +1,7 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -23,15 +23,25 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
+@@ -20,14 +20,21 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
      FILE *f = fopen(path, "rb");
      if (!f) {
          fprintf(stderr, "video: cannot open %s\\n", path);
@@ -24,7 +24,7 @@ diff --git a/src/video.c b/src/video.c
          fclose(f);
          free(buf);
          return -1;
-@@ -49,6 +59,12 @@ int s18_video_init(s18_t *m, const char *romdir)
+@@ -49,8 +56,20 @@ int s18_video_init(s18_t *m, const char *romdir)
          free(b1); free(b2); free(b3);
          return -1;
      }
@@ -43,17 +43,15 @@ diff --git a/src/video.c b/src/video.c
      memcpy(tile_rom, b1, s1);
      memcpy(tile_rom + s1, b2, s2);
      memcpy(tile_rom + s1 + s2, b3, s3);
-@@ -66,12 +82,25 @@ int s18_video_init(s18_t *m, const char *romdir)
-     static const char *low[4]  = { "mpr-13224.b11", "mpr-13223.b10", "mpr-13222.b9",  "epr-13221.b8" };
+     free(b1); free(b2); free(b3);
+@@ -66,2 +85,5 @@ int s18_video_init(s18_t *m, const char *romdir)
      sprite_rom_words = 0x200000 / 2;
      sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
 +    if (!sprite_rom) {
 +        sprite_rom_words = 0;
 +        return -1;
 +    }
-     for (int bank = 0; bank < 4; bank++) {
-         uint8_t *h = NULL, *l = NULL;
-         size_t hs = 0, ls = 0;
+@@ -71,4 +93,9 @@ int s18_video_init(s18_t *m, const char *romdir)
          if (load_file(romdir, high[bank], &h, &hs) || load_file(romdir, low[bank], &l, &ls)) {
              free(h); free(l);
              return -1;
@@ -63,6 +61,3 @@ diff --git a/src/video.c b/src/video.c
 +            free(h); free(l);
 +            return -1;
 +        }
-         size_t count = hs < ls ? hs : ls;
-         for (size_t i = 0; i < count; i++)
-             sprite_rom[bank * 0x40000 + i] = (uint16_t)((h[i] << 8) | l[i]);
