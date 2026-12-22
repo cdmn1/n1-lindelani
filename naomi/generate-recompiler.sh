@@ -37,59 +37,8 @@ patchset_rev=$(cat "$PATCHSET_MARKER")
     exit 1
 }
 
-# Verify every patch in the same order used by fetch-moondancer.sh.
-# Most patches are applied with git apply; the two large video loader patches
-# are applied with patch(1), so use the matching reverse-check mechanism.
-for patch in \
-    moondancer-video-loader.patch \
-    moondancer-rom-loader.patch \
-    moondancer-program-rom-streaming.patch \
-    moondancer-tile-rom-streaming.patch \
-    moondancer-sprite-helper.patch \
-    moondancer-audio-allocation.patch \
-    moondancer-fd1094-cache.patch
-do
-    patch_path="$SCRIPT_DIR/../patches/$patch"
-    if ! git -C "$DEST" apply --reverse --check "$patch_path" >/dev/null 2>&1; then
-        echo "Required MoonDancer patch is missing or does not match: $patch" >&2
-        echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
-        exit 1
-    fi
-done
-for patch in \
-    moondancer-sprite-rom-streaming.patch \
-    moondancer-video-cleanup-loader.patch
-do
-    patch_path="$SCRIPT_DIR/../patches/$patch"
-    if ! (cd "$DEST" && patch --dry-run --fuzz=0 -R -p1 < "$patch_path") >/dev/null 2>&1; then
-        echo "Required MoonDancer patch is missing or does not match: $patch" >&2
-        echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
-        exit 1
-    fi
-done
-grep -Fq 'sound: invalid ROM size' "$DEST/src/sound.cpp" || {
-    echo "Sound ROM size validation is missing." >&2
-    exit 1
-}
-grep -Fq 'mcu: invalid ROM size' "$DEST/src/mcu.c" || {
-    echo "MCU ROM size validation is missing." >&2
-    exit 1
-}
-if grep -q '^static int load_file(' "$DEST/src/video.c"; then
-    echo "The obsolete allocating video ROM loader is still present." >&2
-    exit 1
-fi
-sprite_guard_count=$(grep -c 'if (!sprite_rom)' "$DEST/src/video.c" || true)
-[ "$sprite_guard_count" = "1" ] || {
-    echo "Expected exactly one sprite allocation guard, found $sprite_guard_count." >&2
-    exit 1
-}
-
-[ -s "$DEST/src/generated_game_empty.c" ] || {
-    echo "The local fixed generated-game fallback is missing from the dependency checkout." >&2
-    echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
-    exit 1
-}
+# Reuse the same no-ROM patchset verification exercised by host CI.
+sh "$SCRIPT_DIR/check-moondancer-patches.sh" "$DEST"
 
 python3 - <<'PY'
 import sys
