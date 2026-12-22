@@ -12,6 +12,7 @@ static unsigned int pending_count;
 static unsigned int left_offset;
 static unsigned int right_offset;
 static uint32_t frame_phase;
+static unsigned int queued_frames;
 
 /*
  * MoonDancer emits mono signed 16-bit samples at 8 MHz / 144.
@@ -43,6 +44,7 @@ int naomi_audio_start(s18_audio_t *audio)
     left_offset = 0;
     right_offset = 0;
     frame_phase = 0;
+    queued_frames = 0;
     audio_ready = 1;
     return 0;
 }
@@ -65,23 +67,24 @@ void naomi_audio_pump_frame(void)
     frame_phase += (uint32_t)s18_audio_sample_rate() * 100u;
     requested = frame_phase / 5723u;
     frame_phase %= 5723u;
+    queued_frames += requested;
 
     while (guard++ < 8) {
         int left_written = 0;
         int right_written = 0;
 
         if (pending_count == 0) {
-            if (requested == 0) {
+            unsigned int batch;
+            if (queued_frames == 0) {
                 return;
             }
-            if (requested > NAOMI_AUDIO_CHUNK_FRAMES) {
-                requested = NAOMI_AUDIO_CHUNK_FRAMES;
-            }
+            batch = queued_frames > NAOMI_AUDIO_CHUNK_FRAMES
+                ? NAOMI_AUDIO_CHUNK_FRAMES : queued_frames;
             pending_count = (unsigned int)s18_audio_read(
-                game_audio, pending, (int)requested);
+                game_audio, pending, (int)batch);
+            queued_frames -= batch;
             left_offset = 0;
             right_offset = 0;
-            requested = 0;
             if (pending_count == 0) {
                 return;
             }
@@ -132,4 +135,5 @@ void naomi_audio_stop(void)
     left_offset = 0;
     right_offset = 0;
     frame_phase = 0;
+    queued_frames = 0;
 }
