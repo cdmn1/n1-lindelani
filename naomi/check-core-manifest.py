@@ -70,6 +70,16 @@ required_suffixes = (
     "/src/recomp.c",
     "/src/sound.cpp",
     "/src/mcu.c",
+    "/third_party/emu8051/core.c",
+    "/third_party/emu8051/opcodes.c",
+    "/third_party/emu8051/disasm.c",
+    "/third_party/z80.c",
+    "/third_party/ymfm/ymfm_opn.cpp",
+    "/third_party/ymfm/ymfm_adpcm.cpp",
+    "/third_party/ymfm/ymfm_ssg.cpp",
+    "/third_party/musashi/m68kcpu.c",
+    "/third_party/musashi/m68kops.c",
+    "/third_party/musashi/softfloat/softfloat.c",
 )
 for suffix in required_suffixes:
     matches = [entry for entry, _ in resolved if entry.endswith(suffix)]
