@@ -1,7 +1,14 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -24,13 +24,24 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
+@@ -22,15 +22,26 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
+     char path[1024];
+-    snprintf(path, sizeof(path), "%s/%s", dir, name);
++    int pathlen = snprintf(path, sizeof(path), "%s/%s", dir, name);
++    if (pathlen < 0 || (size_t)pathlen >= sizeof(path)) {
++        fprintf(stderr, "video: ROM path too long for %s\\n", name);
++        return -1;
++    }
      FILE *f = fopen(path, "rb");
      if (!f) {
          fprintf(stderr, "video: cannot open %s\n", path);
