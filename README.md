@@ -64,7 +64,7 @@ For a ROM directory outside the default folder, pass the same path to both comma
 
 1. **Native bring-up:** build a minimal NAOMI executable with ROM header/entrypoint; initialize video and display a stable test pattern.
 2. **Hardware interfaces:** read the cabinet service button and required JVS player/start controls; verify AICA output; confirm cart/NetDIMM file access. Coin input is not an initial requirement.
-3. **Core cross-build:** compile the portable System 18 core for SH-4 without SDL/ImGui; measure static memory, stack and binary size (initial ROM-independent link and static memory report complete).
+3. **Core cross-build:** compile the portable System 18 core for SH-4 without SDL/ImGui; complete the ROM-independent link and inspect static memory, stack and binary size (CI verification pending).
 4. **Video integration:** transfer the 320x224 software frame to PowerVR efficiently; verify colors, aspect ratio and stable 57.23 Hz presentation.
 5. **Machine integration:** cross-build and run the System 18 core with locally generated game translation; sound and JVS controls are connected at source level. Add persistent NVRAM after the first stable boot.
 6. **Performance:** profile on real NAOMI 1 and optimize only where measurements show a bottleneck.
@@ -90,10 +90,10 @@ For a ROM directory outside the default folder, pass the same path to both comma
 - [x] Verified libnaomi's RGB0555 packing and guarded the direct framebuffer adapter against vertical orientation.
 - [x] Add a pinned sparse checkout helper and optional core-only SH-4 object build target.
 - [x] Cross-compile all native CORE=1 source objects with the SH-4 toolchain.
-- [x] Link the complete native CORE=1 executable in ROM-independent SH-4 CI.
-- [x] Inspect linker-map section placement and static memory usage for the ROM-independent executable.
+- [ ] Link the complete native CORE=1 executable in ROM-independent SH-4 CI.
+- [ ] Inspect linker-map section placement and static memory usage for the ROM-independent executable.
 - [ ] Boot the diagnostic binary on real hardware.
-- [x] First-pass AICA bridge and callable System 18 runtime host added, all 24 native CORE=1 objects cross-compiled, and the complete ROM-independent executable linked (hardware validation still pending).
+- [x] First-pass AICA bridge and callable System 18 runtime host added; all 24 native CORE=1 objects have cross-compiled successfully (complete link and hardware validation still pending).
 - [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; ROM-independent core link verified, ROM-backed build pending).
 - [x] Add local MoonDancer ROM-loader hardening and streaming patches: program, tile and sprite data now load into final buffers with small bounded staging, and the fully overwritten sprite destination is not needlessly zeroed; MCU and sound ROM reads validate exact file sizes and paths. The FD1094 decrypted instruction cache is capped at two 512 KiB entries (1 MiB maximum) instead of potentially retaining all 256 key states.
 - [x] Add a local trace-guided static recompiler workflow; generated ROM-derived C remains in the ignored dependency checkout.
