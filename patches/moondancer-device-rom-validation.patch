@@ -1,7 +1,7 @@
 diff --git a/src/sound.cpp b/src/sound.cpp
 --- a/src/sound.cpp
 +++ b/src/sound.cpp
-@@ -206,10 +206,27 @@
+@@ -207,10 +207,27 @@
  static int load(const char *dir, const char *name, uint8_t *dst, size_t expected)
  {
      char path[1024];
