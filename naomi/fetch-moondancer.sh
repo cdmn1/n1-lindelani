@@ -62,6 +62,10 @@ git -C "$DEST" apply "$TILE_PATCH"
 echo "== Video source after tile streaming patch (around sprite allocation) =="
 nl -ba "$DEST/src/video.c" | sed -n "108,132p"
 
+SPRITE_HELPER_PATCH="$SCRIPT_DIR/../patches/moondancer-sprite-helper.patch"
+git -C "$DEST" apply --verbose --check "$SPRITE_HELPER_PATCH"
+git -C "$DEST" apply "$SPRITE_HELPER_PATCH"
+
 SPRITE_PATCH="$SCRIPT_DIR/../patches/moondancer-sprite-rom-streaming.patch"
 git -C "$DEST" apply --verbose --check "$SPRITE_PATCH"
 git -C "$DEST" apply "$SPRITE_PATCH"
