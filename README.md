@@ -80,6 +80,7 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 - [ ] Boot the diagnostic binary on real hardware.
 - [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).
 - [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
+- [x] Add callable System 18 host lifecycle and frame loop (source-level; cross-build pending).
 - [ ] System 18 core cross-build.
 - [ ] Full game integration and hardware performance validation.
 
