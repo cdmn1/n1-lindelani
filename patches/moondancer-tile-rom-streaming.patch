@@ -43,7 +43,7 @@ diff --git a/src/video.c b/src/video.c
 +}
 +
  int s18_video_init(s18_t *m, const char *romdir)
-@@ -55,29 +95,19 @@ int s18_video_init(s18_t *m, const char *romdir)
+@@ -56,29 +96,19 @@ int s18_video_init(s18_t *m, const char *romdir)
  {
      (void)m;
 -    uint8_t *b1 = NULL, *b2 = NULL, *b3 = NULL;
