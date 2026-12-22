@@ -6,6 +6,11 @@ DEST="$SCRIPT_DIR/deps/moondancer"
 ROM_DIR=${1:-${ROM_DIR:-"$SCRIPT_DIR/roms/moonwalker"}}
 FRAMES=${MW_TRACE_FRAMES:-3000}
 
+case "$ROM_DIR" in
+    /*) ;;
+    *) ROM_DIR=$(CDPATH= cd -- "$ROM_DIR" && pwd) ;;
+esac
+
 if [ ! -f "$DEST/tools/gen_recomp.py" ] || [ ! -f "$DEST/CMakeLists.txt" ]; then
     echo "MoonDancer sources are missing; run sh fetch-moondancer.sh first." >&2
     exit 1
