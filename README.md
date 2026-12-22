@@ -1,38 +1,65 @@
 # N1 Lindelani
 
-Native Sega NAOMI port investigation for [MoonDancer](https://github.com/sergiomanzur/MoonDancer), the independent Michael Jackson's Moonwalker (Sega System 18) runtime.
+Native Sega NAOMI 1 port investigation for [MoonDancer](https://github.com/sergiomanzur/MoonDancer), the independent Michael Jackson's Moonwalker (Sega System 18) runtime.
 
-## Goal
+## Target
 
-Run MoonDancer on real Sega NAOMI hardware through the existing NetDIMM netboot workflow. This is a native SH-4/NAOMI target, not a PC emulator hosted on another device.
+Real Sega NAOMI 1 hardware (SH-4 CPU and PowerVR 2 graphics) loaded through the existing NetDIMM netboot workflow. Do not introduce NAOMI 2-only dependencies. Performance and full-speed operation remain unproven until measured on the cabinet.
 
-## Important constraints
+## Source audit
 
-MoonDancer currently targets desktop/mobile hosts. Its SDL2 front end, ImGui UI, desktop filesystem/preferences, and host audio/input paths are not NAOMI-compatible.
+MoonDancer v0.9.2b is a native C/C++ implementation of the Sega System 18 board, not a MAME frontend. The machine model is the reusable part; the desktop/mobile host layer is not directly usable on NAOMI.
 
-The System 18 machine core is the most promising reusable component, but it still needs a NAOMI platform layer:
+Reusable core modules include:
 
-- SH-4 cross-compilation with the [libnaomi toolchain](https://github.com/DragonMinded/libnaomi).
-- NAOMI video output using the PowerVR graphics hardware (the current renderer produces a software framebuffer).
-- NAOMI/JVS input mapping.
-- NAOMI audio output and timing.
-- ROM loading and persistent NVRAM using NAOMI-accessible storage.
-- Frame pacing and performance validation on real hardware.
+- `src/s18.c` — System 18 machine, memory map, timing and device integration.
+- `src/fd1094.c`, `src/m68k_glue.c`, `src/recomp.c` — FD1094 and 68000 execution.
+- `src/video.c` — software framebuffer renderer.
+- `src/mcu.c` — 8751 MCU.
+- `src/sound.cpp` — Z80 and YM3438 sound board.
 
-The MoonDancer repository does not ship `src/generated_game.c`. Its README says this file is generated locally from the user's own ROM and must not be redistributed. The fallback `src/generated_game_empty.c` uses the Musashi interpreter; performance on the NAOMI is unknown and must be measured rather than assumed.
+The current SDL2/ImGui host (`main_sdl.c`) owns desktop display, audio, input, settings and file handling. The headless host is useful for deterministic tests but is not a NAOMI executable.
 
-No ROMs, keys, generated game code, or copyrighted game assets belong in this repository.
+Key integration seams:
 
-## Development approach
+- **Video:** `s18_render_frame()` produces a CPU-side 32-bit framebuffer. Add a NAOMI PowerVR texture/presentation path; begin with the original 320x224 output.
+- **Input:** `s18_inputs_t` already exposes active-low System 18 player and service ports. Map NAOMI JVS inputs into it.
+- **Audio:** the sound core exposes a sample read interface. Bridge it to libnaomi's AICA ringbuffer/audio facilities.
+- **Storage:** replace desktop ROM/NVRAM paths with NAOMI cart/NetDIMM-accessible storage.
+- **Timing:** preserve the System 18 frame cadence of 57.23 Hz and measure actual SH-4 frame execution time.
 
-1. **Portability audit:** isolate the System 18 core from SDL/UI/desktop dependencies; identify compiler, threading, memory, and floating-point assumptions.
-2. **NAOMI bring-up:** build a minimal libnaomi application that initializes video, input, audio, and reports frame timing.
-3. **Core integration:** compile and link the reusable MoonDancer machine core for SH-4, initially with a headless/framebuffer diagnostic path.
-4. **Video and input:** present the System 18 frame on NAOMI and map JVS controls, coin, start, and service inputs.
-5. **Audio and persistence:** integrate sound output and NVRAM save/load.
-6. **Performance:** profile frame time on hardware; optimize the renderer and CPU execution path as required.
-7. **Netboot release:** package a tested NAOMI executable for the existing NetDIMM workflow.
+`src/generated_game.c` is intentionally not shipped. The fallback uses the Musashi interpreter; the ROM-derived static recompiler output must be generated locally from the owner's ROM and must not be committed or redistributed.
 
-## Status
+## NAOMI toolchain
 
-Initial repository scaffold only. No NAOMI build or hardware test has been completed yet.
+Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the initial toolchain and system-library reference. It provides SH-4 build support plus NAOMI JVS, AICA audio, PowerVR, cart/DIMM and NetDIMM facilities. Pin a known-good revision and toolchain once the first clean build is established.
+
+## Milestones
+
+1. **Native bring-up:** build a minimal NAOMI executable with ROM header/entrypoint; initialize video and display a stable test pattern.
+2. **Hardware interfaces:** read JVS controls and coin/start inputs; verify AICA output; confirm cart/NetDIMM file access.
+3. **Core cross-build:** compile the portable System 18 core for SH-4 without SDL/ImGui; measure static memory, stack and binary size.
+4. **Video integration:** transfer the 320x224 software frame to PowerVR efficiently; verify colors, aspect ratio and stable 57.23 Hz presentation.
+5. **Machine integration:** run the System 18 core with locally generated game translation, then connect sound, controls and NVRAM.
+6. **Performance:** profile on real NAOMI 1 and optimize only where measurements show a bottleneck.
+7. **Netboot release:** package a tested executable for the existing NetDIMM workflow.
+
+## Acceptance criteria
+
+- Reproducible clean build using documented toolchain versions.
+- Boots on real NAOMI 1 through NetDIMM and displays a stable image.
+- JVS directions, buttons, coin and start work.
+- AICA audio works without underruns.
+- Sustains the 57.23 Hz target in gameplay, verified on hardware.
+- No ROMs, keys, generated game code or copyrighted assets committed.
+
+## Current status
+
+- [x] Repository scaffold and NAOMI 1 target documented.
+- [x] Initial MoonDancer source architecture audit recorded in [issue #1](https://github.com/cdmn1/n1-lindelani/issues/1).
+- [ ] Minimal NAOMI executable and PowerVR test pattern.
+- [ ] JVS and AICA bring-up.
+- [ ] System 18 core cross-build.
+- [ ] Full game integration and hardware performance validation.
+
+No NAOMI build or real-hardware test has been completed yet.
