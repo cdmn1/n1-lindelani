@@ -1,0 +1,4 @@
+# Local upstream source checkout and generated build output
+naomi/deps/
+naomi/build/
+naomi/lindelani.bin
