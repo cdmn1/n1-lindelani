@@ -26,12 +26,19 @@ static s18_audio_t *sound_board;
 static int machine_initialized;
 static int video_initialized;
 static int running;
+static const char *last_error = "System 18 host has not started";
+
+const char *naomi_system18_error(void)
+{
+    return last_error;
+}
 
 int naomi_system18_start(const char *rom_directory)
 {
     uint8_t *program_rom;
     uint8_t *fd1094_key;
 
+    last_error = "Invalid start request";
     if (!rom_directory || running || machine_initialized) {
         return -1;
     }
@@ -41,12 +48,14 @@ int naomi_system18_start(const char *rom_directory)
     if (!program_rom || !fd1094_key) {
         free(program_rom);
         free(fd1094_key);
+        last_error = "Not enough memory for program ROM staging";
         return -1;
     }
 
     if (mw_load_roms(rom_directory, program_rom, fd1094_key) != 0) {
         free(program_rom);
         free(fd1094_key);
+        last_error = "Program ROM or FD1094 key could not be loaded";
         return -1;
     }
 
@@ -62,18 +71,21 @@ int naomi_system18_start(const char *rom_directory)
      * ROM read fails, so mark it active before entering the initializer. */
     video_initialized = 1;
     if (s18_video_init(&machine, rom_directory) != 0) {
+        last_error = "Tile or sprite ROM loading failed";
         naomi_system18_stop();
         return -1;
     }
 
     protection_mcu = s18_mcu_create(&machine, rom_directory);
     if (!protection_mcu) {
+        last_error = "Protection MCU ROM could not be loaded";
         naomi_system18_stop();
         return -1;
     }
 
     sound_board = s18_audio_create(&machine, rom_directory);
     if (!sound_board) {
+        last_error = "Sound board ROMs could not be loaded";
         naomi_system18_stop();
         return -1;
     }
@@ -82,12 +94,14 @@ int naomi_system18_start(const char *rom_directory)
      * NAOMI must synthesize samples and send them to the AICA bridge. */
     s18_audio_set_fast(0);
     if (naomi_audio_start(sound_board) != 0) {
+        last_error = "AICA audio ringbuffer could not be started";
         naomi_system18_stop();
         return -1;
     }
 
     s18_set_view(&machine, 0);
     running = 1;
+    last_error = "Unknown runtime error";
     return 0;
 }
 
@@ -115,11 +129,13 @@ int naomi_system18_frame(void)
 
     pixels = s18_render_frame(&machine);
     if (!pixels) {
+        last_error = "System 18 renderer returned no frame";
         return -1;
     }
 
     if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
                                S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
         return -1;
     }
 
