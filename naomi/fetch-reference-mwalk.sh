@@ -29,7 +29,8 @@ WORK=$(mktemp -d "$ROM_ROOT/.reference-mwalk.XXXXXX")
 cleanup() {
     rm -rf "$WORK"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 printf '%s\n' "Downloading reference-mwalk release asset..."
 curl --fail --location --silent --show-error "$URL" -o "$WORK/mwalk.zip"
