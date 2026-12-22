@@ -33,6 +33,7 @@ git -C "$DEST" sparse-checkout set --no-cone \
     '/third_party/ymfm/' \
     '/third_party/musashi/' \
     '/third_party/z80.c' \
+    '/third_party/z80.h' \
     '/CMakeLists.txt' \
     '/tools/mwalk.py' \
     '/tools/gen_recomp.py'
