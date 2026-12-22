@@ -107,4 +107,4 @@ printf '%s\n' "$PATCHSET_REV" > "$DEST/.lindelani-patchset"
 CLEANUP_ON_ERROR=0
 trap - EXIT
 
-echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile/sprite-streaming/audio/device-ROM/FD1094 bounded-cache patches and decoder $decoder_actual)"
+echo "MoonDancer core source ready at $DEST ($actual, video/ROM/program-ROM/tile/sprite-streaming with allocation guard/audio/device-ROM/FD1094 bounded-cache patches and decoder $decoder_actual)"
