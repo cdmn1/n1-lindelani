@@ -5,6 +5,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DEST="$SCRIPT_DIR/deps/moondancer"
 REPO="https://github.com/sergiomanzur/MoonDancer.git"
 REV="edcb1d4a3da8756f5899f7050578bfe8d191c82d"
+PATCHSET_REV=3
 
 if [ -e "$DEST" ]; then
     echo "Refusing to overwrite existing dependency checkout: $DEST" >&2
@@ -97,6 +98,7 @@ fi
 # checkout untouched in Git, but supply our local fixed fallback for its host
 # CMake build until generated ROM-derived code exists.
 cp "$SCRIPT_DIR/generated_game_empty.c" "$DEST/src/generated_game_empty.c"
+printf '%s\n' "$PATCHSET_REV" > "$DEST/.lindelani-patchset"
 
 CLEANUP_ON_ERROR=0
 trap - EXIT
