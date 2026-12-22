@@ -51,7 +51,7 @@ diff --git a/src/video.c b/src/video.c
 +        sprite_rom_words = 0;
 +        return -1;
 +    }
-@@ -71,4 +88,9 @@ int s18_video_init(s18_t *m, const char *romdir)
+@@ -71,4 +92,9 @@ int s18_video_init(s18_t *m, const char *romdir)
          if (load_file(romdir, high[bank], &h, &hs) || load_file(romdir, low[bank], &l, &ls)) {
              free(h); free(l);
              return -1;
