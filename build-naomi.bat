@@ -26,6 +26,14 @@ if errorlevel 1 (
   exit /b 2
 )
 
+docker info --format "{{.OSType}}" | findstr /i /x "linux" >nul
+if errorlevel 1 (
+  echo Docker Desktop must be switched to Linux containers.
+  echo Change the container mode in the Docker Desktop tray menu, then retry.
+  pause
+  exit /b 2
+)
+
 echo Building the local NAOMI build container...
 docker build -f "%ROOT%Dockerfile" -t n1-lindelani-builder "%ROOT%"
 if errorlevel 1 (
