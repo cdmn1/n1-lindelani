@@ -33,13 +33,13 @@ static unsigned int audio_pump_count;
 static unsigned int frame_count;
 static unsigned int present_count;
 
+struct s18_mcu { int marker; };
+
 static int fast_mode;
 static s18_inputs_t last_inputs;
 static uint8_t pixels[320 * 224];
 static s18_mcu_t mcu_instance;
 static s18_audio_t audio_instance;
-
-struct s18_mcu { int marker; };
 
 int mw_load_roms(const char *dir, uint8_t *rom, uint8_t *key)
 {
