@@ -1,0 +1,38 @@
+name: NAOMI host regression tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: naomi-host-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-regression:
+    name: Build and run host regression suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out port
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify required host tools
+        run: |
+          set -eu
+          command -v git
+          command -v cc
+          command -v c++
+          command -v python3
+
+      - name: Fetch pinned and locally patched MoonDancer sources
+        run: sh naomi/fetch-moondancer.sh
+
+      - name: Run all NAOMI host regression tests
+        run: sh naomi/tests/run-host-tests.sh
