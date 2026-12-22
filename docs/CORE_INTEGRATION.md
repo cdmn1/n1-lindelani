@@ -1,0 +1,83 @@
+# System 18 core integration
+
+## Upstream revision
+
+The core integration is based on the MoonDancer upstream repository:
+
+- Repository: https://github.com/sergiomanzur/MoonDancer
+- Revision inspected: `edcb1d4a3da8756f5899f7050578bfe8d191c82d`
+- Build definition: upstream `CMakeLists.txt`
+- Target platform: Sega NAOMI 1 (SH-4), using Softdrink117/libnaomi.
+
+This is a source manifest and porting contract, not a vendored copy of MoonDancer. Keep upstream source and its license notices intact when bringing it into a local development checkout. Do not commit game ROMs, FD1094 keys, decrypted ROMs, generated ROM-derived code, or other copyrighted game data.
+
+## Core target only
+
+The upstream CMake project separates the reusable `mwsystem18` library from the SDL2/ImGui desktop host. The NAOMI port must build the core only. Do not build or link `mwalk`, `mwalk_launcher`, SDL2, ImGui, Android/JNI, desktop ZIP loading, or host UI code.
+
+The exact upstream `mwsystem18` source set at the revision above is:
+
+| Source | Language |
+| --- | --- |
+| `src/s18.c` | C |
+| `src/display.c` | C |
+| `src/fd1094.c` | C |
+| `src/m68k_glue.c` | C |
+| `src/rom_loader.c` | C |
+| `src/video.c` | C |
+| `src/recomp.c` | C |
+| `src/generated_game.c` or `src/generated_game_empty.c` | C |
+| `src/sound.cpp` | C++ |
+| `src/mcu.c` | C |
+| `third_party/emu8051/core.c` | C |
+| `third_party/emu8051/opcodes.c` | C |
+| `third_party/emu8051/disasm.c` | C |
+| `third_party/z80.c` | C |
+| `third_party/ymfm/ymfm_opn.cpp` | C++ |
+| `third_party/ymfm/ymfm_adpcm.cpp` | C++ |
+| `third_party/ymfm/ymfm_ssg.cpp` | C++ |
+| `third_party/musashi/m68kcpu.c` | C |
+| `third_party/musashi/m68kops.c` | C |
+| `third_party/musashi/softfloat/softfloat.c` | C |
+
+Include paths required by the upstream CMake target are `src`, `third_party`, `third_party/ymfm`, `third_party/emu8051`, and `third_party/musashi`. Musashi is compiled as a static dependency and its public include paths include `src` and `third_party/musashi`.
+
+When no local ROM-derived `src/generated_game.c` exists, use the upstream empty fallback. The fallback selects the Musashi interpreter path. Any generated recompiler source must be generated locally from the user's own legally obtained ROM/key data and stay out of version control.
+
+## Language and compiler settings
+
+- C standard: GNU C11 (upstream requires C11).
+- C++ standard: C++17 (upstream requires C++17).
+- Keep C and C++ compilation separate; the mixed core must link with the C++ driver/runtime.
+- The libnaomi make rules default to C++11, so the project must explicitly set `CPPSTD := c++17`.
+- Start with the upstream source list and conservative compatibility changes. Do not blindly import desktop compiler flags or enable host-specific optimizations.
+
+## NAOMI memory and frame contract
+
+The `s18_t` machine state contains substantial fixed-size ROM, RAM, palette, and device arrays. Allocate the machine state in static storage or from the heap; never put it on the SH-4 main thread's stack. The renderer also owns sizeable frame and priority buffers. Check the combined static and dynamic memory footprint against NAOMI 1's actual memory budget before adding caches or extra frame copies. A 256 MB or 512 MB NetDIMM does not increase system RAM.
+
+The upstream renderer produces a CPU-side 32-bit ARGB framebuffer. The first NAOMI display adapter converts it to libnaomi's 16-bit RGB0555 software framebuffer. This is a correctness-first path, not a performance claim. The upstream emulation frame cadence is 57.23 Hz (about 17.47 ms per frame); do not assume a full frame can be rendered inside that budget until measured on real NAOMI 1 hardware.
+
+## Input and audio integration still required
+
+- MoonDancer's `s18_inputs_t` fields are active-low. Preserve that polarity when translating JVS state.
+- The high-level libnaomi JVS button API does not provide coin counters. Implement coin input using the actual JVS coin-input command/protocol; never fake a coin by mapping service, test, or another button bit.
+- Bridge the core's audio sample output into libnaomi's AICA stereo ringbuffer. Verify sample rate, channel order, buffer ownership, underrun behavior, and timing before enabling continuous audio.
+- The cabinet's actual JVS wiring and control mapping must be checked on the user's NAOMI 1 setup; do not assume emulator keyboard mappings are equivalent.
+
+## Video adapter constraints
+
+libnaomi's software framebuffer is a double-buffered, uncached VRAM surface. `video_framebuffer()` returns the buffer currently being drawn to; `video_display_on_vblank()` performs the display swap. The default libnaomi framebuffer is 640x480, while MoonDancer's output is 320x224 or up to 560x224. The current adapter centers the source image in that surface and assumes horizontal cabinet orientation. It must reject vertical orientation until a correct rotated-copy path is implemented.
+
+The libnaomi `VIDEO_COLOR_1555` mode uses RGB0555 with no alpha threshold. Its pixel packing is `0x8000 | (R5 << 10) | (G5 << 5) | B5`. The top bit is set by the RGB0555 packing macro; it is not an alpha test. Conversion from ARGB8888 therefore uses the source's R/G/B channels and sets bit 15.
+
+## Build and verification sequence
+
+1. Establish a clean, reproducible libnaomi toolchain environment and build its minimal example.
+2. Build the NAOMI diagnostic program and verify the resulting ROM header and entrypoints.
+3. Build the core object files for SH-4 without the desktop front end.
+4. Resolve compiler/linker incompatibilities without changing emulation behavior.
+5. Link a minimal NAOMI executable that initializes the core with local user-supplied data and presents a frame.
+6. Verify boot, video, JVS, coin input, audio, and sustained frame timing on real NAOMI 1 hardware. Flycast is a secondary diagnostic only.
+
+Do not upload large intermediate build directories or retain repeated CI artifacts. If CI is introduced, keep it to a compile/link check and retain only a small final binary when explicitly useful.
