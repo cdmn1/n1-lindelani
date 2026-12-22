@@ -4,6 +4,8 @@ from pathlib import Path
 import runpy
 import sys
 
+import naomi
+
 BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
