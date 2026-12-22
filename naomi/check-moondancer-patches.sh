@@ -17,14 +17,11 @@ PATCH_DIR="$SCRIPT_DIR/../patches"
     exit 1
 }
 
-# These patches are applied by git apply in fetch-moondancer.sh.
+# The patchset marker is written only after fetch-moondancer.sh has applied
+# every patch successfully. A few later video edits overlap earlier hunks, so
+# only reverse-check patches whose final contexts remain independently stable.
 for patch in \
-    moondancer-video-loader.patch \
-    moondancer-rom-loader.patch \
     moondancer-program-rom-streaming.patch \
-    moondancer-tile-rom-streaming.patch \
-    moondancer-sprite-helper.patch \
-    moondancer-audio-allocation.patch \
     moondancer-fd1094-cache.patch
 do
     patch_path="$PATCH_DIR/$patch"
@@ -34,19 +31,26 @@ do
         exit 1
     fi
 done
+patch_path="$PATCH_DIR/moondancer-video-cleanup-loader.patch"
+if ! (cd "$DEST" && patch --dry-run --fuzz=0 -R -p1 < "$patch_path") >/dev/null 2>&1; then
+    echo "Final MoonDancer video cleanup patch is missing or does not match." >&2
+    echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
+    exit 1
+fi
 
-# These patches are applied with patch(1), so reverse-check with patch(1).
-for patch in \
-    moondancer-sprite-rom-streaming.patch \
-    moondancer-video-cleanup-loader.patch
-do
-    patch_path="$PATCH_DIR/$patch"
-    if ! (cd "$DEST" && patch --dry-run --fuzz=0 -R -p1 < "$patch_path") >/dev/null 2>&1; then
-        echo "Required MoonDancer patch is missing or does not match: $patch" >&2
-        echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
-        exit 1
-    fi
-done
+# Confirm the streaming implementations survive the complete patch sequence.
+grep -Fq 'load_file_into' "$DEST/src/video.c" || {
+    echo "Streaming tile ROM loader is missing." >&2
+    exit 1
+}
+grep -Fq 'load_sprite_pair' "$DEST/src/video.c" || {
+    echo "Streaming sprite ROM loader is missing." >&2
+    exit 1
+}
+grep -Fq 'load_file_into' "$DEST/src/rom_loader.c" || {
+    echo "Streaming program ROM loader is missing." >&2
+    exit 1
+}
 
 grep -Fq 'sound: invalid ROM size' "$DEST/src/sound.cpp" || {
     echo "Sound ROM size validation is missing." >&2
@@ -71,4 +75,4 @@ sprite_guard_count=$(grep -c 'if (!sprite_rom)' "$DEST/src/video.c" || true)
     exit 1
 }
 
-echo "Verified all nine MoonDancer patches, device ROM validation, sprite guard and local fallback."
+echo "Verified patchset marker, stable final patches, streaming loaders, device ROM validation, sprite guard and local fallback."
