@@ -32,7 +32,7 @@ Key integration seams:
 
 ## NAOMI toolchain
 
-Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the initial toolchain and system-library reference. It provides SH-4 build support plus NAOMI JVS, AICA audio, PowerVR, cart/DIMM and NetDIMM facilities. Pin a known-good revision and toolchain once the first clean build is established.
+Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the toolchain and system-library reference. Its documented setup builds SH-4 GCC 9.4.0, ARM GCC 8.5.0, binutils 2.34 and newlib 4.1.0. Its shared project Makefile defaults to C++11, while MoonDancer requires C++17; `naomi/Makefile` now explicitly selects C++17. libnaomi provides the JVS, AICA ringbuffer, PowerVR/video and POSIX/cart/NetDIMM facilities needed by the planned host layer. See [docs/PORTING.md](docs/PORTING.md) for the verified APIs, build contract and porting constraints.
 
 ## First bring-up program
 
@@ -45,7 +45,7 @@ cd naomi
 make
 ```
 
-The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM netboot workflow. The program has not yet been compiled or tested on hardware; the first build must confirm the current libnaomi toolchain and Makefile conventions.
+The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM netboot workflow. The program has not yet been compiled or tested on hardware; the first build must confirm the current libnaomi toolchain and Makefile conventions. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
 
 ## Milestones
 
@@ -71,6 +71,8 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 - [x] Repository scaffold and NAOMI 1 target documented.
 - [x] Initial MoonDancer source architecture audit recorded in [issue #1](https://github.com/cdmn1/n1-lindelani/issues/1).
 - [x] Initial libnaomi video bring-up source and Makefile added under `naomi/`.
+- [x] Verified libnaomi's C++11 default and set the project to C++17 for MoonDancer.
+- [x] Documented the JVS, AICA, video, storage and frame-budget integration plan in [docs/PORTING.md](docs/PORTING.md).
 - [ ] Compile the first NAOMI binary with the toolchain.
 - [ ] Boot the diagnostic binary on real hardware.
 - [ ] JVS and AICA bring-up.
