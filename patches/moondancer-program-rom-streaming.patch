@@ -1,0 +1,111 @@
+diff --git a/src/rom_loader.c b/src/rom_loader.c
+--- a/src/rom_loader.c
++++ b/src/rom_loader.c
+@@ -41,5 +41,72 @@
+     fclose(f);
+     return 0;
+ }
+ 
++/*
++ * Read the two 68000 program banks in small chunks and interleave directly
++ * into the machine ROM buffer. This avoids two 256 KiB staging allocations
++ * during startup on the NAOMI's limited SH-4 RAM.
++ */
++static int read_interleaved_pair(const char *dir, const char *high_name,
++                                 const char *low_name, uint8_t *out,
++                                 size_t expected_each)
++{
++    char high_path[1024], low_path[1024];
++    int high_len = snprintf(high_path, sizeof(high_path), "%s/%s", dir, high_name);
++    int low_len = snprintf(low_path, sizeof(low_path), "%s/%s", dir, low_name);
++    if (high_len < 0 || (size_t)high_len >= sizeof(high_path) ||
++        low_len < 0 || (size_t)low_len >= sizeof(low_path)) {
++        fprintf(stderr, "ROM path is too long\n");
++        return -1;
++    }
++
++    FILE *high = fopen(high_path, "rb");
++    if (!high) {
++        fprintf(stderr, "cannot open %s\n", high_path);
++        return -1;
++    }
++    FILE *low = fopen(low_path, "rb");
++    if (!low) {
++        fprintf(stderr, "cannot open %s\n", low_path);
++        fclose(high);
++        return -1;
++    }
++
++    int valid = 1;
++    long high_size = -1, low_size = -1;
++    if (fseek(high, 0, SEEK_END) == 0)
++        high_size = ftell(high);
++    if (fseek(low, 0, SEEK_END) == 0)
++        low_size = ftell(low);
++    if (high_size < 0 || (size_t)high_size != expected_each ||
++        low_size < 0 || (size_t)low_size != expected_each ||
++        fseek(high, 0, SEEK_SET) != 0 || fseek(low, 0, SEEK_SET) != 0) {
++        fprintf(stderr, "invalid program ROM size or seek failure\n");
++        valid = 0;
++    }
++
++    uint8_t high_chunk[4096], low_chunk[4096];
++    for (size_t offset = 0; valid && offset < expected_each; offset += sizeof(high_chunk)) {
++        size_t count = expected_each - offset;
++        if (count > sizeof(high_chunk))
++            count = sizeof(high_chunk);
++        if (fread(high_chunk, 1, count, high) != count ||
++            fread(low_chunk, 1, count, low) != count) {
++            fprintf(stderr, "short read from program ROM pair\n");
++            valid = 0;
++            break;
++        }
++        for (size_t i = 0; i < count; ++i) {
++            out[(offset + i) * 2] = high_chunk[i];
++            out[(offset + i) * 2 + 1] = low_chunk[i];
++        }
++    }
++
++    if (fclose(high) != 0)
++        valid = 0;
++    if (fclose(low) != 0)
++        valid = 0;
++    return valid ? 0 : -1;
++}
++
+ int mw_load_roms(const char *directory, uint8_t rom[0x80000], uint8_t key[0x2000])
+@@ -46,29 +113,8 @@ int mw_load_roms(const char *directory, uint8_t rom[0x80000], uint8_t key[0x2000])
+ {
+-    /* Heap, not stack: the two 256 KiB bank buffers plus the caller's 512 KiB
+-     * ROM buffer overflow the ~1 MiB SDL thread stack on Android. */
+-    uint8_t *a6 = (uint8_t *)malloc(0x40000);
+-    uint8_t *a5 = (uint8_t *)malloc(0x40000);
+-    int rc = -1;
+-
+-    if (!a6 || !a5) {
+-        fprintf(stderr, "out of memory loading the ROM banks\n");
+-        free(a6);
+-        free(a5);
+-        return -1;
+-    }
+-    if (read_file(directory, "epr-13235.a6", a6, 0x40000))
+-        goto done;
+-    if (read_file(directory, "epr-13234.a5", a5, 0x40000))
+-        goto done;
++    if (read_interleaved_pair(directory, "epr-13235.a6", "epr-13234.a5",
++                              rom, 0x40000) != 0)
++        return -1;
+     if (read_file(directory, "317-0159.key", key, 0x2000))
+-        goto done;
+-    for (size_t i = 0; i < 0x40000; i++) {
+-        rom[i * 2] = a6[i];
+-        rom[i * 2 + 1] = a5[i];
+-    }
+-    rc = 0;
+-done:
+-    free(a6);
+-    free(a5);
+-    return rc;
++        return -1;
++    return 0;
+ }
