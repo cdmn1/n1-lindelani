@@ -5,8 +5,8 @@
 CPPSTD := c++17
 CSTD := gnu11
 
-# CORE=1 adds the pinned, locally fetched MoonDancer core sources. The default
-# build remains the small diagnostic ROM until the core has been cross-compiled.
+# CORE=1 builds the native System 18 host and embeds the local ROM set in a
+# read-only cartridge filesystem. The default remains the diagnostic ROM.
 CORE ?= 0
 MOONDANCER_DIR ?= deps/moondancer
 
@@ -39,6 +39,7 @@ CORE_SRCS := \
     $(MOONDANCER_DIR)/third_party/musashi/softfloat/softfloat.c
 
 SRCS += $(CORE_SRCS) audio_bridge.c jvs_input.c
+FLAGS += -DLINDELANI_CORE
 # Match upstream's warning policy: retain warnings but don't turn every legacy
 # third-party warning into a hard failure during the first cross-compile.
 ENABLE_WALL ?= 0
@@ -48,6 +49,26 @@ FLAGS += -Wextra -Wno-unused-parameter \
     -I$(MOONDANCER_DIR)/third_party/ymfm \
     -I$(MOONDANCER_DIR)/third_party/emu8051 \
     -I$(MOONDANCER_DIR)/third_party/musashi
+
+# The ROMs and FD1094 key are user-supplied locally. They are packed into the
+# NetDIMM image as ROMFS data and are never committed to this repository.
+ROM_DIR ?= roms/moonwalker
+ROMFS_BIN := build/romfs.bin
+GAME_ROM_FILES := \
+    epr-13235.a6 epr-13234.a5 317-0159.key \
+    mpr-13216.b1 mpr-13217.b2 mpr-13218.b3 \
+    mpr-13231.a11 mpr-13230.a10 mpr-13229.a9 epr-13228.a8 \
+    mpr-13224.b11 mpr-13223.b10 mpr-13222.b9 epr-13221.b8 \
+    315-5437.ic4 epr-13225.a4 mpr-13219.b4 mpr-13220.b5 mpr-13249.b6
+ROMFS_INPUTS := $(addprefix $(ROM_DIR)/,$(GAME_ROM_FILES))
+
+$(ROMFS_BIN): $(ROMFS_INPUTS) check-romset.py ${ROMFSGEN_FILE}
+	@mkdir -p build
+	${VENV_PYTHON3} check-romset.py "$(ROM_DIR)"
+	${ROMFSGEN} $@ "$(ROM_DIR)"
+
+CORE_ROMFS_DEP := $(ROMFS_BIN)
+CORE_ROMFS_ARGS := --align-before-data 4 --filedata $(ROMFS_BIN)
 endif
 
 include ${NAOMI_BASE}/tools/Makefile.base
@@ -60,7 +81,7 @@ CORE_OBJECTS := $(addprefix build/,$(addsuffix .o,$(basename $(CORE_SRCS) audio_
 core-objects: $(CORE_OBJECTS)
 endif
 
-lindelani.bin: ${MAKEROM_FILE} ${NAOMI_BIN_FILE}
+lindelani.bin: ${MAKEROM_FILE} ${NAOMI_BIN_FILE} $(CORE_ROMFS_DEP)
 	${MAKEROM} $@ \
 		--title "N1 Lindelani - NAOMI 1 Bring-up" \
 		--publisher "cdmn1" \
@@ -68,7 +89,8 @@ lindelani.bin: ${MAKEROM_FILE} ${NAOMI_BIN_FILE}
 		--section ${NAOMI_BIN_FILE},${START_ADDR} \
 		--entrypoint ${MAIN_ADDR} \
 		--main-binary-includes-test-binary \
-		--test-entrypoint ${TEST_ADDR}
+		--test-entrypoint ${TEST_ADDR} \
+		$(CORE_ROMFS_ARGS)
 
 .PHONY: clean
 clean:
