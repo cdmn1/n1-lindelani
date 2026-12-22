@@ -23,7 +23,7 @@ The current SDL2/ImGui host (`main_sdl.c`) owns desktop display, audio, input, s
 Key integration seams:
 
 - **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` now converts it to the NAOMI RGB0555 software framebuffer as a correctness baseline; optimize the presentation path only after measuring it.
-- **Input:** `naomi/jvs_input.c` now maps the NAOMI MIE/JVS cabinet player controls into active-low System 18 inputs. It does not poll Dreamcast controllers or use an external serial connection. Coin-meter support remains a separate task.
+- **Input:** `naomi/jvs_input.c` now maps the NAOMI MIE/JVS cabinet player controls into active-low System 18 inputs. It does not poll Dreamcast controllers or use an external serial connection. Coin-meter support is intentionally deferred; the initial target is the cabinet service button and required player controls.
 - **Audio:** `naomi/audio_bridge.c` now connects the core's mono PCM output to libnaomi's AICA stereo ringbuffer; its source-level timing and partial-write handling are documented in `docs/CORE_INTEGRATION.md`.
 - **Storage:** replace desktop ROM/NVRAM paths with NAOMI cart/NetDIMM-accessible storage.
 - **Timing:** preserve the System 18 frame cadence of 57.23 Hz and measure actual SH-4 frame execution time.
@@ -50,7 +50,7 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 ## Milestones
 
 1. **Native bring-up:** build a minimal NAOMI executable with ROM header/entrypoint; initialize video and display a stable test pattern.
-2. **Hardware interfaces:** read JVS controls and coin/start inputs; verify AICA output; confirm cart/NetDIMM file access.
+2. **Hardware interfaces:** read the cabinet service button and required JVS player/start controls; verify AICA output; confirm cart/NetDIMM file access. Coin input is not an initial requirement.
 3. **Core cross-build:** compile the portable System 18 core for SH-4 without SDL/ImGui; measure static memory, stack and binary size.
 4. **Video integration:** transfer the 320x224 software frame to PowerVR efficiently; verify colors, aspect ratio and stable 57.23 Hz presentation.
 5. **Machine integration:** run the System 18 core with locally generated game translation, then connect sound, controls and NVRAM.
@@ -61,7 +61,7 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 
 - Reproducible clean build using documented toolchain versions.
 - Boots on real NAOMI 1 through NetDIMM and displays a stable image.
-- JVS directions, buttons, coin and start work.
+- JVS service button, required directions, buttons and start inputs work. Coin inputs are out of scope for the initial port.
 - AICA audio works without underruns.
 - Sustains the 57.23 Hz target in gameplay, verified on hardware.
 - No ROMs, keys, generated game code or copyrighted assets committed.
@@ -79,7 +79,7 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 - [ ] Compile the first NAOMI binary with the toolchain.
 - [ ] Boot the diagnostic binary on real hardware.
 - [x] First-pass AICA bridge source added (not yet cross-compiled or hardware-validated).
-- [ ] JVS coin-input protocol and AICA hardware validation.
+- [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
 - [ ] System 18 core cross-build.
 - [ ] Full game integration and hardware performance validation.
 
