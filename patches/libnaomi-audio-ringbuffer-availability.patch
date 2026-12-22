@@ -1,7 +1,8 @@
 diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 --- a/libnaomi/audio.c
 +++ b/libnaomi/audio.c
-@@ -592,4 +592,8 @@
+@@ -589,6 +589,10 @@
+     // Calculate how many actual samples we can copy over, since everything
      // must be 32-bit aligned.
      unsigned int actual_samples = num_samples;
 -    if (leftavailable < actual_samples) { actual_samples = leftavailable; }
@@ -13,7 +14,8 @@ diff --git a/libnaomi/audio.c b/libnaomi/audio.c
 +        if ((unsigned int)rightavailable < actual_samples) { actual_samples = (unsigned int)rightavailable; }
 +    }
  
-@@ -780,3 +784,4 @@
+@@ -777,5 +781,6 @@
+     // Calculate how many actual samples we can copy over, since everything
      // must be 32-bit aligned.
      unsigned int actual_samples = num_samples;
 -    if (available < actual_samples) { actual_samples = available; }
