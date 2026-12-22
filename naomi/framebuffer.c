@@ -13,7 +13,7 @@
  * simple first: a CPU conversion into the uncached software framebuffer.
  * It is a correctness baseline, not the final performance path.
  */
-static inline uint16_t argb8888_to_rgba1555(uint32_t pixel)
+static inline uint16_t argb8888_to_rgb0555(uint32_t pixel)
 {
     uint16_t red = (uint16_t)((pixel >> 19) & 0x1F);
     uint16_t green = (uint16_t)((pixel >> 11) & 0x1F);
@@ -50,7 +50,7 @@ int naomi_present_argb8888(const uint32_t *source,
         const uint32_t *src = source + (source_y + y) * source_width + source_x;
         uint16_t *dst = destination + (destination_y + y) * screen_width + destination_x;
         for (unsigned int x = 0; x < copy_width; ++x)
-            dst[x] = argb8888_to_rgba1555(src[x]);
+            dst[x] = argb8888_to_rgb0555(src[x]);
     }
 
     return 0;
