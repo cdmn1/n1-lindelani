@@ -1,9 +1,9 @@
 diff --git a/libnaomi/audio.c b/libnaomi/audio.c
-index 0000000..0000000 100644
 --- a/libnaomi/audio.c
 +++ b/libnaomi/audio.c
-@@ -1,3 +1,3 @@
-@@
+@@ -592,4 +592,8 @@
+     // must be 32-bit aligned.
+     unsigned int actual_samples = num_samples;
 -    if (leftavailable < actual_samples) { actual_samples = leftavailable; }
 -    if (rightavailable < actual_samples) { actual_samples = rightavailable; }
 +    if (leftavailable <= 0 || rightavailable <= 0) { actual_samples = 0; }
@@ -12,7 +12,11 @@ index 0000000..0000000 100644
 +        if ((unsigned int)leftavailable < actual_samples) { actual_samples = (unsigned int)leftavailable; }
 +        if ((unsigned int)rightavailable < actual_samples) { actual_samples = (unsigned int)rightavailable; }
 +    }
-@@
+ 
+@@ -780,3 +784,4 @@
+     // must be 32-bit aligned.
+     unsigned int actual_samples = num_samples;
 -    if (available < actual_samples) { actual_samples = available; }
 +    if (available <= 0) { actual_samples = 0; }
 +    else if ((unsigned int)available < actual_samples) { actual_samples = (unsigned int)available; }
+ 
