@@ -24,7 +24,7 @@ Key integration seams:
 
 - **Video:** `s18_render_frame()` produces a CPU-side 32-bit ARGB framebuffer. `naomi/framebuffer.c` now converts it to the NAOMI RGB0555 software framebuffer as a correctness baseline; optimize the presentation path only after measuring it.
 - **Input:** `naomi/jvs_input.c` now maps the NAOMI MIE/JVS cabinet player controls into active-low System 18 inputs. It does not poll Dreamcast controllers or use an external serial connection. Coin-meter support is intentionally deferred; the initial target is the cabinet service button and required player controls.
-- **Audio:** `naomi/audio_bridge.c` now connects the core's mono PCM output to libnaomi's AICA stereo ringbuffer; its source-level timing and partial-write handling are documented in `docs/CORE_INTEGRATION.md`.
+- **Audio:** `naomi/audio_bridge.c` connects mono PCM output to libnaomi's AICA stereo ringbuffer. `naomi/system18_host.c` now owns the machine/device lifecycle and frame loop, including JVS polling, audio pumping, rendering and vblank presentation; the caller still supplies a verified ROM directory.
 - **Storage:** replace desktop ROM/NVRAM paths with NAOMI cart/NetDIMM-accessible storage.
 - **Timing:** preserve the System 18 frame cadence of 57.23 Hz and measure actual SH-4 frame execution time.
 
@@ -78,7 +78,7 @@ The expected output is `naomi/lindelani.bin`, suitable for the existing NetDIMM 
 - [x] Add a pinned sparse checkout helper and optional core-only SH-4 object build target.
 - [ ] Compile the first NAOMI binary with the toolchain.
 - [ ] Boot the diagnostic binary on real hardware.
-- [x] First-pass AICA bridge source added (not yet cross-compiled or hardware-validated).
+- [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).
 - [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
 - [ ] System 18 core cross-build.
 - [ ] Full game integration and hardware performance validation.
