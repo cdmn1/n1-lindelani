@@ -1,0 +1,93 @@
+diff --git a/src/fd1094.h b/src/fd1094.h
+--- a/src/fd1094.h
++++ b/src/fd1094.h
+@@ -7,6 +7,7 @@
+ #define FD1094_ROM_SIZE 0x80000u
+ #define FD1094_KEY_SIZE 0x2000u
++#define FD1094_CACHE_SLOTS 2u
+ 
+ typedef struct fd1094 {
+     uint8_t key[FD1094_KEY_SIZE];
+     const uint8_t *encrypted_rom;
+-    uint8_t *roms[256];   /* decrypted instruction streams, one per key */
++    uint8_t *rom_cache[FD1094_CACHE_SLOTS];
++    uint8_t rom_cache_state[FD1094_CACHE_SLOTS];
++    uint8_t rom_cache_valid[FD1094_CACHE_SLOTS];
++    uint8_t rom_cache_mru;
+     uint8_t state;        /* selected key */
+     uint8_t irqmode;      /* while servicing an interrupt, key = key[0] */
+ } fd1094_t;
+diff --git a/src/fd1094.c b/src/fd1094.c
+--- a/src/fd1094.c
++++ b/src/fd1094.c
+@@ -198,10 +198,10 @@ void fd1094_init(fd1094_t *fd, const uint8_t *key, const uint8_t *encrypted_rom)
+ 
+ void fd1094_shutdown(fd1094_t *fd)
+ {
+-    for (int i = 0; i < 256; i++) {
+-        free(fd->roms[i]);
+-        fd->roms[i] = NULL;
++    for (unsigned i = 0; i < FD1094_CACHE_SLOTS; i++) {
++        free(fd->rom_cache[i]);
++        fd->rom_cache[i] = NULL;
++        fd->rom_cache_valid[i] = 0;
+     }
+ }
+@@ -244,20 +244,34 @@ uint8_t fd1094_state(const fd1094_t *fd)
+ 
+ const uint8_t *fd1094_decrypted_rom(fd1094_t *fd, uint8_t state)
+ {
+-    uint8_t *out = fd->roms[state];
+-    if (out)
+-        return out;
++    unsigned slot;
++    uint8_t *out;
+ 
+-    out = (uint8_t *)malloc(ROM_SIZE);
+-    if (!out)
+-        abort();
++    /* Two bounded slots retain the normal program key and the FD1094 IRQ
++     * key together. This avoids the upstream 256 x 512 KiB cache, which can
++     * exceed NAOMI 1's entire main-memory budget as more keys are visited. */
++    for (slot = 0; slot < FD1094_CACHE_SLOTS; slot++) {
++        if (fd->rom_cache_valid[slot] && fd->rom_cache_state[slot] == state) {
++            fd->rom_cache_mru = (uint8_t)slot;
++            return fd->rom_cache[slot];
++        }
++    }
++
++    if (!fd->rom_cache_valid[0])
++        slot = 0;
++    else if (!fd->rom_cache_valid[1])
++        slot = 1;
++    else
++        slot = 1u - fd->rom_cache_mru;
++
++    free(fd->rom_cache[slot]);
++    fd->rom_cache[slot] = NULL;
++    fd->rom_cache_valid[slot] = 0;
++    out = (uint8_t *)malloc(ROM_SIZE);
++    if (!out)
++        return NULL;
+ 
+     for (unsigned off = 0; off < ROM_SIZE; off += 2) {
+         uint16_t enc = (uint16_t)((fd->encrypted_rom[off] << 8) | fd->encrypted_rom[off + 1]);
+@@ -266,14 +280,17 @@ const uint8_t *fd1094_decrypted_rom(fd1094_t *fd, uint8_t state)
+         out[off + 1] = (uint8_t)(dec & 0xFF);
+     }
+-    fd->roms[state] = out;
++    fd->rom_cache[slot] = out;
++    fd->rom_cache_state[slot] = state;
++    fd->rom_cache_valid[slot] = 1;
++    fd->rom_cache_mru = (uint8_t)slot;
+     return out;
+ }
+ 
+ uint16_t fd1094_fetch16(fd1094_t *fd, uint32_t address)
+ {
+     const uint8_t *rom = fd1094_decrypted_rom(fd, fd1094_state(fd));
++    if (!rom)
++        return 0xFFFF;
+     address &= 0x7FFFF;
+     return (uint16_t)((rom[address] << 8) | rom[address + 1]);
+ }
