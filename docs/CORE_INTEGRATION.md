@@ -79,7 +79,7 @@ The core expects local extracted files through standard C file I/O; it does not 
 - High-byte banks: `mpr-13231.a11`, `mpr-13230.a10`, `mpr-13229.a9`, `epr-13228.a8`.
 - Low-byte banks: `mpr-13224.b11`, `mpr-13223.b10`, `mpr-13222.b9`, `epr-13221.b8`.
 
-The protection MCU and sound board require additional files:
+The protection MCU and sound board require additional files. Their loaders now reject truncated paths, failed seeks, incorrect file sizes, short reads, and close errors before reporting successful initialization:
 
 - Protection MCU: `315-5437.ic4` (4 KiB).
 - Sound program/data ROMs: `epr-13225.a4` (128 KiB), `mpr-13219.b4` (256 KiB), `mpr-13220.b5` (256 KiB), and `mpr-13249.b6` (256 KiB).
@@ -144,7 +144,7 @@ The libnaomi `VIDEO_COLOR_1555` mode uses RGB0555 with no alpha threshold. Its p
 
 ## Local source checkout and cross-compile target
 
-The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches the core, headless host and trace-recompiler scripts, refuses to overwrite an existing checkout, verifies and applies `patches/moondancer-video-loader.patch`, `patches/moondancer-rom-loader.patch`, `patches/moondancer-program-rom-streaming.patch`, `patches/moondancer-tile-rom-streaming.patch`, and `patches/moondancer-audio-allocation.patch`; it also fetches the exact `arcade-decomp` decoder revision used by the generator. It also supplies the fixed local empty fallback for the host CMake build. The checkout and all derived files remain under the Git-ignored `naomi/deps/` directory. The video patch validates tile/sprite ROM sizes and allocation failures; the program-ROM streaming patch removes 512 KiB of temporary heap staging; the tile-streaming patch removes the 768 KiB temporary tile-ROM staging peak; the audio-allocation patch makes the large sound-board allocation fail cleanly rather than relying on throwing `new`; the ROM-loader patch checks path truncation and both file seeks before reading the program ROMs and FD1094 key.
+The repository includes `naomi/fetch-moondancer.sh`. Run it from any working directory to create a sparse, detached checkout at `naomi/deps/moondancer`, pinned to the MoonDancer revision above. It fetches the core, headless host and trace-recompiler scripts, refuses to overwrite an existing checkout, verifies and applies `patches/moondancer-video-loader.patch`, `patches/moondancer-rom-loader.patch`, `patches/moondancer-program-rom-streaming.patch`, `patches/moondancer-tile-rom-streaming.patch`, `patches/moondancer-audio-allocation.patch`, and `patches/moondancer-device-rom-validation.patch`; it also fetches the exact `arcade-decomp` decoder revision used by the generator. It also supplies the fixed local empty fallback for the host CMake build. The checkout and all derived files remain under the Git-ignored `naomi/deps/` directory. The video patch validates tile/sprite ROM sizes and allocation failures; the program-ROM streaming patch removes 512 KiB of temporary heap staging; the tile-streaming patch removes the 768 KiB temporary tile-ROM staging peak; the audio-allocation patch makes the large sound-board allocation fail cleanly rather than relying on throwing `new`; the device-ROM validation patch hardens MCU and sound ROM file loading; the ROM-loader patch checks path truncation and both file seeks before reading the program ROMs and FD1094 key.
 
 After installing libnaomi and sourcing its environment:
 
