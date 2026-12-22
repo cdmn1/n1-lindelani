@@ -83,13 +83,14 @@ def validate_romset(directory: Path) -> None:
     subprocess.run([sys.executable, str(validator), str(directory)], check=True)
 
 
-def build_image(core_path: Path, rom_directory: Path, output_path: Path) -> None:
+def build_image(core_path: Path, rom_directory: Path, output_path: Path, validate: bool = True) -> None:
     if not core_path.is_file() or core_path.stat().st_size == 0:
         raise ValueError(f"Missing or empty NAOMI core executable: {core_path}")
     if not rom_directory.is_dir():
         raise ValueError(f"ROM directory does not exist: {rom_directory}")
 
-    validate_romset(rom_directory)
+    if validate:
+        validate_romset(rom_directory)
     romfs = build_romfs(rom_directory)
     core = core_path.read_bytes()
 
