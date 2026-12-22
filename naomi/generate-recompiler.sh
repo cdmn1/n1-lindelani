@@ -42,6 +42,7 @@ for patch in \
     moondancer-rom-loader.patch \
     moondancer-program-rom-streaming.patch \
     moondancer-tile-rom-streaming.patch \
+    moondancer-sprite-helper.patch \
     moondancer-sprite-rom-streaming.patch \
     moondancer-video-cleanup.patch \
     moondancer-audio-allocation.patch \
