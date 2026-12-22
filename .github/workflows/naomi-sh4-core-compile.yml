@@ -72,4 +72,4 @@ jobs:
         run: |
           set -euo pipefail
           source /opt/toolchains/naomi/env.sh
-          make -C naomi -j2 CORE=1 core-objects
+          make -C naomi -j1 CORE=1 core-objects
