@@ -31,18 +31,14 @@ def main() -> int:
 
     def build(core: Path, rom_dir: Path, output: Path, validate=True) -> None:
         if validate:
-            def validate_romset(directory: Path) -> None:
-                checker_module = runpy.run_path(str(checker))
-                previous = sys.argv
-                try:
-                    sys.argv = [str(checker), str(directory)]
-                    checker_module["main"]()
-                finally:
-                    sys.argv = previous
-            module["validate_romset"] = validate_romset
-        else:
-            module["validate_romset"] = lambda directory: None
-        module["build_image"](core.resolve(), rom_dir.resolve(), output.resolve())
+            checker_module = runpy.run_path(str(checker))
+            previous = sys.argv
+            try:
+                sys.argv = [str(checker), str(rom_dir.resolve())]
+                checker_module["main"]()
+            finally:
+                sys.argv = previous
+        module["build_image"](core.resolve(), rom_dir.resolve(), output.resolve(), validate=False)
 
     if args.self_test:
         with tempfile.TemporaryDirectory() as temporary:
