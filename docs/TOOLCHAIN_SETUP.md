@@ -4,7 +4,7 @@ This is the toolchain bootstrap procedure for the NAOMI 1 port. It follows the o
 
 ## Host requirements
 
-Use a Linux x86-64 build host. On a Windows machine, a current WSL2 Ubuntu environment is a suitable Linux host; do not try to run the GNU cross-toolchain build directly from PowerShell or a Windows-native shell.
+The manual setup below uses a Linux x86-64 build host. On Windows, the repository's `build-naomi.bat` wrapper provides the supported Docker Desktop route: it builds inside a Linux container without requiring you to install or operate a separate Ubuntu/WSL environment. Do not try to run the GNU cross-toolchain build directly from PowerShell or a Windows-native shell.
 
 The libnaomi README lists `build-essential`, `texinfo`, `autoconf`, Python 3.6+, and archive utilities (including `unzip`) as minimum prerequisites. Also install the normal download tools (`curl` or `wget`) and Python venv/pip support provided by the distribution.
 
