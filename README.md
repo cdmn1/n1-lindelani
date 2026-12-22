@@ -36,7 +36,7 @@ Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the too
 
 ## Host regression suite
 
-After fetching the pinned MoonDancer source checkout, run all seven host-side tests from the repository root with `sh naomi/tests/run-host-tests.sh`. The suite covers JVS mapping, framebuffer conversion, the FD1094 cache, AICA audio buffering, System 18 startup/shutdown, and program/tile/sprite ROM loading. It needs a host C/C++ compiler but does not require the SH-4 toolchain, proprietary ROM files or cabinet hardware. Passing these tests does not establish that the NAOMI executable cross-compiles or runs at full speed.
+After fetching the pinned MoonDancer source checkout, run all seven host-side tests from the repository root with `sh naomi/tests/run-host-tests.sh`. The suite covers JVS mapping, framebuffer conversion, the FD1094 cache, AICA audio buffering, System 18 startup/shutdown, and program/tile/sprite ROM loading. It needs a host C/C++ compiler but does not require the SH-4 toolchain, proprietary ROM files or cabinet hardware. Passing these tests does not establish that the NAOMI executable cross-compiles or runs at full speed. The same suite now runs automatically on pushes and pull requests through GitHub Actions, and can be started manually from the repository's **Actions → NAOMI host regression tests → Run workflow** page. The workflow deliberately creates no artifacts or caches, so it does not consume persistent Actions storage. It validates host-side code only; it does not produce the final NAOMI game image.
 
 ## Build modes
 
