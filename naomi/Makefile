@@ -68,6 +68,11 @@ endif
 include ${NAOMI_BASE}/tools/Makefile.base
 
 ifeq ($(CORE),1)
+# Preserve a linker map with section placement and static footprint details.
+NAOMI_SH_LDFLAGS += -Map=build/naomi.map
+endif
+
+ifeq ($(CORE),1)
 # The ROMs and FD1094 key are user-supplied locally. They are packed into the
 # NetDIMM image as ROMFS data and are never committed to this repository.
 ROM_DIR ?= roms/moonwalker
