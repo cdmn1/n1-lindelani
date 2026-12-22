@@ -1,0 +1,86 @@
+diff --git a/src/video.c b/src/video.c
+--- a/src/video.c
++++ b/src/video.c
+@@ -45,6 +45,37 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
+     *size = (size_t)len;
+     return 0;
+ }
+ 
++/*
++ * Load a fixed-size ROM directly into its final allocation.  The tile ROMs
++ * are three contiguous 256 KiB planes, so staging each file separately would
++ * need another 768 KiB of transient SH-4 RAM during startup.
++ */
++static int load_file_into(const char *dir, const char *name,
++                          uint8_t *out, size_t expected_size)
++{
++    char path[1024];
++    int pathlen = snprintf(path, sizeof(path), "%s/%s", dir, name);
++    if (pathlen < 0 || (size_t)pathlen >= sizeof(path)) {
++        fprintf(stderr, "video: ROM path too long for %s\n", name);
++        return -1;
++    }
++
++    FILE *f = fopen(path, "rb");
++    if (!f) {
++        fprintf(stderr, "video: cannot open %s\n", path);
++        return -1;
++    }
++    if (fseek(f, 0, SEEK_END) != 0) {
++        fclose(f);
++        return -1;
++    }
++    long len = ftell(f);
++    if (len < 0 || (size_t)len != expected_size ||
++        fseek(f, 0, SEEK_SET) != 0) {
++        fprintf(stderr, "video: invalid file size for %s\n", path);
++        fclose(f);
++        return -1;
++    }
++    size_t read_size = fread(out, 1, expected_size, f);
++    int close_result = fclose(f);
++    if (read_size != expected_size || close_result != 0) {
++        fprintf(stderr, "video: short read from %s\n", path);
++        return -1;
++    }
++    return 0;
++}
++
+ int s18_video_init(s18_t *m, const char *romdir)
+ {
+     (void)m;
+-    uint8_t *b1 = NULL, *b2 = NULL, *b3 = NULL;
+-    size_t s1 = 0, s2 = 0, s3 = 0;
+-    if (load_file(romdir, "mpr-13216.b1", &b1, &s1) ||
+-        load_file(romdir, "mpr-13217.b2", &b2, &s2) ||
+-        load_file(romdir, "mpr-13218.b3", &b3, &s3)) {
+-        free(b1); free(b2); free(b3);
+-        return -1;
+-    }
+-    if (s1 != 0x40000 || s2 != 0x40000 || s3 != 0x40000) {
+-        fprintf(stderr, "video: invalid tile ROM sizes\n");
+-        free(b1); free(b2); free(b3);
+-        return -1;
+-    }
+-    tile_rom_size = s1 + s2 + s3;
++    tile_rom_size = 0xC0000;
+     tile_rom = (uint8_t *)malloc(tile_rom_size);
+     if (!tile_rom) {
+-        free(b1); free(b2); free(b3);
+         tile_rom_size = 0;
+         return -1;
+     }
+-    memcpy(tile_rom, b1, s1);
+-    memcpy(tile_rom + s1, b2, s2);
+-    memcpy(tile_rom + s1 + s2, b3, s3);
+-    free(b1); free(b2); free(b3);
++    if (load_file_into(romdir, "mpr-13216.b1", tile_rom, 0x40000) ||
++        load_file_into(romdir, "mpr-13217.b2", tile_rom + 0x40000, 0x40000) ||
++        load_file_into(romdir, "mpr-13218.b3", tile_rom + 0x80000, 0x40000)) {
++        free(tile_rom);
++        tile_rom = NULL;
++        tile_rom_size = 0;
++        return -1;
++    }
+ 
+     /* System 16B sprite ROMs: four 512 KiB banks, each split into two byte
