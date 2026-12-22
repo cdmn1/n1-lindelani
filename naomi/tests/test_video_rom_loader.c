@@ -96,9 +96,29 @@ static void create_complete_set(const char *directory)
 int main(void)
 {
     char directory[] = "/tmp/lindelani-video-loader-XXXXXX";
+    uint8_t *tile_probe;
+    uint16_t *sprite_probe;
 
     assert(mkdtemp(directory) != NULL);
     create_complete_set(directory);
+
+    /* Exercise the patched streaming helpers directly as well as through
+     * the complete device initializer below. */
+    tile_probe = (uint8_t *)malloc(0x40000);
+    sprite_probe = (uint16_t *)malloc(0x40000 * sizeof(uint16_t));
+    assert(tile_probe != NULL && sprite_probe != NULL);
+    assert(load_file_into(directory, tile_names[0], tile_probe, 0x40000) == 0);
+    assert(load_sprite_pair(directory, sprite_high_names[0],
+                            sprite_low_names[0], sprite_probe) == 0);
+    for (size_t p = 0; p < sizeof(probes) / sizeof(probes[0]); ++p) {
+        size_t offset = probes[p];
+        assert(tile_probe[offset] == tile_value(offset, 0));
+        assert(sprite_probe[offset] ==
+               (uint16_t)(((uint16_t)high_value(offset, 0) << 8) |
+                          low_value(offset, 0)));
+    }
+    free(tile_probe);
+    free(sprite_probe);
 
     assert(s18_video_init(NULL, directory) == 0);
     assert(tile_rom != NULL && tile_rom_size == 0xC0000);
