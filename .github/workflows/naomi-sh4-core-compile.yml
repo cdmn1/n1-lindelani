@@ -76,3 +76,11 @@ jobs:
           set -euo pipefail
           source /opt/toolchains/naomi/env.sh
           make -C naomi -j1 CORE=1 core-objects
+
+      - name: Link complete native NAOMI executable without game ROMs
+        shell: bash
+        run: |
+          set -euo pipefail
+          source /opt/toolchains/naomi/env.sh
+          make -C naomi -j1 CORE=1 core-link
+          test -s naomi/build/naomi.map
