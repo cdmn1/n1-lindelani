@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# Cross-toolchain builds are expensive; only the newest source revision should run.
+concurrency:
+  group: naomi-sh4-core-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   sh4-core:
     name: Build toolchains and compile native System 18 core
