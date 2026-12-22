@@ -59,7 +59,7 @@ Do not mix software framebuffer drawing with TA rendering in the wrong order: li
 
 ## Audio path
 
-MoonDancer exposes mono signed 16-bit PCM through `s18_audio_read()` at approximately 55.56 kHz. `naomi/audio_bridge.c` registers libnaomi's 16-bit stereo ringbuffer at that native rate and duplicates the mono stream using `audio_write_mono_data()` independently for left and right channels. It schedules 970/971 samples per 57.23 Hz frame and retains partial-write offsets. The pinned libnaomi build must include `patches/libnaomi-audio-ringbuffer-availability.patch`, which prevents signed/unsigned availability errors in the mono/stereo ringbuffer writers. Keep MCU/Z80 timing active even when synthesis is muted during host-side trace generation.
+MoonDancer exposes mono signed 16-bit PCM through `s18_audio_read()` at approximately 55.56 kHz. `naomi/audio_bridge.c` registers libnaomi's 16-bit stereo ringbuffer at that native rate and duplicates the mono stream using `audio_write_mono_data()` independently for left and right channels. It schedules 970/971 samples per 57.23 Hz frame and retains partial-write offsets. If AICA back-pressure persists, the bridge caps unsent source audio at 4096 frames (about 74 ms) by discarding the oldest not-yet-submitted samples; it never discards a partially submitted stereo chunk, preserving left/right alignment and preventing unbounded latency. The pinned libnaomi build must include `patches/libnaomi-audio-ringbuffer-availability.patch`, which prevents signed/unsigned availability errors in the mono/stereo ringbuffer writers. Keep MCU/Z80 timing active even when synthesis is muted during host-side trace generation.
 
 ## Persistent data
 
