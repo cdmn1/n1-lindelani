@@ -75,7 +75,7 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean --onefile \
             --name naomi_packager \
-            --hidden-import naomi \
+            --collect-all naomi \
             --add-data "naomi/prepare-local-romset.py;." \
             --add-data "naomi/check-romset.py;." \
             --add-data "naomi/package-image.py;." \
