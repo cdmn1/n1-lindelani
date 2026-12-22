@@ -31,8 +31,8 @@ PATCHSET_MARKER="$DEST/.lindelani-patchset"
     exit 1
 }
 patchset_rev=$(cat "$PATCHSET_MARKER")
-[ "$patchset_rev" = "6" ] || {
-    echo "MoonDancer checkout has patch-set revision $patchset_rev; expected 6." >&2
+[ "$patchset_rev" = "7" ] || {
+    echo "MoonDancer checkout has patch-set revision $patchset_rev; expected 7." >&2
     echo "Recreate the dependency checkout with sh fetch-moondancer.sh." >&2
     exit 1
 }
@@ -43,6 +43,7 @@ for patch in \
     moondancer-program-rom-streaming.patch \
     moondancer-tile-rom-streaming.patch \
     moondancer-sprite-rom-streaming.patch \
+    moondancer-video-cleanup.patch \
     moondancer-audio-allocation.patch \
     moondancer-device-rom-validation.patch \
     moondancer-fd1094-cache.patch
