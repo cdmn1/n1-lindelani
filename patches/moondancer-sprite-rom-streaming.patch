@@ -73,7 +73,7 @@ diff --git a/src/video.c b/src/video.c
 -            return -1;
 -        }
 -        if (hs != 0x40000 || ls != 0x40000) {
--            fprintf(stderr, "video: invalid sprite ROM size for bank %d\n", bank);
+-            fprintf(stderr, "video: invalid sprite ROM size for bank %d\\n", bank);
 -            free(h); free(l);
 -            return -1;
 -        }
@@ -85,3 +85,11 @@ diff --git a/src/video.c b/src/video.c
 +                             sprite_rom + bank * 0x40000) != 0)
 +            return -1;
      }
++@@ -1,2 +1,6 @@
++     sprite_rom_words = 0x200000 / 2;
++     sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
+++    if (!sprite_rom) {
+++        sprite_rom_words = 0;
+++        return -1;
+++    }
++
