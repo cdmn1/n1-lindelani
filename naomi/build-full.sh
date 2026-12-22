@@ -41,7 +41,7 @@ cmake_minor=$(printf "%s" "$cmake_version" | cut -s -d. -f2)
 [ -x "$NAOMI_SH_BASE/bin/sh-elf-nm" ] || fail "SH-4 nm utility is missing: $NAOMI_SH_BASE/bin/sh-elf-nm"
 LIBNAOMI_ARCHIVE="$NAOMI_SH_BASE/lib/libnaomi.a"
 [ -s "$LIBNAOMI_ARCHIVE" ] || fail "Installed libnaomi archive is missing: $LIBNAOMI_ARCHIVE"
-"$NAOMI_SH_BASE/bin/sh-elf-nm" "$LIBNAOMI_ARCHIVE" | grep -q 'naomi_audio_ringbuffer_safety_patch_marker' || fail "Installed libnaomi archive does not contain the audio ringbuffer safety patch. Re-run naomi/prepare-libnaomi.sh, then rebuild and reinstall libnaomi."
+"$NAOMI_SH_BASE/bin/sh-elf-nm" "$LIBNAOMI_ARCHIVE" | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null || fail "Installed libnaomi archive does not contain the audio ringbuffer safety patch. Re-run naomi/prepare-libnaomi.sh, then rebuild and reinstall libnaomi."
 
 printf '%s\n' "== Validate local Moonwalker ROM set =="
 python3 "$SCRIPT_DIR/check-romset.py" "$ROM_DIR" || fail "ROM set validation failed"
