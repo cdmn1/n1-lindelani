@@ -58,6 +58,19 @@ The `s18_t` machine state contains substantial fixed-size ROM, RAM, palette, and
 
 The upstream renderer produces a CPU-side 32-bit ARGB framebuffer. The first NAOMI display adapter converts it to libnaomi's 16-bit RGB0555 software framebuffer. This is a correctness-first path, not a performance claim. The upstream emulation frame cadence is 57.23 Hz (about 17.47 ms per frame); do not assume a full frame can be rendered inside that budget until measured on real NAOMI 1 hardware.
 
+## Game-data loading and memory high-water
+
+The core expects local extracted files through standard C file I/O; it does not require SDL or a desktop ZIP loader for these paths. `mw_load_roms()` reads the two 256 KiB 68000 program banks (`epr-13235.a6` and `epr-13234.a5`) and the 8 KiB FD1094 key (`317-0159.key`), then interleaves the program banks into the 512 KiB machine ROM buffer. The key is required for the encrypted CPU path and must remain user-supplied local data.
+
+`s18_video_init()` separately loads three tile ROM files (`mpr-13216.b1`, `mpr-13217.b2`, `mpr-13218.b3`) and four pairs of sprite ROM files:
+
+- High-byte banks: `mpr-13231.a11`, `mpr-13230.a10`, `mpr-13229.a9`, `epr-13228.a8`.
+- Low-byte banks: `mpr-13224.b11`, `mpr-13223.b10`, `mpr-13222.b9`, `epr-13221.b8`.
+
+The video loader currently reads each file into temporary heap buffers before assembling its persistent tile/sprite data. That creates a startup memory peak above the final resident asset footprint. Measure the actual file sizes and peak allocation on the target, and consider a streaming/chunked loader if the NAOMI 1 memory budget requires it. Do not copy these files into this repository or CI artifacts.
+
+The existing file-loading functions use `fopen`, `fread`, `fseek`, `ftell`, and `fclose`; the port therefore needs a mounted libnaomi-supported filesystem path that can hold the user-supplied data. NetDIMM capacity is storage, not RAM. Decide and document the runtime directory layout only after validating the exact filesystem and access path on the cabinet.
+
 ## Input and audio integration still required
 
 - MoonDancer's `s18_inputs_t` fields are active-low. Preserve that polarity when translating JVS state.
