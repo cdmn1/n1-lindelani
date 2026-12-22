@@ -59,27 +59,19 @@ git -C "$DEST" apply "$PROGRAM_PATCH"
 TILE_PATCH="$SCRIPT_DIR/../patches/moondancer-tile-rom-streaming.patch"
 git -C "$DEST" apply --verbose --check "$TILE_PATCH"
 git -C "$DEST" apply "$TILE_PATCH"
-echo "== Video source after tile streaming patch (around sprite allocation) =="
-nl -ba "$DEST/src/video.c" | sed -n "108,132p"
 
 SPRITE_HELPER_PATCH="$SCRIPT_DIR/../patches/moondancer-sprite-helper.patch"
 git -C "$DEST" apply --verbose --check "$SPRITE_HELPER_PATCH"
 git -C "$DEST" apply "$SPRITE_HELPER_PATCH"
-echo "== Video source after sprite helper patch (around allocation) =="
-nl -ba "$DEST/src/video.c" | sed -n "168,188p"
 
 SPRITE_PATCH="$SCRIPT_DIR/../patches/moondancer-sprite-rom-streaming.patch"
 (cd "$DEST" && patch --dry-run --fuzz=0 -p1 < "$SPRITE_PATCH")
 (cd "$DEST" && patch --fuzz=0 -p1 < "$SPRITE_PATCH")
-echo "== Video source after sprite streaming patch (load_file) =="
-nl -ba "$DEST/src/video.c" | sed -n "18,56p"
 
 VIDEO_CLEANUP_LOADER_PATCH="$SCRIPT_DIR/../patches/moondancer-video-cleanup-loader.patch"
 (cd "$DEST" && patch --dry-run --fuzz=0 -p1 < "$VIDEO_CLEANUP_LOADER_PATCH")
 (cd "$DEST" && patch --fuzz=0 -p1 < "$VIDEO_CLEANUP_LOADER_PATCH")
 
-echo "== Video source after load_file cleanup =="
-nl -ba "$DEST/src/video.c" | sed -n "138,156p"
 
 python3 "$SCRIPT_DIR/cleanup-video-duplicate-guard.py" "$DEST/src/video.c"
 
