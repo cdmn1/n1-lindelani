@@ -67,11 +67,17 @@ The setup cleanup script deletes downloaded archives, unpacked compiler sources,
 
 ## Build and install libnaomi
 
-Clone the upstream libnaomi repository in a separate workspace, activate the toolchain environment, then build its libraries, examples and tests:
+Use the inspected libnaomi revision below rather than following a moving branch. This is the revision whose Makefiles, setup scripts and video APIs were audited for this port:
+
+- Repository: https://github.com/Softdrink117/libnaomi
+- Inspected commit: `50ab64dce9643e3f09eb46a62297b6510a1ae630`
+
+Clone the upstream libnaomi repository in a separate workspace, pin that revision, activate the toolchain environment, then build its libraries, examples and tests:
 
 ```sh
 git clone https://github.com/Softdrink117/libnaomi.git
 cd libnaomi
+git checkout 50ab64dce9643e3f09eb46a62297b6510a1ae630
 source /opt/toolchains/naomi/env.sh
 make makejobs=-j2
 make install
@@ -104,7 +110,7 @@ Expected output is `lindelani.bin`. Preserve the accompanying `build/naomi.elf` 
 
 ## Reproducibility and safety notes
 
-- Keep the toolchain and libnaomi checkout outside the game repository; record their exact Git commit IDs when a build is confirmed.
+- Keep the toolchain and libnaomi checkout outside the game repository. The libnaomi source inspection is pinned above; record the exact Git commit IDs of any later updates when a build is confirmed.
 - The versions above are the versions in libnaomi's setup Makefile, not a claim that a build has already succeeded in this project.
 - Do not place game ROMs, FD1094 keys, decrypted data, generated ROM-derived C files or proprietary assets in the toolchain checkout, CI, or this repository.
 - NetDIMM capacity is storage capacity, not extra NAOMI system RAM.
