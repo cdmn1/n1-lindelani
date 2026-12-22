@@ -6,7 +6,7 @@ diff --git a/src/video.c b/src/video.c
 -    snprintf(path, sizeof(path), "%s/%s", dir, name);
 +    int pathlen = snprintf(path, sizeof(path), "%s/%s", dir, name);
 +    if (pathlen < 0 || (size_t)pathlen >= sizeof(path)) {
-+        fprintf(stderr, "video: ROM path too long for %s\\n", name);
++        fprintf(stderr, "video: ROM path too long for %s\n", name);
 +        return -1;
 +    }
      FILE *f = fopen(path, "rb");
