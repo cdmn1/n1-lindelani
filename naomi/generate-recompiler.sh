@@ -11,6 +11,16 @@ if [ ! -f "$DEST/tools/gen_recomp.py" ] || [ ! -f "$DEST/CMakeLists.txt" ]; then
     exit 1
 fi
 
+python3 - <<'PY'
+import sys
+if sys.version_info < (3, 10):
+    raise SystemExit("The pinned MoonDancer recompiler requires Python 3.10 or newer.")
+PY
+command -v cmake >/dev/null 2>&1 || {
+    echo "CMake is required to build MoonDancer's headless trace host." >&2
+    exit 1
+}
+
 python3 "$SCRIPT_DIR/check-romset.py" "$ROM_DIR"
 
 DECODER="$DEST/tools/arcade-decomp"
