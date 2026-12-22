@@ -85,4 +85,4 @@ cp "$SCRIPT_DIR/generated_game_empty.c" "$DEST/src/generated_game_empty.c"
 CLEANUP_ON_ERROR=0
 trap - EXIT
 
-echo "MoonDancer core source ready at $DEST ($actual, video/ROM loader patches and decoder $decoder_actual)"
+echo "MoonDancer core source ready at $DEST ($actual, video/ROM/tile-streaming patches and decoder $decoder_actual)"
