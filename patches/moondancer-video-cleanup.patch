@@ -7,12 +7,12 @@ diff --git a/src/video.c b/src/video.c
 -    char path[1024];
 -    int pathlen = snprintf(path, sizeof(path), "%s/%s", dir, name);
 -    if (pathlen < 0 || (size_t)pathlen >= sizeof(path)) {
--        fprintf(stderr, "video: ROM path too long for %s\\n", name);
+-        fprintf(stderr, "video: ROM path too long for %s\n", name);
 -        return -1;
 -    }
 -    FILE *f = fopen(path, "rb");
 -    if (!f) {
--        fprintf(stderr, "video: cannot open %s\\n", path);
+-        fprintf(stderr, "video: cannot open %s\n", path);
 -        return -1;
 -    }
 -    if (fseek(f, 0, SEEK_END) != 0) {
@@ -21,7 +21,7 @@ diff --git a/src/video.c b/src/video.c
 -    }
 -    long len = ftell(f);
 -    if (len <= 0 || fseek(f, 0, SEEK_SET) != 0) {
--        fprintf(stderr, "video: invalid file size for %s\\n", path);
+-        fprintf(stderr, "video: invalid file size for %s\n", path);
 -        fclose(f);
 -        return -1;
 -    }
@@ -36,7 +36,6 @@ diff --git a/src/video.c b/src/video.c
 -    *size = (size_t)len;
 -    return 0;
 -}
--
 @@ -144,10 +110,6 @@
      sprite_rom_words = 0x200000 / 2;
      sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
