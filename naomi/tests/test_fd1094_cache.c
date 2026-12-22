@@ -32,6 +32,8 @@ int main(void)
     /* A third key replaces the least-recently-used slot, not the live key. */
     fd1094_change_state(&fd, 0x002B);
     assert(fd1094_decrypted_rom(&fd, fd1094_state(&fd)));
+    assert(fd.rom_cache_state[0] == 0x2A);
+    assert(fd.rom_cache_state[1] == 0x2B);
     assert(fd1094_decrypted_rom(&fd, 0x2A) == program_key);
     assert(FD1094_CACHE_SLOTS == 2);
 
