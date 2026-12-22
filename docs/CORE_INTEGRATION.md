@@ -15,7 +15,9 @@ This is a source manifest and porting contract, not a vendored copy of MoonDance
 
 The upstream CMake project separates the reusable `mwsystem18` library from the SDL2/ImGui desktop host. The NAOMI port must build the core only. Do not build or link `mwalk`, `mwalk_launcher`, SDL2, ImGui, Android/JNI, desktop ZIP loading, or host UI code.
 
-The exact upstream `mwsystem18` source set at the revision above is:
+The exact upstream source partition at the inspected revision is:
+
+### `mwsystem18` library
 
 | Source | Language |
 | --- | --- |
@@ -36,13 +38,22 @@ The exact upstream `mwsystem18` source set at the revision above is:
 | `third_party/ymfm/ymfm_opn.cpp` | C++ |
 | `third_party/ymfm/ymfm_adpcm.cpp` | C++ |
 | `third_party/ymfm/ymfm_ssg.cpp` | C++ |
+
+The library's include directories are `src`, `third_party`, `third_party/ymfm`, and `third_party/emu8051`.
+
+### Separate Musashi dependency
+
+Upstream CMake builds Musashi as its own static library and links it publicly into `mwsystem18`:
+
+| Source | Language |
+| --- | --- |
 | `third_party/musashi/m68kcpu.c` | C |
 | `third_party/musashi/m68kops.c` | C |
 | `third_party/musashi/softfloat/softfloat.c` | C |
 
-Include paths required by the upstream CMake target are `src`, `third_party`, `third_party/ymfm`, `third_party/emu8051`, and `third_party/musashi`. Musashi is compiled as a static dependency and its public include paths include `src` and `third_party/musashi`.
+Its public include directories are `src` and `third_party/musashi`. Keep this target boundary when creating the NAOMI make rules; these objects are linked into the final executable but are not part of the `mwsystem18` source list itself.
 
-When no local ROM-derived `src/generated_game.c` exists, use the upstream empty fallback. The fallback selects the Musashi interpreter path. Any generated recompiler source must be generated locally from the user's own legally obtained ROM/key data and stay out of version control.
+When no local ROM-derived `src/generated_game.c` exists, use the upstream empty fallback `src/generated_game_empty.c`. The fallback selects the Musashi interpreter path. Any generated recompiler source must be generated locally from the user's own legally obtained ROM/key data and stay out of version control.
 
 ## Language and compiler settings
 
