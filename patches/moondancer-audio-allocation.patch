@@ -1,0 +1,20 @@
+diff --git a/src/sound.cpp b/src/sound.cpp
+--- a/src/sound.cpp
++++ b/src/sound.cpp
+@@ -10,6 +10,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <new>
+ 
+ extern "C" {
+ #include "z80.h"
+@@ -240,7 +241,9 @@ extern "C" s18_audio_t *s18_audio_create(s18_t *machine, const char *romdir)
+ {
+-    s18_audio *a = new s18_audio();
++    s18_audio *a = new (std::nothrow) s18_audio();
++    if (!a)
++        return nullptr;
+     a->machine = machine;
+     memset(a->rom, 0xFF, sizeof(a->rom));
+     memset(a->ram, 0, sizeof(a->ram));
