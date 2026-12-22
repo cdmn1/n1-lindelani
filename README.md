@@ -92,7 +92,7 @@ For a ROM directory outside the default folder, pass the same path to both comma
 - [x] Cross-compile all native CORE=1 source objects with the SH-4 toolchain.
 - [ ] Link and inspect the complete native CORE=1 executable and linker map.
 - [ ] Boot the diagnostic binary on real hardware.
-- [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).
+- [x] First-pass AICA bridge and callable System 18 runtime host added and all 24 native CORE=1 objects cross-compiled (complete link and hardware validation still pending).
 - [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; cross-build pending).
 - [x] Add local MoonDancer ROM-loader hardening and streaming patches: program, tile and sprite data now load into final buffers with small bounded staging, and the fully overwritten sprite destination is not needlessly zeroed; MCU and sound ROM reads validate exact file sizes and paths. The FD1094 decrypted instruction cache is capped at two 512 KiB entries (1 MiB maximum) instead of potentially retaining all 256 key states.
 - [x] Add a local trace-guided static recompiler workflow; generated ROM-derived C remains in the ignored dependency checkout.
