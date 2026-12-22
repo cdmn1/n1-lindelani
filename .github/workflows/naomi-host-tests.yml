@@ -65,7 +65,7 @@ jobs:
               assert executable.sections[0].length == len(core.read_bytes())
               image = output.read_bytes()
               romfs_offset = (header_size + core.stat().st_size + 3) & ~3
-              assert image[romfs_offset:romfs_offset + 6] == b"ROMFS\\0"
+              assert image[romfs_offset:romfs_offset + 6] == b"ROMFS\0"
           print("Windows packager produced a valid NAOMI header and aligned ROMFS.")
           PY
 
