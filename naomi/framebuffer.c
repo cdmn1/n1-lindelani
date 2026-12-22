@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <naomi/video.h>
 #include <naomi/timer.h>
@@ -59,18 +60,25 @@ int naomi_present_argb8888(const uint32_t *source,
         for (unsigned int y = 0; y < source_height; ++y)
         {
             const uint32_t *src = source + y * source_width;
+            unsigned int output_y = destination_y + y * scale;
+            uint16_t *first_row = destination +
+                output_y * screen_width + destination_x;
+
+            /* Write each converted row sequentially, then duplicate it
+             * vertically. This is friendlier to uncached VRAM than walking
+             * down the framebuffer once per source pixel. */
             for (unsigned int x = 0; x < source_width; ++x)
             {
                 uint16_t pixel = argb8888_to_rgb0555(src[x]);
-                unsigned int output_x = destination_x + x * scale;
-                unsigned int output_y = destination_y + y * scale;
-                for (unsigned int sy = 0; sy < scale; ++sy)
-                {
-                    uint16_t *dst = destination +
-                        (output_y + sy) * screen_width + output_x;
-                    for (unsigned int sx = 0; sx < scale; ++sx)
-                        dst[sx] = pixel;
-                }
+                unsigned int output_x = x * scale;
+                for (unsigned int sx = 0; sx < scale; ++sx)
+                    first_row[output_x + sx] = pixel;
+            }
+
+            for (unsigned int sy = 1; sy < scale; ++sy)
+            {
+                uint16_t *next_row = first_row + sy * screen_width;
+                memcpy(next_row, first_row, output_width * sizeof(uint16_t));
             }
         }
     }
