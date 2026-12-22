@@ -4,7 +4,6 @@
 The core executable is produced by the pinned SH-4 build. ROM files are validated
 and packaged locally; no ROM or ROM-derived source is uploaded anywhere.
 """
-from __future__ import annotations
 
 import argparse
 import datetime
