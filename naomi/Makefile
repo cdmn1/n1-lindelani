@@ -32,6 +32,7 @@ endif
 CORE_SRCS := \
     $(MOONDANCER_DIR)/src/s18.c \
     $(MOONDANCER_DIR)/src/display.c \
+    $(MOONDANCER_DIR)/src/display.c \
     $(MOONDANCER_DIR)/src/fd1094.c \
     $(MOONDANCER_DIR)/src/m68k_glue.c \
     $(MOONDANCER_DIR)/src/rom_loader.c \
