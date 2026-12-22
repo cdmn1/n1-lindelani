@@ -1,7 +1,7 @@
 diff --git a/src/fd1094.h b/src/fd1094.h
 --- a/src/fd1094.h
 +++ b/src/fd1094.h
-@@ -7,10 +7,14 @@
+@@ -6,10 +6,14 @@
  #define FD1094_ROM_SIZE 0x80000u
  #define FD1094_KEY_SIZE 0x2000u
 +#define FD1094_CACHE_SLOTS 2u
@@ -20,7 +20,7 @@ diff --git a/src/fd1094.h b/src/fd1094.h
 diff --git a/src/fd1094.c b/src/fd1094.c
 --- a/src/fd1094.c
 +++ b/src/fd1094.c
-@@ -198,8 +198,9 @@ void fd1094_init(fd1094_t *fd, const uint8_t *key, const uint8_t *encrypted_rom)
+@@ -197,8 +201,9 @@ void fd1094_init(fd1094_t *fd, const uint8_t *key, const uint8_t *encrypted_rom)
  
  void fd1094_shutdown(fd1094_t *fd)
  {
@@ -33,7 +33,7 @@ diff --git a/src/fd1094.c b/src/fd1094.c
 +        fd->rom_cache_valid[i] = 0;
      }
  }
-@@ -241,13 +242,32 @@ uint8_t fd1094_state(const fd1094_t *fd)
+@@ -240,13 +245,32 @@ uint8_t fd1094_state(const fd1094_t *fd)
  
  const uint8_t *fd1094_decrypted_rom(fd1094_t *fd, uint8_t state)
  {
@@ -72,7 +72,7 @@ diff --git a/src/fd1094.c b/src/fd1094.c
  
      for (unsigned off = 0; off < ROM_SIZE; off += 2) {
          uint16_t enc = (uint16_t)((fd->encrypted_rom[off] << 8) | fd->encrypted_rom[off + 1]);
-@@ -266,12 +286,17 @@ const uint8_t *fd1094_decrypted_rom(fd1094_t *fd, uint8_t state)
+@@ -265,12 +289,17 @@ const uint8_t *fd1094_decrypted_rom(fd1094_t *fd, uint8_t state)
          out[off + 1] = (uint8_t)(dec & 0xFF);
      }
 -    fd->roms[state] = out;
