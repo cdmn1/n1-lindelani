@@ -13,10 +13,12 @@ On Ubuntu/Debian, the baseline packages are:
 ```sh
 sudo apt update
 sudo apt install build-essential texinfo autoconf unzip curl wget \
-    git python3 python3-venv python3-pip
+    git cmake python3 python3-venv python3-pip
 ```
 
 The build itself should run as the normal user. The toolchain prefix is user-owned and user-writable; avoid running its build commands with `sudo`.
+
+The local trace-recompiler workflow uses upstream CMake 3.20 or newer to build MoonDancer's headless interpreter on the development PC. The `build-full.sh` helper checks this before starting; install a current distribution CMake package if your Ubuntu release provides an older version.
 
 ## Obtain the audited libnaomi checkout
 
