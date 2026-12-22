@@ -47,9 +47,10 @@ Two small host-compiler tests exercise the NAOMI adapters without requiring the 
 sh naomi/tests/test-jvs-input.sh
 sh naomi/tests/test-framebuffer.sh
 sh naomi/tests/test-fd1094-cache.sh
+sh naomi/tests/test-audio-bridge.sh
 ```
 
-The JVS test covers released defaults, P1/P2 directions and buttons, player start/service, PSW1 TEST versus PSW2 SERVICE, inactive coin bits and failed-poll handling. The framebuffer test covers ARGB8888-to-RGB0555 conversion, original-view 2x scaling, enhanced-view 1x centring, vblank swaps and invalid input rejection. The FD1094 cache test exercises normal/interrupt key retention, replacement of the least-recently-used slot and cleanup. It requires the pinned dependency checkout created by `sh naomi/fetch-moondancer.sh`. These are host-side regression tests, not substitutes for real NAOMI/JVS hardware validation.
+The JVS test covers released defaults, P1/P2 directions and buttons, player start/service, PSW1 TEST versus PSW2 SERVICE, inactive coin bits and failed-poll handling. The framebuffer test covers ARGB8888-to-RGB0555 conversion, original-view 2x scaling, enhanced-view 1x centring, vblank swaps and invalid input rejection. The FD1094 cache test exercises normal/interrupt key retention, replacement of the least-recently-used slot and cleanup. It requires the pinned dependency checkout created by `sh naomi/fetch-moondancer.sh`. The audio bridge test stubs AICA and the core audio reader to exercise sample-rate rejection, ringbuffer-registration cleanup, sustained back-pressure, the 4096-frame queue cap, unequal partial left/right writes and stereo alignment. These are host-side regression tests, not substitutes for SH-4 compilation or real NAOMI hardware validation.
 
 ## Video path
 
