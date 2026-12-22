@@ -101,7 +101,7 @@ jobs:
               | grep 'naomi_audio_ringbuffer_safety_patch_marker' >/dev/null
 
             sudo tar -czf "$RUNNER_TEMP/$ASSET" -C / opt/toolchains/naomi
-            gh release upload naomi-toolchain-cache "$RUNNER_TEMP/$ASSET"
+            gh --repo "$GITHUB_REPOSITORY" release upload naomi-toolchain-cache "$RUNNER_TEMP/$ASSET"
             echo "Built and saved toolchain cache $CACHE_KEY"
           fi
 
