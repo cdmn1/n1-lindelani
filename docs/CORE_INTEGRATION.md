@@ -104,11 +104,14 @@ The upstream headless host establishes the integration order. The NAOMI host sho
 
 The headless host calls `s18_audio_set_fast(1)` when it does not need captured audio. That mode still runs the Z80/MCU handshake but skips FM/PCM synthesis. A real game port that should produce sound must explicitly select synthesis mode (`s18_audio_set_fast(0)`) and drain samples with `s18_audio_read()`. The returned samples are mono signed 16-bit PCM at `s18_audio_sample_rate()` = 8,000,000 / 144 Hz (approximately 55.56 kHz). Bridge these to AICA deliberately; do not assume the emulator's sample rate matches libnaomi's default ringbuffer rate.
 
-## Input and audio integration still required
+## Input and audio integration status
 
 - MoonDancer's `s18_inputs_t` fields are active-low. Preserve that polarity when translating JVS state.
 - The high-level libnaomi JVS button API does not provide coin counters. Implement coin input using the actual JVS coin-input command/protocol; never fake a coin by mapping service, test, or another button bit.
-- Bridge the core's audio sample output into libnaomi's AICA stereo ringbuffer. Verify sample rate, channel order, buffer ownership, underrun behavior, and timing before enabling continuous audio.
+- A first AICA bridge now exists in `naomi/audio_bridge.c`. It initializes libnaomi audio, registers a 16-bit stereo ringbuffer at the core's native sample rate, and writes the mono core samples independently to the left and right channels. This uses libnaomi's `audio_write_mono_data()` API, avoiding an extra interleaved staging copy.
+- The bridge uses a phase accumulator to schedule 970/971 samples per 57.23 Hz game frame. It retains separate left/right offsets when AICA accepts partial writes, so one channel cannot silently skip samples accepted by the other.
+- Call `s18_audio_set_fast(0)` before running the game, then call `naomi_audio_start(audio)` after `s18_audio_create()`. Call `naomi_audio_pump_frame()` once after each `s18_run_frame()`. During shutdown call `naomi_audio_stop()` before `s18_audio_destroy()`.
+- This is source-level integration only: the bridge has not yet been cross-compiled or measured on NAOMI 1. Confirm AICA underrun behavior, sustained timing, and audible output before treating audio as validated.
 - The cabinet's actual JVS wiring and control mapping must be checked on the user's NAOMI 1 setup; do not assume emulator keyboard mappings are equivalent.
 
 ## Video adapter constraints
