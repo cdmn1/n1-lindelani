@@ -16,6 +16,14 @@ if [ ! -f "$DEST/tools/gen_recomp.py" ] || [ ! -f "$DEST/CMakeLists.txt" ]; then
     exit 1
 fi
 
+EXPECTED_MOONDANCER_REV="edcb1d4a3da8756f5899f7050578bfe8d191c82d"
+actual_moondancer_rev=$(git -C "$DEST" rev-parse HEAD 2>/dev/null || true)
+if [ "$actual_moondancer_rev" != "$EXPECTED_MOONDANCER_REV" ]; then
+    echo "Unexpected MoonDancer source revision: ${actual_moondancer_rev:-not a Git checkout}" >&2
+    echo "Expected pinned revision: $EXPECTED_MOONDANCER_REV" >&2
+    exit 1
+fi
+
 python3 - <<'PY'
 import sys
 if sys.version_info < (3, 10):
