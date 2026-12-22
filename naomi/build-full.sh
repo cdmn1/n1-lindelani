@@ -4,8 +4,17 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROM_DIR=${1:-"$SCRIPT_DIR/roms/moonwalker"}
+if [ ! -d "$ROM_DIR" ]; then
+    if [ "$#" -eq 0 ]; then
+        printf '%s\\n' "== Fetch and validate reference-mwalk release asset =="
+        sh "$SCRIPT_DIR/fetch-reference-mwalk.sh"
+    else
+        printf "ERROR: ROM directory does not exist: %s\\n" "$ROM_DIR" >&2
+        exit 1
+    fi
+fi
 [ -d "$ROM_DIR" ] || {
-    printf "ERROR: ROM directory does not exist: %s\n" "$ROM_DIR" >&2
+    printf "ERROR: ROM directory does not exist: %s\\n" "$ROM_DIR" >&2
     exit 1
 }
 ROM_DIR=$(CDPATH= cd -- "$ROM_DIR" && pwd)
