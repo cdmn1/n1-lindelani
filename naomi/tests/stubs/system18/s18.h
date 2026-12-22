@@ -1,6 +1,7 @@
 #ifndef LINDELANI_HOST_TEST_S18_H
 #define LINDELANI_HOST_TEST_S18_H
 #include <stdint.h>
+#define S18_SCREEN_H 224
 typedef struct {
     uint8_t p1, p2, p3, service, coinage, dsw;
 } s18_inputs_t;
