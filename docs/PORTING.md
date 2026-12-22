@@ -35,7 +35,7 @@ System 18 P1/P2 direction and action bits are documented in `src/s18.h`. Coin/st
 
 ## Video path
 
-The current core's `s18_render_frame()` returns a CPU-side 32-bit ARGB framebuffer (pixels are initialized with `0xFF` alpha). The renderer owns a static 560 x 224 x 4-byte frame buffer (about 490 KiB) and a 560 x 224 priority bitmap (about 122 KiB), together roughly 612 KiB. Begin with a correct 320 x 224 image. The libnaomi software framebuffer is uncached VRAM, while its TA/PowerVR path has separate render-list requirements. A first implementation can use the software framebuffer as a correctness baseline; the final implementation should upload/convert into a PowerVR texture or use another measured low-copy path.
+The current core's `s18_render_frame()` returns a CPU-side 32-bit ARGB framebuffer (pixels are initialized with `0xFF` alpha). The renderer owns a static 560 x 224 x 4-byte frame buffer (about 490 KiB) and a 560 x 224 priority bitmap (about 122 KiB), together roughly 612 KiB. Begin with a correct 320 x 224 image. `naomi/framebuffer.c` now contains the first presentation adapter: it converts ARGB8888 pixels to libnaomi's RGBA1555 software framebuffer, centers the source at native 1:1 size, and clears unused borders. This is intentionally a correctness baseline, not a performance claim; the final implementation should use a measured low-copy path or PowerVR texture upload.
 
 Do not mix software framebuffer drawing with TA rendering in the wrong order: libnaomi documents that TA rendering overwrites the framebuffer and software drawing should happen after `ta_render()` and before `video_display_on_vblank()`.
 
