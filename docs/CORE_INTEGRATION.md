@@ -104,7 +104,7 @@ After installing libnaomi and sourcing its environment:
 
 ```sh
 cd naomi
-./fetch-moondancer.sh
+sh fetch-moondancer.sh
 make CORE=1 core-objects
 ```
 
