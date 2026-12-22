@@ -75,8 +75,8 @@ echo "== Video source after sprite streaming patch (load_file) =="
 nl -ba "$DEST/src/video.c" | sed -n "18,56p"
 
 VIDEO_CLEANUP_PATCH="$SCRIPT_DIR/../patches/moondancer-video-cleanup.patch"
-git -C "$DEST" apply --verbose --check "$VIDEO_CLEANUP_PATCH"
-git -C "$DEST" apply "$VIDEO_CLEANUP_PATCH"
+(cd "$DEST" && patch --dry-run --fuzz=0 -p1 < "$VIDEO_CLEANUP_PATCH")
+(cd "$DEST" && patch --fuzz=0 -p1 < "$VIDEO_CLEANUP_PATCH")
 
 AUDIO_ALLOC_PATCH="$SCRIPT_DIR/../patches/moondancer-audio-allocation.patch"
 git -C "$DEST" apply --verbose --check "$AUDIO_ALLOC_PATCH"
