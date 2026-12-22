@@ -4,6 +4,10 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROM_DIR=${1:-"$SCRIPT_DIR/roms/moonwalker"}
+[ -d "$ROM_DIR" ] || {
+    printf "ERROR: ROM directory does not exist: %s\\n" "$ROM_DIR" >&2
+    exit 1
+}
 ROM_DIR=$(CDPATH= cd -- "$ROM_DIR" && pwd)
 
 fail() {
@@ -13,6 +17,13 @@ fail() {
 
 command -v sh-elf-gcc >/dev/null 2>&1 || fail "sh-elf-gcc is not on PATH; source /opt/toolchains/naomi/env.sh first"
 command -v sh-elf-g++ >/dev/null 2>&1 || fail "sh-elf-g++ is not on PATH; source /opt/toolchains/naomi/env.sh first"
+command -v cmake >/dev/null 2>&1 || fail "cmake is required for the pinned headless trace host"
+command -v git >/dev/null 2>&1 || fail "git is required to verify/fetch pinned source dependencies"
+cmake_version=$(cmake --version | sed -n '1s/[^0-9]*\\([0-9][0-9.]*\\).*/\\1/p')
+[ -n "$cmake_version" ] || fail "could not determine the installed CMake version"
+cmake_major=$(printf "%s" "$cmake_version" | cut -d. -f1)
+cmake_minor=$(printf "%s" "$cmake_version" | cut -s -d. -f2)
+[ "$cmake_major" -gt 3 ] || { [ "$cmake_major" -eq 3 ] && [ "${cmake_minor:-0}" -ge 20 ]; } || fail "CMake 3.20 or newer is required (found $cmake_version)"
 [ -n "${NAOMI_BASE:-}" ] || fail "NAOMI_BASE is not set; source libnaomi's env.sh first"
 [ -f "$NAOMI_BASE/tools/Makefile.base" ] || fail "NAOMI_BASE does not point to an installed libnaomi tree"
 
