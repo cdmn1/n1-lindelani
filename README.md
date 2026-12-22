@@ -36,7 +36,7 @@ Use [Softdrink117/libnaomi](https://github.com/Softdrink117/libnaomi) as the too
 
 ## Host regression suite
 
-After fetching the pinned MoonDancer source checkout, run all seven host-side tests from the repository root with `sh naomi/tests/run-host-tests.sh`. The suite covers JVS mapping, framebuffer conversion, the FD1094 cache, AICA audio buffering, System 18 startup/shutdown, and program/tile/sprite ROM loading. It needs a host C/C++ compiler but does not require the SH-4 toolchain, proprietary ROM files or cabinet hardware. Passing these tests does not establish that the NAOMI executable cross-compiles or runs at full speed. The same suite now runs automatically on pushes and pull requests through GitHub Actions, and can be started manually from the repository's **Actions → NAOMI host regression tests → Run workflow** page. The workflow deliberately creates no artifacts or caches, so it does not consume persistent Actions storage. It validates host-side code only; it does not produce the final NAOMI game image. A separate **NAOMI SH-4 core compile** workflow builds the pinned cross-toolchains and patched libnaomi on an ephemeral GitHub runner, then compiles every native CORE=1 object. It needs no local Linux environment or proprietary ROM files. It is also available under **Actions → NAOMI SH-4 core compile → Run workflow**. It does not package or upload a game binary, and it creates no artifacts or caches.
+After fetching the pinned MoonDancer source checkout, run all seven host-side tests from the repository root with `sh naomi/tests/run-host-tests.sh`. The suite covers JVS mapping, framebuffer conversion, the FD1094 cache, AICA audio buffering, System 18 startup/shutdown, and program/tile/sprite ROM loading. It needs a host C/C++ compiler but does not require the SH-4 toolchain, proprietary ROM files or cabinet hardware. Passing these tests does not establish that the NAOMI executable cross-compiles or runs at full speed. The same suite now runs automatically on pushes and pull requests through GitHub Actions, and can be started manually from the repository's **Actions → NAOMI host regression tests → Run workflow** page. The workflow deliberately creates no artifacts or caches, so it does not consume persistent Actions storage. It validates host-side code only; it does not produce the final NAOMI game image. A separate **NAOMI SH-4 core compile** workflow builds the pinned cross-toolchains and patched libnaomi on an ephemeral GitHub runner, compiles every native CORE=1 object, and links the complete native executable without requiring a local ROM set. It needs no local Linux environment or proprietary ROM files. It is also available under **Actions → NAOMI SH-4 core compile → Run workflow**. It does not package or upload a game binary, and it creates no artifacts or caches. Superseded cross-toolchain runs are cancelled so only the newest source revision continues.
 
 ## Build modes
 
@@ -58,7 +58,7 @@ sh generate-recompiler.sh
 make CORE=1
 ```
 
-For a ROM directory outside the default folder, pass the same path to both commands: `sh generate-recompiler.sh /path/to/roms` and `make CORE=1 ROM_DIR=/path/to/roms`. The recompiler helper builds MoonDancer's headless interpreter on the development PC, records executed 68000 addresses, and generates `src/generated_game.c` inside the ignored dependency checkout. The NAOMI Makefile automatically uses it; the generated source is ROM-derived and must never be committed or redistributed. Without it, the Musashi interpreter fallback is retained for bring-up only. The final command creates `naomi/lindelani.bin` with the game data appended as ROMFS. The local ROM directory and generated source are ignored by Git. To compile only the core objects without ROM data, use `make CORE=1 core-objects`. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
+For a ROM directory outside the default folder, pass the same path to both commands: `sh generate-recompiler.sh /path/to/roms` and `make CORE=1 ROM_DIR=/path/to/roms`. The recompiler helper builds MoonDancer's headless interpreter on the development PC, records executed 68000 addresses, and generates `src/generated_game.c` inside the ignored dependency checkout. The NAOMI Makefile automatically uses it; the generated source is ROM-derived and must never be committed or redistributed. Without it, the Musashi interpreter fallback is retained for bring-up only. The final command creates `naomi/lindelani.bin` with the game data appended as ROMFS. The local ROM directory and generated source are ignored by Git. To compile only the core objects without ROM data, use `make CORE=1 core-objects`; to link the complete native executable without ROM data, use `make CORE=1 core-link`. The latter produces the linker map at `naomi/build/naomi.map` for memory-layout inspection. The 256 MB and 512 MB DIMM capacities are not extra NAOMI system RAM, so runtime memory must be budgeted independently.
 
 ## Milestones
 
@@ -89,7 +89,8 @@ For a ROM directory outside the default folder, pass the same path to both comma
 - [x] Pinned the inspected MoonDancer core source set and core-only integration boundary in [docs/CORE_INTEGRATION.md](docs/CORE_INTEGRATION.md).
 - [x] Verified libnaomi's RGB0555 packing and guarded the direct framebuffer adapter against vertical orientation.
 - [x] Add a pinned sparse checkout helper and optional core-only SH-4 object build target.
-- [ ] Compile the first NAOMI binary with the toolchain.
+- [x] Cross-compile all native CORE=1 source objects with the SH-4 toolchain.
+- [ ] Link and inspect the complete native CORE=1 executable and linker map.
 - [ ] Boot the diagnostic binary on real hardware.
 - [x] First-pass AICA bridge and callable System 18 runtime host added (not yet cross-compiled or hardware-validated).
 - [x] Embed the local game ROM set in cartridge ROMFS and connect the full-build entrypoint to the System 18 host (source-level; cross-build pending).
@@ -98,7 +99,8 @@ For a ROM directory outside the default folder, pass the same path to both comma
 - [x] Add stage-specific startup/frame error messages to the native runtime so hardware bring-up failures are identifiable.
 - [ ] Verify cabinet service-button mapping and required JVS controls; validate AICA output on hardware.
 - [x] Add callable System 18 host lifecycle and frame loop (source-level; cross-build pending).
-- [ ] System 18 core cross-build and full ROMFS-linked executable.
+- [x] System 18 core object cross-build with pinned SH-4 toolchain (24 native C/C++ objects compiled).
+- [ ] Complete native executable link and memory-map review (ROM-independent CI check added; awaiting result).
 - [ ] Full game integration and hardware performance validation.
 
-No NAOMI build or real-hardware test has been completed yet. The toolchain bootstrap procedure is documented in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md); it has not yet been executed for this project.
+The native core has successfully cross-compiled, but the complete executable link and real-hardware boot are not yet confirmed. The toolchain bootstrap procedure is documented in [docs/TOOLCHAIN_SETUP.md](docs/TOOLCHAIN_SETUP.md) and is now exercised by the ephemeral GitHub Actions cross-build workflow.
