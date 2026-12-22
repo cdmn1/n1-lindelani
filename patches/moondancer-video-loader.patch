@@ -1,7 +1,7 @@
 diff --git a/src/video.c b/src/video.c
 --- a/src/video.c
 +++ b/src/video.c
-@@ -24,14 +24,21 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
+@@ -24,13 +24,20 @@ static int load_file(const char *dir, const char *name, uint8_t **out, size_t *s
      FILE *f = fopen(path, "rb");
      if (!f) {
          fprintf(stderr, "video: cannot open %s\n", path);
@@ -24,7 +24,7 @@ diff --git a/src/video.c b/src/video.c
          fclose(f);
          free(buf);
          return -1;
-@@ -52,10 +59,20 @@ int s18_video_init(s18_t *m, const char *romdir)
+@@ -52,9 +59,19 @@ int s18_video_init(s18_t *m, const char *romdir)
          free(b1); free(b2); free(b3);
          return -1;
      }
@@ -44,7 +44,7 @@ diff --git a/src/video.c b/src/video.c
      memcpy(tile_rom + s1, b2, s2);
      memcpy(tile_rom + s1 + s2, b3, s3);
      free(b1); free(b2); free(b3);
-@@ -69,2 +79,5 @@ int s18_video_init(s18_t *m, const char *romdir)
+@@ -66,2 +83,6 @@ int s18_video_init(s18_t *m, const char *romdir)
      sprite_rom_words = 0x200000 / 2;
      sprite_rom = (uint16_t *)calloc(sprite_rom_words, sizeof(uint16_t));
 +    if (!sprite_rom) {
