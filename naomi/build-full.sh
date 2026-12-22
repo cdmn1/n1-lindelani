@@ -19,6 +19,8 @@ command -v sh-elf-gcc >/dev/null 2>&1 || fail "sh-elf-gcc is not on PATH; source
 command -v sh-elf-g++ >/dev/null 2>&1 || fail "sh-elf-g++ is not on PATH; source /opt/toolchains/naomi/env.sh first"
 command -v cmake >/dev/null 2>&1 || fail "cmake is required for the pinned headless trace host"
 command -v git >/dev/null 2>&1 || fail "git is required to verify/fetch pinned source dependencies"
+command -v python3 >/dev/null 2>&1 || fail "python3 is required for ROM validation and build tools"
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || fail "Python 3.10 or newer is required"
 cmake_version=$(cmake --version | sed -n '1s/[^0-9]*\([0-9][0-9.]*\).*/\1/p')
 [ -n "$cmake_version" ] || fail "could not determine the installed CMake version"
 cmake_major=$(printf "%s" "$cmake_version" | cut -d. -f1)
