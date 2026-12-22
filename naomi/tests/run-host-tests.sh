@@ -6,8 +6,8 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 DEPS="$ROOT/naomi/deps/moondancer"
 
 if [ ! -f "$DEPS/.lindelani-patchset" ] ||
-   [ "$(cat "$DEPS/.lindelani-patchset")" != "18" ]; then
-    echo "Pinned MoonDancer dependency (patch-set revision 18) is required." >&2
+   [ "$(cat "$DEPS/.lindelani-patchset")" != "19" ]; then
+    echo "Pinned MoonDancer dependency (patch-set revision 19) is required." >&2
     echo "Run: sh naomi/fetch-moondancer.sh" >&2
     exit 2
 fi
