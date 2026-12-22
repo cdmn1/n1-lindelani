@@ -1,7 +1,7 @@
 diff --git a/src/rom_loader.c b/src/rom_loader.c
 --- a/src/rom_loader.c
 +++ b/src/rom_loader.c
-@@ -7,21 +7,33 @@ static int read_file(const char *dir, const char *name, uint8_t *out, size_t expected)
+@@ -8,21 +8,33 @@ static int read_file(const char *dir, const char *name, uint8_t *out, size_t expected)
  {
      char path[1024];
 -    snprintf(path, sizeof(path), "%s/%s", dir, name);
