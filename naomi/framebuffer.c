@@ -25,7 +25,8 @@ int naomi_present_argb8888(const uint32_t *source,
                            unsigned int source_width,
                            unsigned int source_height)
 {
-    if (!source || !source_width || !source_height || video_depth() != 2)
+    /* Direct row-major copies are only correct in horizontal orientation. */
+    if (!source || !source_width || !source_height || video_depth() != 2 || video_is_vertical())
         return -1;
 
     uint16_t *destination = (uint16_t *)video_framebuffer();
