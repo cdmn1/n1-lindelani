@@ -83,6 +83,30 @@ if [ ! -s "$GENERATED" ]; then
     exit 1
 fi
 
+python3 - "$GENERATED" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+source = Path(sys.argv[1]).read_text(encoding="utf-8")
+counts = {}
+for name in ("mw_block_count", "mw_bb_block_count"):
+    match = re.search(rf"const unsigned {name} = (\\d+);", source)
+    if not match:
+        raise SystemExit(f"Generated source is missing {name}.")
+    counts[name] = int(match.group(1))
+
+if counts["mw_block_count"] == 0 or counts["mw_bb_block_count"] == 0:
+    raise SystemExit(
+        "Generated source contains no translated instruction/basic blocks; "
+        "refusing to select an empty recompiler."
+    )
+print(
+    f"Verified {counts['mw_block_count']} translated instructions and "
+    f"{counts['mw_bb_block_count']} basic blocks."
+)
+PY
+
 echo "Generated local ROM-derived code: $GENERATED"
 echo "Now build the NAOMI image with: cd naomi && make CORE=1 ROM_DIR=\"$ROM_DIR\""
 echo "Keep deps/ and all generated ROM-derived code out of version control."
