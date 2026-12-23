@@ -1,0 +1,124 @@
+name: NAOMI Windows SH-4 toolchain
+
+on:
+  push:
+    paths:
+      - "naomi/prepare-libnaomi.sh"
+      - "patches/libnaomi-audio-ringbuffer-availability.patch"
+      - "patches/libnaomi-audio-ringbuffer-marker.patch"
+      - ".github/workflows/naomi-windows-toolchain.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: naomi-windows-toolchain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-toolchain:
+    name: Build native Windows SH-4 compiler and libnaomi
+    runs-on: windows-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Check out port
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install MSYS2 build environment
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            base-devel
+            git
+            cmake
+            python
+            python-pip
+            unzip
+            curl
+            wget
+            gawk
+            bison
+            flex
+            texinfo
+            autoconf
+            automake
+            libtool
+            patch
+            diffutils
+            tar
+            xz
+            bzip2
+            gzip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-libs
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-gmp
+            mingw-w64-ucrt-x86_64-mpfr
+            mingw-w64-ucrt-x86_64-mpc
+            mingw-w64-ucrt-x86_64-isl
+            mingw-w64-ucrt-x86_64-zlib
+
+      - name: Build pinned SH-4 and ARM cross toolchains
+        env:
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          set -euo pipefail
+          mkdir -p /opt/toolchains/naomi
+          cp -a "$GITHUB_WORKSPACE/../libnaomi/setup/." /opt/toolchains/naomi/ 2>/dev/null || true
+          git clone --no-checkout https://github.com/Softdrink117/libnaomi.git "$RUNNER_TEMP/libnaomi"
+          git -C "$RUNNER_TEMP/libnaomi" fetch --depth 1 origin 50ab64dce9643e3f09eb46a62297b6510a1ae630
+          git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/libnaomi" rev-parse HEAD)" = "50ab64dce9643e3f09eb46a62297b6510a1ae630"
+          cp -a "$RUNNER_TEMP/libnaomi/setup/." /opt/toolchains/naomi/
+          cd /opt/toolchains/naomi
+          sh download.sh
+          sh unpack.sh
+          make makejobs=-j2
+
+      - name: Build patched libnaomi and its host-side tools
+        run: |
+          set -euo pipefail
+          source /opt/toolchains/naomi/env.sh
+          sh "$GITHUB_WORKSPACE/naomi/prepare-libnaomi.sh" "$RUNNER_TEMP/libnaomi"
+          rm -rf "$NAOMI_BASE/tools/pyenv"
+          make -C "$RUNNER_TEMP/libnaomi" -j1 pyenv
+          make -C "$RUNNER_TEMP/libnaomi" -j1 install
+          "$NAOMI_SH_BASE/bin/sh-elf-nm" "$NAOMI_SH_BASE/lib/libnaomi.a" | grep naomi_audio_ringbuffer_safety_patch_marker
+
+      - name: Verify native Windows cross compiler
+        run: |
+          set -euo pipefail
+          source /opt/toolchains/naomi/env.sh
+          cat > "$RUNNER_TEMP/probe.c" <<'EOF'
+          int probe(void) { return 42; }
+          EOF
+          "$NAOMI_SH_BASE/bin/sh-elf-gcc" -ml -m4-single-only -O1 -c "$RUNNER_TEMP/probe.c" -o "$RUNNER_TEMP/probe.o"
+          "$NAOMI_SH_BASE/bin/sh-elf-objdump" -f "$RUNNER_TEMP/probe.o"
+          test -s "$NAOMI_SH_BASE/lib/libnaomi.a"
+          test -s "$NAOMI_BASE/tools/Makefile.base"
+
+      - name: Trim build-only caches and documentation
+        run: |
+          rm -rf /var/cache/pacman/pkg /var/lib/pacman/sync
+          rm -rf /usr/share/doc /usr/share/man /usr/share/info
+          rm -rf /opt/toolchains/naomi/binutils-* /opt/toolchains/naomi/gcc-* /opt/toolchains/naomi/newlib-*
+          rm -rf /opt/toolchains/naomi/gmp-* /opt/toolchains/naomi/mpfr-* /opt/toolchains/naomi/mpc-*
+
+      - name: Package relocatable Windows toolchain
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          tar -czf dist/naomi-windows-toolchain.tar.gz             --exclude=var/cache --exclude=var/log             -C / .
+          gh release view naomi-windows-tools >/dev/null 2>&1 ||             gh release create naomi-windows-tools --title "NAOMI Windows host tools"               --notes "ROM-free Windows tools. ROM extraction, ROMFS packaging and ROM-derived translation remain local."
+          gh release upload naomi-windows-tools dist/naomi-windows-toolchain.tar.gz --clobber
