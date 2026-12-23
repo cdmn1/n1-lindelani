@@ -21,6 +21,7 @@ AUDIO_SOURCE="$LIBNAOMI_DIR/libnaomi/audio.c"
 
 # Apply the small safety fix with exact source replacements rather than a
 # This script is also a watched workflow input so Windows toolchain changes are rebuilt.
+# Keep the pinned Windows toolchain workflow input in sync with libnaomi.
 # line-number-sensitive unified diff. This is stable across harmless upstream
 # whitespace/line-offset changes while still refusing unknown source layouts.
 python - "$AUDIO_SOURCE" <<'PY'
