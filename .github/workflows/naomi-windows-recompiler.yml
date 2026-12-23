@@ -11,6 +11,8 @@ on:
       - "naomi/check-romset.py"
       - "naomi/windows-recompiler-entry.py"
       - "naomi/windows-image-entry.py"
+      - "naomi/build-optimized-image.py"
+      - "naomi/build-image.bat"
       - "patches/**"
       - ".github/workflows/naomi-windows-recompiler.yml"
   workflow_dispatch:
@@ -95,6 +97,7 @@ jobs:
           test -s dist/mwalk_recompiler.exe
           test -s dist/moondancer-naomi-sources.zip
           test -s dist/naomi_packager.exe
+          python -m py_compile naomi/build-optimized-image.py
           dist/naomi_packager.exe --help
           dist/naomi_packager.exe --self-test
           dist/mwalk_recompiler.exe --help
@@ -110,9 +113,11 @@ jobs:
           recompiler="dist/mwalk_recompiler.exe"
           sources="dist/moondancer-naomi-sources.zip"
           packager="dist/naomi_packager.exe"
+          builder="naomi/build-optimized-image.py"
+          buildbat="naomi/build-image.bat"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --title "NAOMI Windows host tools" \
               --notes "ROM-free Windows tools and native core. All ROM extraction, ROMFS packaging and ROM-derived translation are performed locally."
             gh release view "$tag" >/dev/null
           fi
-          gh release upload "$tag" "$headless" "$recompiler" "$sources" "$packager" --clobber
+          gh release upload "$tag" "$headless" "$recompiler" "$sources" "$packager" "$builder" "$buildbat" --clobber
