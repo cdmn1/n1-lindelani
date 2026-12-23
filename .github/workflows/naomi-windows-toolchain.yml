@@ -160,14 +160,16 @@ jobs:
           set -euo pipefail
           rm -rf /opt/toolchains/naomi/binutils-* /opt/toolchains/naomi/gcc-* /opt/toolchains/naomi/newlib-*
           rm -rf /opt/toolchains/naomi/gmp-* /opt/toolchains/naomi/mpfr-* /opt/toolchains/naomi/mpc-*
-          mkdir -p "$RUNNER_TEMP/compiler-cache"
-          tar -czf "$RUNNER_TEMP/naomi-windows-cross-compiler-v1.tar.gz" -C / opt/toolchains/naomi
+          CACHE_DIR="$(cygpath -u "$RUNNER_TEMP")"
+          CACHE_ARCHIVE="$CACHE_DIR/naomi-windows-cross-compiler-v1.tar.gz"
+          tar -czf "$CACHE_ARCHIVE" -C / opt/toolchains/naomi
+          test -s "$CACHE_ARCHIVE"
           GH="/c/Program Files/GitHub CLI/gh.exe"
           "$GH" release view naomi-windows-tools >/dev/null 2>&1 || \
             "$GH" release create naomi-windows-tools --title "NAOMI Windows host tools" \
               --notes "ROM-free Windows tools. ROM extraction, ROMFS packaging and ROM-derived translation remain local."
           "$GH" release upload naomi-windows-tools \
-            "$RUNNER_TEMP/naomi-windows-cross-compiler-v1.tar.gz" --clobber
+            "$(cygpath -w "$CACHE_ARCHIVE")" --clobber
 
       - name: Build patched libnaomi and its host-side tools
         run: |
