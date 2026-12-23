@@ -81,6 +81,20 @@ jobs:
           cd /opt/toolchains/naomi
           sh download.sh
           sh unpack.sh
+          # GCC 9.4's host-only abort macro collides with MinGW's CRT declarations.
+          # Keep the CRT abort() on Windows; this does not affect generated SH-4 code.
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("gcc-9.4.0/gcc/system.h")
+          s = p.read_text()
+          old = "#define abort() fancy_abort (__FILE__, __LINE__, __FUNCTION__)"
+          new = "#ifndef __MINGW32__\\n#define abort() fancy_abort (__FILE__, __LINE__, __FUNCTION__)\\n#endif"
+          if old in s:
+              s = s.replace(old, new, 1)
+          if new.replace("\\n", "\n") not in s:
+              raise SystemExit("GCC MinGW abort() compatibility patch was not applied")
+          p.write_text(s)
+          PY
           # Binutils 2.34's bundled gettext has an obsolete getcwd declaration
           # that conflicts with modern MinGW headers. NLS is not used by the
           # cross tools, so disable it for both target assemblers/linkers.
