@@ -67,7 +67,37 @@ jobs:
             mingw-w64-ucrt-x86_64-zlib
             mingw-w64-ucrt-x86_64-libjpeg-turbo
 
+      - name: Restore cached SH-4 and ARM cross compilers
+        id: compiler-cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          GH="/c/Program Files/GitHub CLI/gh.exe"
+          if [ ! -x "$GH" ]; then
+            echo "GitHub CLI not found at the hosted Windows runner's standard path." >&2
+            exit 1
+          fi
+          if "$GH" release download naomi-windows-tools \
+              --pattern naomi-windows-cross-compiler-v1.tar.gz \
+              --dir "$RUNNER_TEMP"; then
+            tar -xzf "$RUNNER_TEMP/naomi-windows-cross-compiler-v1.tar.gz" -C /
+            if [ -x /opt/toolchains/naomi/sh-elf/bin/sh-elf-gcc ] && \
+               [ -x /opt/toolchains/naomi/arm-eabi/bin/arm-eabi-gcc ]; then
+              echo "hit=true" >> "$GITHUB_OUTPUT"
+              echo "Restored the previously built SH-4 and ARM compilers."
+            else
+              rm -rf /opt/toolchains/naomi
+              echo "hit=false" >> "$GITHUB_OUTPUT"
+              echo "Cached compiler archive was incomplete; rebuilding."
+            fi
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+            echo "No compiler cache exists yet; this run will create it."
+          fi
+
       - name: Build pinned SH-4 cross toolchain only
+        if: steps.compiler-cache.outputs.hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p /opt/toolchains/naomi
@@ -115,6 +145,23 @@ jobs:
           # limited to the host-side compiler build.
           CXXFLAGS="-O2 -fpermissive" make makejobs=-j2 build-sh4 build-arm
 
+      - name: Trim compiler sources and publish reusable compiler cache
+        if: steps.compiler-cache.outputs.hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf /opt/toolchains/naomi/binutils-* /opt/toolchains/naomi/gcc-* /opt/toolchains/naomi/newlib-*
+          rm -rf /opt/toolchains/naomi/gmp-* /opt/toolchains/naomi/mpfr-* /opt/toolchains/naomi/mpc-*
+          mkdir -p "$RUNNER_TEMP/compiler-cache"
+          tar -czf "$RUNNER_TEMP/naomi-windows-cross-compiler-v1.tar.gz" -C / opt/toolchains/naomi
+          GH="/c/Program Files/GitHub CLI/gh.exe"
+          "$GH" release view naomi-windows-tools >/dev/null 2>&1 || \
+            "$GH" release create naomi-windows-tools --title "NAOMI Windows host tools" \
+              --notes "ROM-free Windows tools. ROM extraction, ROMFS packaging and ROM-derived translation remain local."
+          "$GH" release upload naomi-windows-tools \
+            "$RUNNER_TEMP/naomi-windows-cross-compiler-v1.tar.gz" --clobber
+
       - name: Build patched libnaomi and its host-side tools
         run: |
           set -euo pipefail
@@ -149,8 +196,6 @@ jobs:
         run: |
           rm -rf /var/cache/pacman/pkg /var/lib/pacman/sync
           rm -rf /usr/share/doc /usr/share/man /usr/share/info
-          rm -rf /opt/toolchains/naomi/binutils-* /opt/toolchains/naomi/gcc-* /opt/toolchains/naomi/newlib-*
-          rm -rf /opt/toolchains/naomi/gmp-* /opt/toolchains/naomi/mpfr-* /opt/toolchains/naomi/mpc-*
 
       - name: Package relocatable Windows toolchain
         if: github.ref == 'refs/heads/main'
@@ -161,10 +206,15 @@ jobs:
           mkdir -p dist
           # Archive the MSYS2 installation, not Windows pseudo-filesystems.
           # /proc is backed by Windows registry/device state and cannot be tarred.
-          tar -czf dist/naomi-windows-toolchain.tar.gz \
-            --exclude=./proc --exclude=./dev --exclude=./sys \
-            --exclude=./c --exclude=./d --exclude=./tmp \
-            --exclude=./var/cache --exclude=./var/log \
-            -C / .
-          gh release view naomi-windows-tools >/dev/null 2>&1 || gh release create naomi-windows-tools --title "NAOMI Windows host tools" --notes "ROM-free Windows tools. ROM extraction, ROMFS packaging and ROM-derived translation remain local."
-          gh release upload naomi-windows-tools dist/naomi-windows-toolchain.tar.gz --clobber
+          # Include only the relocatable MSYS2 runtime and installed toolchain.
+          # Avoid archiving the runner's mounted drives, pseudo-filesystems,
+          # package caches, source trees, and unrelated Windows environment.
+          tar -czf dist/naomi-windows-toolchain.tar.gz -C / \
+            msys2_shell.cmd msys2.ini etc usr ucrt64 opt/toolchains/naomi
+          tar -tzf dist/naomi-windows-toolchain.tar.gz | grep -q '^msys2_shell.cmd
+          tar -tzf dist/naomi-windows-toolchain.tar.gz | grep -q '^opt/toolchains/naomi/sh-elf/bin/sh-elf-gcc
+          GH="/c/Program Files/GitHub CLI/gh.exe"
+          "$GH" release view naomi-windows-tools >/dev/null 2>&1 || \
+            "$GH" release create naomi-windows-tools --title "NAOMI Windows host tools" \
+              --notes "ROM-free Windows tools. ROM extraction, ROMFS packaging and ROM-derived translation remain local."
+          "$GH" release upload naomi-windows-tools dist/naomi-windows-toolchain.tar.gz --clobber
