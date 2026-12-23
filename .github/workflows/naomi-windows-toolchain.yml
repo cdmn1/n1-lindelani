@@ -124,6 +124,10 @@ jobs:
           # libraries, although those libraries invoke Python during compilation.
           # Create it first, then make install depend on the existing venv rather
           # than deleting and recreating it.
+          # Pillow is only an optional image-processing dependency for
+          # libnaomi's Python utilities; it is not used by the firmware build.
+          # Its source build currently fails under MSYS2's Cygwin Python ABI.
+          sed -i 's/wheel pillow naomiutils netdimmutils/wheel naomiutils netdimmutils/g' "$RUNNER_TEMP/libnaomi/Makefile"
           make -C "$RUNNER_TEMP/libnaomi" -j1 pyenv
           sed -i 's/install: libnaomi libnaomimessage libnaomisprite libnaomisramfs libnaomitmpfs wipe-install-venv/install: libnaomi libnaomimessage libnaomisprite libnaomisramfs libnaomitmpfs pyenv/' "$RUNNER_TEMP/libnaomi/Makefile"
           make -C "$RUNNER_TEMP/libnaomi" -j1 install
