@@ -85,7 +85,10 @@ jobs:
           # that conflicts with modern MinGW headers. NLS is not used by the
           # cross tools, so disable it for both target assemblers/linkers.
           sed -i 's/--prefix=$(prefix) --disable-werror/--prefix=$(prefix) --disable-werror --disable-nls/' Makefile
-          make makejobs=-j2
+          # GCC 9.4 has a const-correctness issue in libcpp on modern MinGW
+          # headers (strchr returns const char*). Keep this compatibility flag
+          # limited to the host-side compiler build.
+          CXXFLAGS="-O2 -fpermissive" make makejobs=-j2
 
       - name: Build patched libnaomi and its host-side tools
         run: |
