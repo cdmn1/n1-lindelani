@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Build a ROM-local translated MoonDancer NAOMI image with the bundled Windows toolchain.
+
+The generated_game.c file and all ROM data remain on the user's PC.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import urllib.request
+
+RELEASE_ASSET = (
+    "https://github.com/cdmn1/n1-lindelani/releases/download/"
+    "naomi-windows-tools/naomi-windows-toolchain.tar.gz"
+)
+
+
+def download_toolchain(destination: Path) -> None:
+    destination.mkdir(parents=True, exist_ok=True)
+    archive = destination.parent / "naomi-windows-toolchain.tar.gz"
+    if not archive.is_file():
+        print("Downloading the Windows SH-4 build environment (one-time setup)...")
+        request = urllib.request.Request(
+            RELEASE_ASSET,
+            headers={"User-Agent": "n1-lindelani-windows-builder"},
+        )
+        with urllib.request.urlopen(request, timeout=60) as response, archive.open("wb") as output:
+            total = int(response.headers.get("Content-Length", "0"))
+            received = 0
+            while True:
+                block = response.read(1024 * 1024)
+                if not block:
+                    break
+                output.write(block)
+                received += len(block)
+                if total:
+                    print(f"  {received * 100 // total}% ({received // (1024 * 1024)} MiB)", end="\r")
+        print()
+    print("Extracting the Windows build environment...")
+    tar = shutil.which("tar")
+    if tar:
+        subprocess.run([tar, "-xzf", str(archive), "-C", str(destination)], check=True)
+    else:
+        import tarfile
+        with tarfile.open(archive, "r:gz") as bundle:
+            root = destination.resolve()
+            for member in bundle.getmembers():
+                target = (root / member.name).resolve()
+                if target != root and root not in target.parents:
+                    raise RuntimeError(f"Unsafe path in toolchain archive: {member.name}")
+            bundle.extractall(destination)
+    archive.unlink(missing_ok=True)
+
+
+def run_msys2(shell: Path, cwd: Path, command: str) -> None:
+    if not shell.is_file():
+        raise FileNotFoundError(f"MSYS2 launcher is missing: {shell}")
+    # Calling the .cmd through cmd.exe preserves MSYS2's relocatable root detection.
+    cmd = f'"{shell}" -defterm -no-start -ucrt64 -here -c "{command}"'
+    subprocess.run(["cmd.exe", "/d", "/s", "/c", cmd], cwd=cwd, check=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rom-zip", type=Path, default=Path("mwalk.zip"))
+    parser.add_argument("--rom-dir", type=Path, default=Path("roms/moonwalker"))
+    parser.add_argument("--source-dir", type=Path, default=Path("deps/moondancer"))
+    parser.add_argument("--output", type=Path, default=Path("lindelani.bin"))
+    parser.add_argument("--toolchain-dir", type=Path, default=Path("toolchain/msys64"))
+    args = parser.parse_args()
+
+    root = Path(__file__).resolve().parent
+    rom_zip = (root / args.rom_zip).resolve()
+    rom_dir = (root / args.rom_dir).resolve()
+    source_dir = (root / args.source_dir).resolve()
+    output = (root / args.output).resolve()
+    toolchain_dir = (root / args.toolchain_dir).resolve()
+    generated = source_dir / "src" / "generated_game.c"
+    if not rom_zip.is_file():
+        raise SystemExit(f"Local ROM archive not found: {rom_zip}")
+    if not generated.is_file() or generated.stat().st_size == 0:
+        raise SystemExit(
+            "ROM-derived translations are missing. Run generate-recompiler.bat first; "
+            "it generates generated_game.c locally from your mwalk.zip."
+        )
+    marker = source_dir / ".lindelani-patchset"
+    if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != "19":
+        raise SystemExit("MoonDancer source bundle is missing or has an unexpected patch-set revision.")
+
+    shell = toolchain_dir / "msys2_shell.cmd"
+    if not shell.is_file():
+        download_toolchain(toolchain_dir)
+    if not shell.is_file():
+        raise SystemExit("The Windows toolchain archive did not contain msys2_shell.cmd.")
+
+    print("Compiling the ROM-derived translations into the native NAOMI executable...")
+    run_msys2(
+        shell,
+        root,
+        "source /opt/toolchains/naomi/env.sh && "
+        "make -j1 CORE=1 core-link",
+    )
+    core = root / "build" / "naomi.bin"
+    if not core.is_file() or core.stat().st_size == 0:
+        raise SystemExit("The native optimized NAOMI executable was not produced.")
+
+    packager = root / "naomi_packager.exe"
+    if not packager.is_file():
+        raise SystemExit("naomi_packager.exe is missing; download the latest Windows tools release.")
+    print("Packaging the optimized core with your local ROM set...")
+    subprocess.run(
+        [
+            str(packager),
+            "--rom-zip", str(rom_zip),
+            "--rom-dir", str(rom_dir),
+            "--core", str(core),
+            "--output", str(output),
+        ],
+        cwd=root,
+        check=True,
+    )
+    print()
+    print(f"SUCCESS: optimized NAOMI image created: {output}")
+    print("The ROM archive, generated translations and final image stayed on this PC.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except subprocess.CalledProcessError as error:
+        print(f"ERROR: build command failed with exit code {error.returncode}", file=sys.stderr)
+        raise SystemExit(error.returncode)
+    except Exception as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        raise SystemExit(1)
