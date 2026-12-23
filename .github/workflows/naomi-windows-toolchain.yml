@@ -159,6 +159,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          tar -czf dist/naomi-windows-toolchain.tar.gz --exclude=var/cache --exclude=var/log -C / .
+          # Archive the MSYS2 installation, not Windows pseudo-filesystems.
+          # /proc is backed by Windows registry/device state and cannot be tarred.
+          tar -czf dist/naomi-windows-toolchain.tar.gz \
+            --exclude=./proc --exclude=./dev --exclude=./sys \
+            --exclude=./c --exclude=./d --exclude=./tmp \
+            --exclude=./var/cache --exclude=./var/log \
+            -C / .
           gh release view naomi-windows-tools >/dev/null 2>&1 || gh release create naomi-windows-tools --title "NAOMI Windows host tools" --notes "ROM-free Windows tools. ROM extraction, ROMFS packaging and ROM-derived translation remain local."
           gh release upload naomi-windows-tools dist/naomi-windows-toolchain.tar.gz --clobber
