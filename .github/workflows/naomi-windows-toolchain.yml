@@ -86,23 +86,21 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           root = Path("/opt/toolchains/naomi")
-          candidates = list(root.rglob("system.h"))
-          matches = []
-          for p in candidates:
+          patched = []
+          for p in root.rglob("system.h"):
               lines = p.read_text(errors="replace").splitlines(keepends=True)
               for i, line in enumerate(lines):
                   if line.lstrip().startswith("#define abort()") and "fancy_abort" in line:
-                      matches.append((p, lines, i))
+                      if i == 0 or lines[i - 1].strip() != "#ifndef __MINGW32__":
+                          lines[i:i + 1] = ["#ifndef __MINGW32__\\n", line, "#endif /* !__MINGW32__ */\\n"]
+                          p.write_text("".join(lines))
+                      patched.append(str(p))
                       break
-          if not matches:
-              raise SystemExit("Could not locate GCC system.h abort() definition")
-          p, lines, i = matches[0]
-          if i > 0 and lines[i - 1].strip() == "#ifndef __MINGW32__":
-              print(f"MinGW abort() compatibility already applied in {p}")
-          else:
-              lines[i:i + 1] = ["#ifndef __MINGW32__\\n", lines[i], "#endif /* !__MINGW32__ */\\n"]
-              p.write_text("".join(lines))
-              print(f"Applied MinGW abort() compatibility in {p}")
+          if not patched:
+              raise SystemExit("Could not locate any GCC system.h abort() definitions")
+          print("Applied/verified MinGW abort() compatibility in:")
+          for p in patched:
+              print(f"  {p}")
           PY
           # Binutils 2.34's bundled gettext has an obsolete getcwd declaration
           # that conflicts with modern MinGW headers. NLS is not used by the
