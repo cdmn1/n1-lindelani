@@ -65,6 +65,7 @@ jobs:
             mingw-w64-ucrt-x86_64-mpc
             mingw-w64-ucrt-x86_64-isl
             mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-libjpeg-turbo
 
       - name: Build pinned SH-4 cross toolchain only
         run: |
@@ -131,8 +132,9 @@ jobs:
           set -euo pipefail
           source /opt/toolchains/naomi/env.sh
           sh "$GITHUB_WORKSPACE/naomi/prepare-libnaomi.sh" "$RUNNER_TEMP/libnaomi"
-          rm -rf "$NAOMI_BASE/tools/pyenv"
-          make -C "$RUNNER_TEMP/libnaomi" -j1 pyenv
+          # `install` recreates libnaomi's Python venv itself. Avoid running
+          # the same dependency installation twice; JPEG headers above let
+          # Pillow build against the UCRT64 system libraries if no wheel exists.
           make -C "$RUNNER_TEMP/libnaomi" -j1 install
           "$NAOMI_SH_BASE/bin/sh-elf-nm" "$NAOMI_SH_BASE/lib/libnaomi.a" | grep naomi_audio_ringbuffer_safety_patch_marker
 
