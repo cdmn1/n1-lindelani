@@ -67,6 +67,10 @@ jobs:
             mingw-w64-ucrt-x86_64-zlib
             mingw-w64-ucrt-x86_64-libjpeg-turbo
 
+      - name: Checkout pinned libnaomi source
+        run: |
+          set -euo pipefail
+
       - name: Restore cached SH-4 and ARM cross compilers
         id: compiler-cache
         env:
@@ -211,8 +215,8 @@ jobs:
           # package caches, source trees, and unrelated Windows environment.
           tar -czf dist/naomi-windows-toolchain.tar.gz -C / \
             msys2_shell.cmd msys2.ini etc usr ucrt64 opt/toolchains/naomi
-          tar -tzf dist/naomi-windows-toolchain.tar.gz | grep -q '^msys2_shell.cmd
-          tar -tzf dist/naomi-windows-toolchain.tar.gz | grep -q '^opt/toolchains/naomi/sh-elf/bin/sh-elf-gcc
+          tar -tzf dist/naomi-windows-toolchain.tar.gz | grep -Fq msys2_shell.cmd
+          tar -tzf dist/naomi-windows-toolchain.tar.gz | grep -Fq opt/toolchains/naomi/sh-elf/bin/sh-elf-gcc
           GH="/c/Program Files/GitHub CLI/gh.exe"
           "$GH" release view naomi-windows-tools >/dev/null 2>&1 || \
             "$GH" release create naomi-windows-tools --title "NAOMI Windows host tools" \
