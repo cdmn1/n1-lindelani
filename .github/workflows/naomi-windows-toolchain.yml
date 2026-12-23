@@ -67,8 +67,6 @@ jobs:
             mingw-w64-ucrt-x86_64-zlib
 
       - name: Build pinned SH-4 and ARM cross toolchains
-        env:
-          MSYS2_ARG_CONV_EXCL: "*"
         run: |
           set -euo pipefail
           mkdir -p /opt/toolchains/naomi
