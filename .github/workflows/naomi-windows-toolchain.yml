@@ -85,15 +85,25 @@ jobs:
           # Keep the CRT abort() on Windows; this does not affect generated SH-4 code.
           python - <<'PY'
           from pathlib import Path
-          p = Path("gcc-9.4.0/gcc/system.h")
-          s = p.read_text()
-          old = "#define abort() fancy_abort (__FILE__, __LINE__, __FUNCTION__)"
-          new = "#ifndef __MINGW32__\\n#define abort() fancy_abort (__FILE__, __LINE__, __FUNCTION__)\\n#endif"
-          if old in s:
-              s = s.replace(old, new, 1)
-          if new.replace("\\n", "\n") not in s:
-              raise SystemExit("GCC MinGW abort() compatibility patch was not applied")
-          p.write_text(s)
+          import re
+          root = Path("/opt/toolchains/naomi")
+          candidates = list(root.rglob("system.h"))
+          matches = []
+          for p in candidates:
+              s = p.read_text(errors="replace")
+              if "fancy_abort" in s and "define abort" in s:
+                  matches.append((p, s))
+          if not matches:
+              raise SystemExit("Could not locate GCC system.h abort() definition")
+          p, s = matches[0]
+          pattern = re.compile(r"(?m)^([ \\t]*#define[ \\t]+abort\\(\\)[ \\t]+fancy_abort[ \\t]*\\([^\\n]*\\))")
+          updated, count = pattern.subn("#ifndef __MINGW32__\\n\\1\\n#endif", s, count=1)
+          if count == 0:
+              if "#ifndef __MINGW32__\\n#define abort()" not in s:
+                  raise SystemExit(f"Found {p}, but abort() definition format was unexpected")
+              updated = s
+          p.write_text(updated)
+          print(f"Applied/verified MinGW abort() compatibility in {p}")
           PY
           # Binutils 2.34's bundled gettext has an obsolete getcwd declaration
           # that conflicts with modern MinGW headers. NLS is not used by the
