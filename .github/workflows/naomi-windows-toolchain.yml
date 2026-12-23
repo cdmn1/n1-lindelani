@@ -66,7 +66,7 @@ jobs:
             mingw-w64-ucrt-x86_64-isl
             mingw-w64-ucrt-x86_64-zlib
 
-      - name: Build pinned SH-4 and ARM cross toolchains
+      - name: Build pinned SH-4 cross toolchain only
         run: |
           set -euo pipefail
           mkdir -p /opt/toolchains/naomi
@@ -75,6 +75,21 @@ jobs:
           git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/libnaomi" rev-parse HEAD)" = "50ab64dce9643e3f09eb46a62297b6510a1ae630"
           cp -a "$RUNNER_TEMP/libnaomi/setup/." /opt/toolchains/naomi/
+          # libnaomi's setup bundle also describes an ARM toolchain, but this
+          # NAOMI port only compiles SH-4 code. Strip ARM downloads/extraction
+          # so we do not spend time or disk building an unused compiler.
+          python - <<'PY'
+          from pathlib import Path
+          root = Path("/opt/toolchains/naomi")
+          for name in ("download.sh", "unpack.sh"):
+              p = root / name
+              lines = p.read_text().splitlines(keepends=True)
+              kept = [line for line in lines if "ARM_GCC_VER" not in line and "gcc-$ARM_GCC_VER" not in line and "gcc-$(ARM_GCC_VER)" not in line]
+              p.write_text("".join(kept))
+          env = root / "env.sh"
+          lines = env.read_text().splitlines(keepends=True)
+          env.write_text("".join(line for line in lines if "NAOMI_ARM_" not in line and "arm-eabi" not in line))
+          PY
           # GCC 9.4 bundles gettext code that conflicts with modern MinGW headers.
           # NLS is not required by the cross compilers, so disable it for both passes.
           sed -i 's/--without-headers/--disable-nls --without-headers/; s/--with-newlib/--disable-nls --with-newlib/g' /opt/toolchains/naomi/Makefile
@@ -109,7 +124,7 @@ jobs:
           # GCC 9.4 has a const-correctness issue in libcpp on modern MinGW
           # headers (strchr returns const char*). Keep this compatibility flag
           # limited to the host-side compiler build.
-          CXXFLAGS="-O2 -fpermissive" make makejobs=-j2
+          CXXFLAGS="-O2 -fpermissive" make makejobs=-j2 build-sh4
 
       - name: Build patched libnaomi and its host-side tools
         run: |
