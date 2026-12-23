@@ -72,7 +72,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /opt/toolchains/naomi
-          cp -a "$GITHUB_WORKSPACE/../libnaomi/setup/." /opt/toolchains/naomi/ 2>/dev/null || true
           git clone --no-checkout https://github.com/Softdrink117/libnaomi.git "$RUNNER_TEMP/libnaomi"
           git -C "$RUNNER_TEMP/libnaomi" fetch --depth 1 origin 50ab64dce9643e3f09eb46a62297b6510a1ae630
           git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
@@ -81,6 +80,10 @@ jobs:
           cd /opt/toolchains/naomi
           sh download.sh
           sh unpack.sh
+          # Binutils 2.34's bundled gettext has an obsolete getcwd declaration
+          # that conflicts with modern MinGW headers. NLS is not used by the
+          # cross tools, so disable it for both target assemblers/linkers.
+          sed -i 's/--prefix=$(prefix) --disable-werror/--prefix=$(prefix) --disable-werror --disable-nls/' Makefile
           make makejobs=-j2
 
       - name: Build patched libnaomi and its host-side tools
@@ -119,6 +122,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          tar -czf dist/naomi-windows-toolchain.tar.gz             --exclude=var/cache --exclude=var/log             -C / .
-          gh release view naomi-windows-tools >/dev/null 2>&1 ||             gh release create naomi-windows-tools --title "NAOMI Windows host tools"               --notes "ROM-free Windows tools. ROM extraction, ROMFS packaging and ROM-derived translation remain local."
+          tar -czf dist/naomi-windows-toolchain.tar.gz --exclude=var/cache --exclude=var/log -C / .
+          gh release view naomi-windows-tools >/dev/null 2>&1 || gh release create naomi-windows-tools --title "NAOMI Windows host tools" --notes "ROM-free Windows tools. ROM extraction, ROMFS packaging and ROM-derived translation remain local."
           gh release upload naomi-windows-tools dist/naomi-windows-toolchain.tar.gz --clobber
