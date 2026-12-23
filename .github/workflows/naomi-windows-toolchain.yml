@@ -86,6 +86,9 @@ jobs:
             echo "GitHub CLI not found at the hosted Windows runner's standard path." >&2
             exit 1
           fi
+          test -f /msys2_shell.cmd
+          test -x /usr/bin/bash.exe
+          "$GH" release view naomi-windows-tools >/dev/null
           if "$GH" release download naomi-windows-tools \
               --pattern naomi-windows-cross-compiler-v1.tar.gz \
               --dir "$RUNNER_TEMP"; then
@@ -213,8 +216,9 @@ jobs:
           # Include only the relocatable MSYS2 runtime and installed toolchain.
           # Avoid archiving the runner's mounted drives, pseudo-filesystems,
           # package caches, source trees, and unrelated Windows environment.
-          tar -czf dist/naomi-windows-toolchain.tar.gz -C / \
-            msys2_shell.cmd msys2.ini etc usr ucrt64 opt/toolchains/naomi
+          package_paths=(msys2_shell.cmd etc usr ucrt64 opt/toolchains/naomi)
+          if [ -f /msys2.ini ]; then package_paths+=(msys2.ini); fi
+          tar -czf dist/naomi-windows-toolchain.tar.gz -C / "${package_paths[@]}"
           tar -tzf dist/naomi-windows-toolchain.tar.gz | grep -F msys2_shell.cmd >/dev/null
           tar -tzf dist/naomi-windows-toolchain.tar.gz | grep -F opt/toolchains/naomi/sh-elf/bin/sh-elf-gcc >/dev/null
           GH="/c/Program Files/GitHub CLI/gh.exe"
