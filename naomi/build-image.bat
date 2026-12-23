@@ -3,41 +3,40 @@ setlocal
 pushd "%~dp0"
 
 set "ROM_ZIP=%~dp0mwalk.zip"
-set "CORE=%~dp0naomi-core-interpreter.bin"
 set "PACKAGER=%~dp0naomi_packager.exe"
-set "ROM_DIR=%~dp0roms\moonwalker"
-set "OUTPUT=%~dp0lindelani.bin"
+set "BUILDER=%~dp0build-optimized-image.py"
+set "GENERATED=%~dp0deps\moondancer\src\generated_game.c"
 
 if not exist "%ROM_ZIP%" (
     echo ERROR: Place your own mwalk.zip beside this batch file.
     goto :failed
 )
-if not exist "%CORE%" (
-    echo ERROR: Download naomi-core-interpreter.bin from the project release and place it here.
+if not exist "%PACKAGER%" (
+    echo ERROR: Download naomi_packager.exe from the latest naomi-windows-tools release and place it here.
     goto :failed
 )
-if not exist "%PACKAGER%" (
-    echo ERROR: Download naomi_packager.exe from the project release and place it here.
+if not exist "%BUILDER%" (
+    echo ERROR: build-optimized-image.py is missing. Update your project checkout.
+    goto :failed
+)
+if not exist "%GENERATED%" (
+    echo ERROR: Translated game code has not been generated yet.
+    echo Run generate-recompiler.bat first, then run this script again.
     goto :failed
 )
 
-echo.
-echo Validating your local ROM archive, creating ROMFS and packaging the NAOMI image...
-echo All ROM processing stays on this PC.
-echo.
-"%PACKAGER%" --rom-zip "%ROM_ZIP%" --rom-dir "%ROM_DIR%" --core "%CORE%" --output "%OUTPUT%"
+python "%BUILDER%" --rom-zip "%ROM_ZIP%" --output "%~dp0lindelani.bin"
 if errorlevel 1 goto :failed
 
 echo.
-echo SUCCESS: %OUTPUT% is ready for Flycast / NetDIMM testing.
-echo This first image uses the interpreter fallback; translated-code optimization is a separate step.
+echo SUCCESS: optimized %~dp0lindelani.bin is ready for Flycast / NetDIMM testing.
 popd
 pause
 exit /b 0
 
 :failed
 echo.
-echo Image packaging did not complete.
+echo Optimized image build did not complete.
 popd
 pause
 exit /b 1
