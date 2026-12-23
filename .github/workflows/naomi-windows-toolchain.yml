@@ -75,6 +75,9 @@ jobs:
           git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
           test "$(git -C "$RUNNER_TEMP/libnaomi" rev-parse HEAD)" = "50ab64dce9643e3f09eb46a62297b6510a1ae630"
           cp -a "$RUNNER_TEMP/libnaomi/setup/." /opt/toolchains/naomi/
+          # GCC 9.4 bundles gettext code that conflicts with modern MinGW headers.
+          # NLS is not required by the cross compilers, so disable it for both passes.
+          sed -i 's/--without-headers/--disable-nls --without-headers/; s/--with-newlib/--disable-nls --with-newlib/g' /opt/toolchains/naomi/Makefile
           cd /opt/toolchains/naomi
           sh download.sh
           sh unpack.sh
