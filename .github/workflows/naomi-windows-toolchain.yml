@@ -70,6 +70,10 @@ jobs:
       - name: Checkout pinned libnaomi source
         run: |
           set -euo pipefail
+          git clone --no-checkout https://github.com/Softdrink117/libnaomi.git "$RUNNER_TEMP/libnaomi"
+          git -C "$RUNNER_TEMP/libnaomi" fetch --depth 1 origin 50ab64dce9643e3f09eb46a62297b6510a1ae630
+          git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/libnaomi" rev-parse HEAD)" = "50ab64dce9643e3f09eb46a62297b6510a1ae630"
 
       - name: Restore cached SH-4 and ARM cross compilers
         id: compiler-cache
@@ -105,10 +109,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /opt/toolchains/naomi
-          git clone --no-checkout https://github.com/Softdrink117/libnaomi.git "$RUNNER_TEMP/libnaomi"
-          git -C "$RUNNER_TEMP/libnaomi" fetch --depth 1 origin 50ab64dce9643e3f09eb46a62297b6510a1ae630
-          git -C "$RUNNER_TEMP/libnaomi" checkout --detach FETCH_HEAD
-          test "$(git -C "$RUNNER_TEMP/libnaomi" rev-parse HEAD)" = "50ab64dce9643e3f09eb46a62297b6510a1ae630"
           cp -a "$RUNNER_TEMP/libnaomi/setup/." /opt/toolchains/naomi/
           # libnaomi embeds a small ARM7 AICA firmware image in libnaomi.a.
           # The game itself is SH-4, but this firmware still needs the pinned
