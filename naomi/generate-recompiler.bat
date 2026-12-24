@@ -26,7 +26,15 @@ if not exist "%SOURCE_ARCHIVE%" (
     echo ERROR: Download moondancer-naomi-sources.zip from the project release and place it here.
     goto :failed
 )
-if not exist "%SOURCE_DIR%\.lindelani-patchset" (
+set "SOURCE_VALID="
+if exist "%SOURCE_DIR%\.lindelani-patchset" if exist "%SOURCE_DIR%\.lindelani-upstream-revision" (
+    findstr /x /c:"edcb1d4a3da8756f5899f7050578bfe8d191c82d" "%SOURCE_DIR%\.lindelani-upstream-revision" >nul && findstr /x /c:"19" "%SOURCE_DIR%\.lindelani-patchset" >nul && set "SOURCE_VALID=1"
+)
+if not defined SOURCE_VALID (
+    if not exist "%SOURCE_ARCHIVE%" (
+        echo ERROR: Download the refreshed moondancer-naomi-sources.zip from the project release and place it here.
+        goto :failed
+    )
     if exist "%SOURCE_DIR%" rmdir /s /q "%SOURCE_DIR%"
     if not exist "%~dp0deps" mkdir "%~dp0deps"
     echo Extracting the pinned, patched MoonDancer source bundle...
