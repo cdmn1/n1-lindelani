@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           python naomi/package-windows-sources.py \
-            naomi/deps/moondancer dist/moondancer-naomi-sources-20261224-v2.zip
+            naomi/deps/moondancer dist/moondancer-naomi-sources-20261224-v3.zip
 
       - name: Configure the headless interpreter with MSVC
         shell: bash
