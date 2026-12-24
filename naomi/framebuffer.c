@@ -16,6 +16,8 @@
  * simple first: a CPU conversion into the uncached software framebuffer.
  * It is a correctness baseline, not the final performance path.
  */
+static int framebuffer_cleared;
+
 static inline uint16_t argb8888_to_rgb0555(uint32_t pixel)
 {
     uint16_t red = (uint16_t)((pixel >> 19) & 0x1F);
@@ -48,7 +50,13 @@ int naomi_present_argb8888(const uint32_t *source,
            source_height <= screen_height / (scale + 1))
         ++scale;
 
-    video_fill_screen(rgb(0, 0, 0));
+    /* The game image dimensions and viewport are fixed after startup. Clear
+     * the framebuffer once to establish black borders; clearing all 640x480
+     * pixels on every frame needlessly doubles uncached VRAM traffic. */
+    if (!framebuffer_cleared) {
+        video_fill_screen(rgb(0, 0, 0));
+        framebuffer_cleared = 1;
+    }
 
     if (scale > 1)
     {
