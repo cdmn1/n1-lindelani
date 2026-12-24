@@ -45,25 +45,25 @@ def download_toolchain(destination: Path, *, repair: bool = False) -> None:
 
     print("Extracting the Windows build environment with the bundled MSYS2 tar...")
     msys_tar = destination / "usr" / "bin" / "tar.exe"
-    if msys_tar.is_file():
-        # Use the archive's own MSYS2 tar rather than Windows' bsdtar. The
-        # archive contains MSYS2 symlinks; Windows tar can silently lose them.
-        subprocess.run(
-            [str(msys_tar), "-xzf", str(archive), "-C", str(destination)],
-            check=True,
-        )
+    shell = destination / "msys2_shell.cmd"
+    if msys_tar.is_file() and shell.is_file():
+        # Run tar inside MSYS2 so its PATH includes gzip and its POSIX path
+        # handling does not mistake a Windows drive letter for a remote host.
+        archive_arg = archive.resolve().as_posix()
+        destination_arg = destination.resolve().as_posix()
+        drive = destination.resolve().drive.rstrip(":").lower()
+        archive_msys = f"/{drive}" + archive_arg[len(destination.resolve().drive):]
+        destination_msys = f"/{drive}" + destination_arg[len(destination.resolve().drive):]
+        command = f'tar -xzf "{archive_msys}" -C "{destination_msys}"'
+        cmd = f'cmd.exe /d /c ""{shell}" -defterm -no-start -ucrt64 -here -c "{command}"'
+        subprocess.run(cmd, cwd=destination.parent.parent, check=True)
     else:
-        # Bootstrap only: on a clean install the bundled tar is not extracted
-        # yet. Use the system tar once, then repeat with MSYS2 tar if available.
+        # Bootstrap only: on a clean install the MSYS2 runtime is not extracted
+        # yet, so use the host tar for the first pass.
         system_tar = shutil.which("tar")
         if not system_tar:
             raise RuntimeError("No tar executable is available to bootstrap the toolchain.")
         subprocess.run([system_tar, "-xzf", str(archive), "-C", str(destination)], check=True)
-        if msys_tar.is_file():
-            subprocess.run(
-                [str(msys_tar), "-xzf", str(archive), "-C", str(destination)],
-                check=True,
-            )
 
     required = [
         destination / "opt" / "toolchains" / "naomi" / "tools" / "date.py",
