@@ -132,41 +132,48 @@ def main() -> int:
             target.write_bytes(data)
 
     # The bundled archive's Python virtualenv may contain absolute paths from
-    # the hosted Windows runner and is not relocatable. Recreate the tiny host
-    # Python entry point locally, using the bundled UCRT64 interpreter.
-    python_exe = toolchain_dir / "ucrt64" / "bin" / "python.exe"
-    if not python_exe.is_file():
-        python_exe = toolchain_dir / "ucrt64" / "bin" / "python3.exe"
-    if not python_exe.is_file():
+    # the hosted Windows runner and is not relocatable. Prefer UCRT64 Python,
+    # but this archive also includes a working MSYS Python under usr/bin.
+    python_candidates = [
+        (toolchain_dir / "ucrt64" / "bin" / "python.exe", "/ucrt64/bin/python.exe"),
+        (toolchain_dir / "ucrt64" / "bin" / "python3.exe", "/ucrt64/bin/python3.exe"),
+        (toolchain_dir / "usr" / "bin" / "python.exe", "/usr/bin/python.exe"),
+        (toolchain_dir / "usr" / "bin" / "python3.exe", "/usr/bin/python3.exe"),
+    ]
+    python_exe = None
+    python_msys_path = None
+    for candidate, msys_path in python_candidates:
+        if candidate.is_file():
+            python_exe = candidate
+            python_msys_path = msys_path
+            break
+    if python_exe is None or python_msys_path is None:
         raise SystemExit(
-            "The bundled UCRT64 Python interpreter is missing. "
-            "Please send the contents of toolchain/msys64/ucrt64/bin."
+            "No bundled MSYS2 Python interpreter was found in ucrt64/bin or usr/bin."
         )
+
+    # MSYS2 expects /tmp to exist when the shell starts. Create its backing
+    # directory from Windows before launching the shell (not from inside it).
+    (toolchain_dir / "tmp").mkdir(parents=True, exist_ok=True)
+
     pyenv_bin = tools_dir / "pyenv" / "bin"
     pyenv_bin.mkdir(parents=True, exist_ok=True)
     python_wrapper = pyenv_bin / "python3"
     python_wrapper.write_text(
         "#!/usr/bin/env bash\\n"
-        'exec /ucrt64/bin/python.exe "$@"\\n',
+        f'exec {python_msys_path} "$@"\\n',
         encoding="utf-8",
         newline="\\n",
     )
-    if python_exe.name == "python3.exe":
-        python_wrapper.write_text(
-            "#!/usr/bin/env bash\\n"
-            'exec /ucrt64/bin/python3.exe "$@"\\n',
-            encoding="utf-8",
-            newline="\\n",
-        )
     python_wrapper.chmod(0o755)
 
-    print("Preparing the local libnaomi Python dependencies...")
+    print(f"Preparing libnaomi Python dependencies with {python_msys_path}...")
     run_msys2(
         shell,
         root,
         "mkdir -p /tmp && "
         "export TMPDIR=/tmp TMP=/tmp TEMP=/tmp && "
-        "python -m pip install --disable-pip-version-check wheel naomiutils netdimmutils",
+        f"{python_msys_path} -m pip install --disable-pip-version-check wheel naomiutils netdimmutils",
     )
 
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
