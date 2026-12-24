@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           python naomi/package-windows-sources.py \
-            naomi/deps/moondancer dist/moondancer-naomi-sources.zip
+            naomi/deps/moondancer dist/moondancer-naomi-sources-20261224-v2.zip
 
       - name: Configure the headless interpreter with MSVC
         shell: bash
@@ -95,7 +95,7 @@ jobs:
         run: |
           test -s naomi/deps/moondancer/build-host/Release/mwalk_headless.exe
           test -s dist/mwalk_recompiler.exe
-          test -s dist/moondancer-naomi-sources.zip
+          test -s dist/moondancer-naomi-sources-20261224-v2.zip
           test -s dist/naomi_packager.exe
           python -m py_compile naomi/build-optimized-image.py
           dist/naomi_packager.exe --help
@@ -111,7 +111,7 @@ jobs:
           tag="naomi-windows-tools"
           headless="naomi/deps/moondancer/build-host/Release/mwalk_headless.exe"
           recompiler="dist/mwalk_recompiler.exe"
-          sources="dist/moondancer-naomi-sources.zip"
+          sources="dist/moondancer-naomi-sources-20261224-v2.zip"
           packager="dist/naomi_packager.exe"
           builder="naomi/build-optimized-image.py"
           buildbat="naomi/build-image.bat"
