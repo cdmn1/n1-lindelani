@@ -160,10 +160,10 @@ def main() -> int:
     pyenv_bin.mkdir(parents=True, exist_ok=True)
     python_wrapper = pyenv_bin / "python3"
     python_wrapper.write_text(
-        "#!/usr/bin/env bash\\n"
-        f'exec {python_msys_path} "$@"\\n',
+        "#!/usr/bin/env bash\n"
+        f'exec {python_msys_path} "$@"\n',
         encoding="utf-8",
-        newline="\\n",
+        newline="\n",
     )
     python_wrapper.chmod(0o755)
 
