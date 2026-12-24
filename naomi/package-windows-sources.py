@@ -9,7 +9,7 @@ import zipfile
 EXCLUDED_DIRS = {".git", "__pycache__", "build", "build-host", ".pytest_cache"}
 EXCLUDED_FILES = {"mwalk.zip", "trace.txt", "generated_game.c"}
 SOURCE_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".s", ".S", ".asm", ".inc", ".ipp", ".inl", ".tpp", ".py", ".cmake", ".txt", ".md", ".json", ".def"}
-SOURCE_NAMES = {"Makefile", "CMakeLists.txt", "LICENSE", "COPYING", "README"}
+SOURCE_NAMES = {"Makefile", "CMakeLists.txt", "LICENSE", "COPYING", "README", "softfloat-macros", "softfloat-specialize"}
 
 
 def main():
@@ -54,6 +54,8 @@ def main():
         assert verification.read("moondancer/.lindelani-upstream-revision").decode().strip() == expected_revision
         assert verification.read("moondancer/.lindelani-patchset").decode().strip() == "19"
         assert "moondancer/third_party/ymfm/ymfm_fm.ipp" in verification.namelist(), "YMFM implementation header is missing from source bundle."
+        assert "moondancer/third_party/musashi/softfloat/softfloat-macros" in verification.namelist(), "Musashi SoftFloat macros are missing from source bundle."
+        assert "moondancer/third_party/musashi/softfloat/softfloat-specialize" in verification.namelist(), "Musashi SoftFloat specialization is missing from source bundle."
     if count < 30:
         raise SystemExit(f"Refusing suspiciously small source archive ({count} files).")
     print(f"Packaged {count} ROM-free source files into {output}")
