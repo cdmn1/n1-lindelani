@@ -22,11 +22,12 @@ if not exist "%RECOMPILER%" (
     goto :failed
 )
 
+if not exist "%SOURCE_ARCHIVE%" (
+    echo ERROR: Download moondancer-naomi-sources.zip from the project release and place it here.
+    goto :failed
+)
 if not exist "%SOURCE_DIR%\.lindelani-patchset" (
-    if not exist "%SOURCE_ARCHIVE%" (
-        echo ERROR: Download moondancer-naomi-sources.zip from the project release and place it here.
-        goto :failed
-    )
+    if exist "%SOURCE_DIR%" rmdir /s /q "%SOURCE_DIR%"
     if not exist "%~dp0deps" mkdir "%~dp0deps"
     echo Extracting the pinned, patched MoonDancer source bundle...
     powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '%SOURCE_ARCHIVE%' -DestinationPath '%~dp0deps' -Force"
@@ -39,7 +40,9 @@ if not exist "%SOURCE_DIR%\.lindelani-upstream-revision" (
 )
 findstr /x /c:"edcb1d4a3da8756f5899f7050578bfe8d191c82d" "%SOURCE_DIR%\.lindelani-upstream-revision" >nul
 if errorlevel 1 (
-    echo ERROR: MoonDancer source revision mismatch.
+    echo ERROR: The downloaded source bundle is outdated or incomplete.
+    echo Expected MoonDancer revision: edcb1d4a3da8756f5899f7050578bfe8d191c82d
+    echo Please download the refreshed moondancer-naomi-sources.zip from the release.
     goto :failed
 )
 findstr /x /c:"19" "%SOURCE_DIR%\.lindelani-patchset" >nul
