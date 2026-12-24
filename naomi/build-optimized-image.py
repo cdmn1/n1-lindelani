@@ -211,6 +211,26 @@ def main() -> int:
     # generated_game.c and all ROM-derived material remain untouched.
     glue = source_dir / "src" / "m68k_glue.c"
     glue_text = glue.read_text(encoding="utf-8")
+    # Ensure this is the pinned MoonDancer CPU glue, not a truncated or wrong file.
+    required_definitions = (
+        "void mw_m68k_init(", "void mw_m68k_reset(",
+        "void mw_m68k_run(", "int64_t mw68k_time(",
+        "uint32_t mw68k_current_pc(",
+    )
+    if not all(symbol in glue_text for symbol in required_definitions):
+        print("Local m68k_glue.c is incomplete; restoring the pinned public MoonDancer source...")
+        url = (
+            "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+            "edcb1d4a3da8756f5899f7050578bfe8d191c82d/src/m68k_glue.c"
+        )
+        request = urllib.request.Request(url, headers={"User-Agent": "n1-lindelani-windows-builder"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            restored = response.read().decode("utf-8")
+        if not all(symbol in restored for symbol in required_definitions):
+            raise RuntimeError("Pinned upstream m68k_glue.c failed its required-symbol check.")
+        glue.write_text(restored, encoding="utf-8", newline="\n")
+        glue_text = restored
+        print("Restored pinned m68k_glue.c; local generated_game.c was not changed.")
     if "LINDELANI_RUNTIME_PROFILE_V1" not in glue_text:
         replacements = [
             (
