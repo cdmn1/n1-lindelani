@@ -288,12 +288,18 @@ static void profile_report(void)
 '''
             ),
         ]
-        for before, after in replacements:
-            if before not in glue_text:
-                raise RuntimeError("Cannot safely install runtime profiler: expected m68k_glue.c anchor is missing: " + before[:90])
-            glue_text = glue_text.replace(before, after, 1)
-        glue.write_text(glue_text, encoding="utf-8", newline="\n")
-        print("Installed runtime recompiler/interpreter profiling in the private local source checkout.")
+        missing_anchors = [before[:90] for before, after in replacements if before not in glue_text]
+        if missing_anchors:
+            # Profiling is diagnostic only; source-layout drift must not
+            # prevent the user's actual ROM-local image from being built.
+            print("WARNING: profiler anchors did not match this m68k_glue.c; continuing without runtime profiling.")
+            for anchor in missing_anchors:
+                print("  unmatched anchor: " + repr(anchor))
+        else:
+            for before, after in replacements:
+                glue_text = glue_text.replace(before, after, 1)
+            glue.write_text(glue_text, encoding="utf-8", newline="\\n")
+            print("Installed runtime recompiler/interpreter profiling in the private local source checkout.")
     else:
         print("Runtime profiling is already installed in the local source checkout.")
 
