@@ -173,7 +173,7 @@ def main() -> int:
         root,
         "mkdir -p /tmp && "
         "export TMPDIR=/tmp TMP=/tmp TEMP=/tmp && "
-        f"{python_msys_path} -m pip install --disable-pip-version-check wheel naomiutils netdimmutils",
+        f"{python_msys_path} -m pip install --disable-pip-version-check --break-system-packages wheel naomiutils netdimmutils",
     )
 
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
