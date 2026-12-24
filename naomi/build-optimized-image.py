@@ -131,10 +131,49 @@ def main() -> int:
                 raise RuntimeError(f"Pinned upstream file was empty: {upstream_name}")
             target.write_bytes(data)
 
+    # The bundled archive's Python virtualenv may contain absolute paths from
+    # the hosted Windows runner and is not relocatable. Recreate the tiny host
+    # Python entry point locally, using the bundled UCRT64 interpreter.
+    python_exe = toolchain_dir / "ucrt64" / "bin" / "python.exe"
+    if not python_exe.is_file():
+        python_exe = toolchain_dir / "ucrt64" / "bin" / "python3.exe"
+    if not python_exe.is_file():
+        raise SystemExit(
+            "The bundled UCRT64 Python interpreter is missing. "
+            "Please send the contents of toolchain/msys64/ucrt64/bin."
+        )
+    pyenv_bin = tools_dir / "pyenv" / "bin"
+    pyenv_bin.mkdir(parents=True, exist_ok=True)
+    python_wrapper = pyenv_bin / "python3"
+    python_wrapper.write_text(
+        "#!/usr/bin/env bash\\n"
+        'exec /ucrt64/bin/python.exe "$@"\\n',
+        encoding="utf-8",
+        newline="\\n",
+    )
+    if python_exe.name == "python3.exe":
+        python_wrapper.write_text(
+            "#!/usr/bin/env bash\\n"
+            'exec /ucrt64/bin/python3.exe "$@"\\n',
+            encoding="utf-8",
+            newline="\\n",
+        )
+
+    print("Preparing the local libnaomi Python dependencies...")
+    run_msys2(
+        shell,
+        root,
+        "mkdir -p /tmp && "
+        "export TMPDIR=/tmp TMP=/tmp TEMP=/tmp && "
+        "python -m pip install --disable-pip-version-check wheel naomiutils netdimmutils",
+    )
+
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
     run_msys2(
         shell,
         root,
+        "mkdir -p /tmp && "
+        "export TMPDIR=/tmp TMP=/tmp TEMP=/tmp && "
         "source /opt/toolchains/naomi/env.sh && "
         "make -j1 CORE=1 core-link",
     )
