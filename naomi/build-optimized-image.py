@@ -22,8 +22,6 @@ RELEASE_ASSET = (
 def download_toolchain(destination: Path, *, repair: bool = False) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     archive = destination.parent / "naomi-windows-toolchain.tar.gz"
-    if repair:
-        archive.unlink(missing_ok=True)
     if not archive.is_file():
         print("Downloading the Windows SH-4 build environment (one-time setup)...")
         request = urllib.request.Request(
