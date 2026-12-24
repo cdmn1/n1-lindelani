@@ -58,6 +58,7 @@ jobs:
           cmake -S naomi/deps/moondancer -B naomi/deps/moondancer/build-host \
             -DMW_BUILD_SDL=OFF \
             -DCMAKE_BUILD_TYPE=Release \
+            -DMW_ENABLE_TRACE=ON \
             -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
 
       - name: Build the Windows trace generator
