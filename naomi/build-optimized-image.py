@@ -60,8 +60,11 @@ def run_msys2(shell: Path, cwd: Path, command: str) -> None:
     if not shell.is_file():
         raise FileNotFoundError(f"MSYS2 launcher is missing: {shell}")
     # Calling the .cmd through cmd.exe preserves MSYS2's relocatable root detection.
-    cmd = f'"{shell}" -defterm -no-start -ucrt64 -here -c "{command}"'
-    subprocess.run(["cmd.exe", "/d", "/s", "/c", cmd], cwd=cwd, check=True)
+    # Pass one raw command line to cmd.exe. Supplying the /c command as a
+    # separate subprocess argument makes Python escape the embedded quotes
+    # (\\") and cmd.exe then treats those backslashes as literal characters.
+    cmd = f'cmd.exe /d /c ""{shell}" -defterm -no-start -ucrt64 -here -c "{command}"'
+    subprocess.run(cmd, cwd=cwd, check=True)
 
 
 def main() -> int:
