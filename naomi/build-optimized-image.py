@@ -60,7 +60,7 @@ def download_toolchain(destination: Path, *, repair: bool = False) -> None:
 
     required = [
         destination / "opt" / "toolchains" / "naomi" / "tools" / "date.py",
-        destination / "opt" / "toolchains" / "naomi" / "sh-elf" / "include" / "string.h",
+        destination / "opt" / "toolchains" / "naomi" / "sh-elf" / "sh-elf" / "include" / "string.h",
         destination / "opt" / "toolchains" / "naomi" / "sh-elf" / "bin" / "sh-elf-gcc.exe",
     ]
     missing = [str(path.relative_to(destination)) for path in required if not path.is_file()]
@@ -119,7 +119,7 @@ def main() -> int:
     # symlinks. Re-extract the full archive using the bundled MSYS2 tar.
     critical_files = [
         toolchain_dir / "opt" / "toolchains" / "naomi" / "tools" / "date.py",
-        toolchain_dir / "opt" / "toolchains" / "naomi" / "sh-elf" / "include" / "string.h",
+        toolchain_dir / "opt" / "toolchains" / "naomi" / "sh-elf" / "sh-elf" / "include" / "string.h",
     ]
     if any(not path.is_file() for path in critical_files):
         print("The extracted toolchain is missing required files; repairing it with MSYS2 tar...")
