@@ -213,7 +213,13 @@ def main() -> int:
         "mkdir -p /tmp && "
         "export TMPDIR=/tmp TMP=/tmp TEMP=/tmp && "
         "source /opt/toolchains/naomi/env.sh && "
-        "make -j1 CORE=1 core-link",
+        # libnaomi's generated linker dependency file can contain Windows
+        # drive-letter paths (C:/...), which GNU make parses as extra rules.
+        # It is only an optimization for relinking on library changes; omit
+        # it for this relocatable Windows/MSYS2 build and preserve all objects.
+        "rm -f build/naomi.d && "
+        "make -j1 CORE=1 core-link; status=$?; "
+        "rm -f build/naomi.d; exit $status",
     )
     core = root / "build" / "naomi.bin"
     if not core.is_file() or core.stat().st_size == 0:
