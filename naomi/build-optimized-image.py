@@ -54,7 +54,7 @@ def download_toolchain(destination: Path, *, repair: bool = False) -> None:
         drive = destination.resolve().drive.rstrip(":").lower()
         archive_msys = f"/{drive}" + archive_arg[len(destination.resolve().drive):]
         destination_msys = f"/{drive}" + destination_arg[len(destination.resolve().drive):]
-        command = f'tar -xzf "{archive_msys}" -C "{destination_msys}"'
+        command = f"tar -xzf {archive_msys} -C {destination_msys}"
         cmd = f'cmd.exe /d /c ""{shell}" -defterm -no-start -ucrt64 -here -c "{command}"'
         subprocess.run(cmd, cwd=destination.parent.parent, check=True)
     else:
