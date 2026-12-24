@@ -206,6 +206,104 @@ def main() -> int:
         f"{python_msys_path} -m pip install --disable-pip-version-check --break-system-packages wheel naomiutils netdimmutils",
     )
 
+    # Add ROM-independent runtime counters to the local Musashi/recompiler glue.
+    # This deliberately patches only the source file in the user's private checkout;
+    # generated_game.c and all ROM-derived material remain untouched.
+    glue = source_dir / "src" / "m68k_glue.c"
+    glue_text = glue.read_text(encoding="utf-8")
+    if "LINDELANI_RUNTIME_PROFILE_V1" not in glue_text:
+        replacements = [
+            (
+                "static int64_t g_cpu_time;\n",
+                """static int64_t g_cpu_time;
+
+/* LINDELANI_RUNTIME_PROFILE_V1: coarse CPU-path counters, no ROM data. */
+static uint64_t g_profile_compiled_calls;
+static uint64_t g_profile_fallback_calls;
+static uint64_t g_profile_compiled_cycles;
+static uint64_t g_profile_fallback_cycles;
+static uint64_t g_profile_report_cycles;
+static uint32_t g_profile_last_miss_pc;
+static void profile_report(void)
+{
+    if (g_profile_report_cycles < 10000000ull)
+        return;
+    g_profile_report_cycles = 0;
+    uint64_t total = g_profile_compiled_cycles + g_profile_fallback_cycles;
+    unsigned pct = total ? (unsigned)((g_profile_compiled_cycles * 100ull) / total) : 0;
+    fprintf(stderr,
+            "LINDELANI PERF: compiled=%llu cycles (%u%%), interpreter=%llu cycles, "
+            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\\n",
+            (unsigned long long)g_profile_compiled_cycles, pct,
+            (unsigned long long)g_profile_fallback_cycles,
+            (unsigned long long)g_profile_compiled_calls,
+            (unsigned long long)g_profile_fallback_calls,
+            g_profile_last_miss_pc, (unsigned)mw_block_count);
+    fflush(stderr);
+}
+"""
+            ),
+            (
+                '        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;\n',
+                '''        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;
+        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\\n",
+                g_use_recomp ? "enabled" : "disabled", (unsigned)mw_block_count);
+'''
+            ),
+            (
+                '        run_musashi(cycles, m);\n        return;\n',
+                '''        g_profile_fallback_cycles += (uint64_t)cycles;
+        g_profile_report_cycles += (uint64_t)cycles;
+        run_musashi(cycles, m);
+        profile_report();
+        return;
+'''
+            ),
+            (
+                '        int ok = mw68k_run_compiled(m, &g_rec, chunk);\n',
+                '''        g_profile_compiled_calls++;
+        int ok = mw68k_run_compiled(m, &g_rec, chunk);
+'''
+            ),
+            (
+                '        g_cpu_time += spent;\n',
+                '''        g_cpu_time += spent;
+        g_profile_compiled_cycles += (uint64_t)spent;
+        g_profile_report_cycles += (uint64_t)spent;
+'''
+            ),
+            (
+                '        if (!ok) {\n            /* Untraced code:',
+                '''        if (!ok) {
+            g_profile_fallback_calls++;
+            g_profile_last_miss_pc = g_rec.pc & 0x00FFFFFFu;
+            g_profile_fallback_cycles += (uint64_t)(remaining > 0 ? remaining : 1);
+            /* Untraced code:'''
+            ),
+            (
+                '            mw68k_from_musashi(&g_rec);\n            return;\n',
+                '''            mw68k_from_musashi(&g_rec);
+            profile_report();
+            return;
+'''
+            ),
+            (
+                '    mw68k_to_musashi(&g_rec);\n}\n',
+                '''    mw68k_to_musashi(&g_rec);
+    profile_report();
+}
+'''
+            ),
+        ]
+        for before, after in replacements:
+            if before not in glue_text:
+                raise RuntimeError("Cannot safely install runtime profiler: expected m68k_glue.c anchor is missing: " + before[:90])
+            glue_text = glue_text.replace(before, after, 1)
+        glue.write_text(glue_text, encoding="utf-8", newline="\\n")
+        print("Installed runtime recompiler/interpreter profiling in the private local source checkout.")
+    else:
+        print("Runtime profiling is already installed in the local source checkout.")
+
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
     run_msys2(
         shell,
