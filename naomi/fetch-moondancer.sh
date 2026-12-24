@@ -5,7 +5,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DEST="$SCRIPT_DIR/deps/moondancer"
 REPO="https://github.com/sergiomanzur/MoonDancer.git"
 REV="edcb1d4a3da8756f5899f7050578bfe8d191c82d"
-PATCHSET_REV=19
+PATCHSET_REV=19 # Keep the packaged Windows source bundle pinned to this exact patchset.
 
 if [ -e "$DEST" ]; then
     echo "Refusing to overwrite existing dependency checkout: $DEST" >&2
