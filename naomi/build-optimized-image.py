@@ -206,38 +206,35 @@ def main() -> int:
         f"{python_msys_path} -m pip install --disable-pip-version-check --break-system-packages wheel naomiutils netdimmutils",
     )
 
-    # Add ROM-independent runtime counters to the local Musashi/recompiler glue.
-    # This deliberately patches only the source file in the user's private checkout;
-    # generated_game.c and all ROM-derived material remain untouched.
+    # Always start from the exact pinned, public CPU glue so profiling cannot
+    # silently miss because a stale/modified local file has different anchors.
+    # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
+    # material remain untouched.
     glue = source_dir / "src" / "m68k_glue.c"
-    glue_text = glue.read_text(encoding="utf-8")
-    # Ensure this is the pinned MoonDancer CPU glue, not a truncated or wrong file.
+    url = (
+        "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+        "edcb1d4a3da8756f5899f7050578bfe8d191c82d/src/m68k_glue.c"
+    )
+    print("Restoring the pinned public m68k_glue.c before installing the profiler...")
+    request = urllib.request.Request(url, headers={"User-Agent": "n1-lindelani-windows-builder"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        glue_text = response.read().decode("utf-8")
     required_definitions = (
         "void mw_m68k_init(", "void mw_m68k_reset(",
         "void mw_m68k_run(", "int64_t mw68k_time(",
         "uint32_t mw68k_current_pc(",
     )
     if not all(symbol in glue_text for symbol in required_definitions):
-        print("Local m68k_glue.c is incomplete; restoring the pinned public MoonDancer source...")
-        url = (
-            "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
-            "edcb1d4a3da8756f5899f7050578bfe8d191c82d/src/m68k_glue.c"
-        )
-        request = urllib.request.Request(url, headers={"User-Agent": "n1-lindelani-windows-builder"})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            restored = response.read().decode("utf-8")
-        if not all(symbol in restored for symbol in required_definitions):
-            raise RuntimeError("Pinned upstream m68k_glue.c failed its required-symbol check.")
-        glue.write_text(restored, encoding="utf-8", newline="\n")
-        glue_text = restored
-        print("Restored pinned m68k_glue.c; local generated_game.c was not changed.")
-    if "LINDELANI_RUNTIME_PROFILE_V1" not in glue_text:
-        replacements = [
-            (
-                "static int64_t g_cpu_time;\n",
-                """static int64_t g_cpu_time;
+        raise RuntimeError("Pinned upstream m68k_glue.c failed its required-symbol check.")
 
-/* LINDELANI_RUNTIME_PROFILE_V1: coarse CPU-path counters, no ROM data. */
+    # Apply each patch once and assert its unique anchor. Any drift is fatal:
+    # never produce another apparently successful but unprofiled BIN.
+    patches = [
+        (
+            "static int64_t g_cpu_time;\n",
+            """static int64_t g_cpu_time;
+
+/* LINDELANI_RUNTIME_PROFILE_V2: ROM-independent CPU-path diagnostics. */
 static uint64_t g_profile_compiled_calls;
 static uint64_t g_profile_fallback_calls;
 static uint64_t g_profile_compiled_cycles;
@@ -262,66 +259,80 @@ static void profile_report(void)
     fflush(stderr);
 }
 """
-            ),
-            (
-                '        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;\n',
-                '''        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;
+        ),
+        (
+            '        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;\n',
+            '''        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;
         fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\\n",
                 g_use_recomp ? "enabled" : "disabled", (unsigned)mw_block_count);
+        fflush(stderr);
 '''
-            ),
-            (
-                '        run_musashi(cycles, m);\n        return;\n',
-                '''        g_profile_fallback_cycles += (uint64_t)cycles;
+        ),
+        (
+            '        run_musashi(cycles, m);\n        return;\n',
+            '''        g_profile_fallback_cycles += (uint64_t)cycles;
         g_profile_report_cycles += (uint64_t)cycles;
         run_musashi(cycles, m);
         profile_report();
         return;
 '''
-            ),
-            (
-                '        int ok = mw68k_run_compiled(m, &g_rec, chunk);\n',
-                '''        g_profile_compiled_calls++;
+        ),
+        (
+            '        int ok = mw68k_run_compiled(m, &g_rec, chunk);\n',
+            '''        g_profile_compiled_calls++;
         int ok = mw68k_run_compiled(m, &g_rec, chunk);
 '''
-            ),
-            (
-                '        g_cpu_time += spent;\n',
-                '''        g_cpu_time += spent;
+        ),
+        (
+            '        g_cpu_time += spent;\n        remaining -= spent;\n',
+            '''        g_cpu_time += spent;
         g_profile_compiled_cycles += (uint64_t)spent;
         g_profile_report_cycles += (uint64_t)spent;
+        remaining -= spent;
 '''
-            ),
-            (
-                '        if (!ok) {\n            /* Untraced code:',
-                '''        if (!ok) {
+        ),
+        (
+            '        if (!ok) {\n            /* Untraced code:',
+            '''        if (!ok) {
             g_profile_fallback_calls++;
             g_profile_last_miss_pc = g_rec.pc & 0x00FFFFFFu;
             g_profile_fallback_cycles += (uint64_t)(remaining > 0 ? remaining : 1);
             /* Untraced code:'''
-            ),
-            (
-                '    mw68k_to_musashi(&g_rec);\n}\n',
-                '''    mw68k_to_musashi(&g_rec);
+        ),
+        (
+            '            mw68k_from_musashi(&g_rec);\n            return;\n',
+            '''            mw68k_from_musashi(&g_rec);
+            profile_report();
+            return;
+'''
+        ),
+        (
+            '    mw68k_to_musashi(&g_rec);\n}\n',
+            '''    mw68k_to_musashi(&g_rec);
     profile_report();
 }
 '''
-            ),
-        ]
-        missing_anchors = [before[:90] for before, after in replacements if before not in glue_text]
-        if missing_anchors:
-            # Profiling is diagnostic only; source-layout drift must not
-            # prevent the user's actual ROM-local image from being built.
-            print("WARNING: profiler anchors did not match this m68k_glue.c; continuing without runtime profiling.")
-            for anchor in missing_anchors:
-                print("  unmatched anchor: " + repr(anchor))
-        else:
-            for before, after in replacements:
-                glue_text = glue_text.replace(before, after, 1)
-            glue.write_text(glue_text, encoding="utf-8", newline="\n")
-            print("Installed runtime recompiler/interpreter profiling in the private local source checkout.")
-    else:
-        print("Runtime profiling is already installed in the local source checkout.")
+        ),
+    ]
+    for anchor, injected in patches:
+        count = glue_text.count(anchor)
+        if count != 1:
+            raise RuntimeError(
+                "Cannot install runtime profiler safely: expected exactly one "
+                f"pinned-source anchor, found {count}: {anchor[:100]!r}"
+            )
+        glue_text = glue_text.replace(anchor, injected, 1)
+
+    if "LINDELANI_RUNTIME_PROFILE_V2" not in glue_text:
+        raise RuntimeError("Runtime profiler marker missing after instrumentation.")
+    if "LINDELANI PERF: recompiler=%s" not in glue_text or "LINDELANI PERF: compiled=%llu" not in glue_text:
+        raise RuntimeError("Runtime profiler output checks failed.")
+    glue.write_text(glue_text, encoding="utf-8", newline="\n")
+    verified = glue.read_text(encoding="utf-8")
+    if "LINDELANI_RUNTIME_PROFILE_V2" not in verified:
+        raise RuntimeError("Runtime profiler verification failed after writing m68k_glue.c.")
+    print("VERIFIED: runtime profiler V2 installed in m68k_glue.c.")
+    print("VERIFIED: recompiler state and compiled/interpreter counters will be emitted to stderr.")
 
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
     run_msys2(
