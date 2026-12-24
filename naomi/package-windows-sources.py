@@ -19,9 +19,16 @@ def main():
     args = parser.parse_args()
     source = args.source.resolve()
     output = args.output.resolve()
+    expected_revision = "edcb1d4a3da8756f5899f7050578bfe8d191c82d"
+    actual_revision = subprocess.check_output(
+        ["git", "-C", str(source), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if actual_revision != expected_revision:
+        raise SystemExit(f"Unexpected MoonDancer revision: {actual_revision}")
     if not (source / ".lindelani-patchset").is_file():
         raise SystemExit("Source checkout is missing the Lindelani patchset marker.")
-    if (source / ".lindelani-patchset").read_text().strip() != "19":
+    patchset = (source / ".lindelani-patchset").read_text().strip()
+    if patchset != "19":
         raise SystemExit("Unexpected Lindelani patchset revision.")
     checker = runpy.run_path(str(Path(__file__).with_name("check-romset.py")))
     rom_names = set(checker["EXPECTED"])
