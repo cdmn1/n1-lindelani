@@ -19,9 +19,11 @@ RELEASE_ASSET = (
 )
 
 
-def download_toolchain(destination: Path) -> None:
+def download_toolchain(destination: Path, *, repair: bool = False) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     archive = destination.parent / "naomi-windows-toolchain.tar.gz"
+    if repair:
+        archive.unlink(missing_ok=True)
     if not archive.is_file():
         print("Downloading the Windows SH-4 build environment (one-time setup)...")
         request = urllib.request.Request(
@@ -38,21 +40,34 @@ def download_toolchain(destination: Path) -> None:
                 output.write(block)
                 received += len(block)
                 if total:
-                    print(f"  {received * 100 // total}% ({received // (1024 * 1024)} MiB)", end="\r")
+                    print(f"  {received * 100 // total}% ({received // (1024 * 1024)} MiB)", end="\\r")
         print()
-    print("Extracting the Windows build environment...")
-    tar = shutil.which("tar")
-    if tar:
-        subprocess.run([tar, "-xzf", str(archive), "-C", str(destination)], check=True)
-    else:
-        import tarfile
-        with tarfile.open(archive, "r:gz") as bundle:
-            root = destination.resolve()
-            for member in bundle.getmembers():
-                target = (root / member.name).resolve()
-                if target != root and root not in target.parents:
-                    raise RuntimeError(f"Unsafe path in toolchain archive: {member.name}")
-            bundle.extractall(destination)
+
+    print("Extracting the Windows build environment with the bundled MSYS2 tar...")
+    msys_tar = destination / "usr" / "bin" / "tar.exe"
+    if not msys_tar.is_file():
+        raise RuntimeError(
+            "The bundled MSYS2 tar executable is missing at usr/bin/tar.exe; "
+            "cannot safely restore the toolchain archive."
+        )
+    # Use the archive's own MSYS2 tar rather than Windows' bsdtar. The archive
+    # contains MSYS2 symlinks; Windows tar can silently lose those links,
+    # including compiler headers and libnaomi support files.
+    subprocess.run(
+        [str(msys_tar), "-xzf", str(archive), "-C", str(destination)],
+        check=True,
+    )
+
+    required = [
+        destination / "opt" / "toolchains" / "naomi" / "tools" / "date.py",
+        destination / "opt" / "toolchains" / "naomi" / "sh-elf" / "include" / "string.h",
+        destination / "opt" / "toolchains" / "naomi" / "sh-elf" / "bin" / "sh-elf-gcc.exe",
+    ]
+    missing = [str(path.relative_to(destination)) for path in required if not path.is_file()]
+    if missing:
+        raise RuntimeError(
+            "Toolchain archive extraction is still incomplete; missing: " + ", ".join(missing)
+        )
     archive.unlink(missing_ok=True)
 
 
@@ -99,6 +114,16 @@ def main() -> int:
         download_toolchain(toolchain_dir)
     if not shell.is_file():
         raise SystemExit("The Windows toolchain archive did not contain msys2_shell.cmd.")
+
+    # Detect files commonly lost when Windows' built-in tar extracts MSYS2
+    # symlinks. Re-extract the full archive using the bundled MSYS2 tar.
+    critical_files = [
+        toolchain_dir / "opt" / "toolchains" / "naomi" / "tools" / "date.py",
+        toolchain_dir / "opt" / "toolchains" / "naomi" / "sh-elf" / "include" / "string.h",
+    ]
+    if any(not path.is_file() for path in critical_files):
+        print("The extracted toolchain is missing required files; repairing it with MSYS2 tar...")
+        download_toolchain(toolchain_dir, repair=True)
 
     # Windows tar implementations can omit regular files from this large
     # MSYS2 archive even when the compiler binaries extract correctly. Verify
