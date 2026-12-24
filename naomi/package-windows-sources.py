@@ -8,7 +8,7 @@ import zipfile
 
 EXCLUDED_DIRS = {".git", "__pycache__", "build", "build-host", ".pytest_cache"}
 EXCLUDED_FILES = {"mwalk.zip", "trace.txt", "generated_game.c"}
-SOURCE_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".s", ".S", ".asm", ".inc", ".py", ".cmake", ".txt", ".md", ".json", ".def"}
+SOURCE_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".s", ".S", ".asm", ".inc", ".ipp", ".inl", ".tpp", ".py", ".cmake", ".txt", ".md", ".json", ".def"}
 SOURCE_NAMES = {"Makefile", "CMakeLists.txt", "LICENSE", "COPYING", "README"}
 
 
