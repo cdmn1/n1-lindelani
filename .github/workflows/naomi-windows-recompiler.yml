@@ -95,7 +95,8 @@ jobs:
         run: |
           test -s naomi/deps/moondancer/build-host/Release/mwalk_headless.exe
           test -s dist/mwalk_recompiler.exe
-          test -s dist/moondancer-naomi-sources-20261224-v2.zip
+          test -s dist/moondancer-naomi-sources-20261224-v3.zip
+          python -c "import zipfile; z=zipfile.ZipFile('dist/moondancer-naomi-sources-20261224-v3.zip'); assert z.read('moondancer/.lindelani-upstream-revision').decode().strip() == 'edcb1d4a3da8756f5899f7050578bfe8d191c82d'; assert z.read('moondancer/.lindelani-patchset').decode().strip() == '19'; print('Verified v3 source archive markers')"
           test -s dist/naomi_packager.exe
           python -m py_compile naomi/build-optimized-image.py
           dist/naomi_packager.exe --help
@@ -111,7 +112,7 @@ jobs:
           tag="naomi-windows-tools"
           headless="naomi/deps/moondancer/build-host/Release/mwalk_headless.exe"
           recompiler="dist/mwalk_recompiler.exe"
-          sources="dist/moondancer-naomi-sources-20261224-v2.zip"
+          sources="dist/moondancer-naomi-sources-20261224-v3.zip"
           packager="dist/naomi_packager.exe"
           builder="naomi/build-optimized-image.py"
           buildbat="naomi/build-image.bat"
