@@ -318,7 +318,7 @@ static void profile_report(void)
         else:
             for before, after in replacements:
                 glue_text = glue_text.replace(before, after, 1)
-            glue.write_text(glue_text, encoding="utf-8", newline="\\n")
+            glue.write_text(glue_text, encoding="utf-8", newline="\n")
             print("Installed runtime recompiler/interpreter profiling in the private local source checkout.")
     else:
         print("Runtime profiling is already installed in the local source checkout.")
