@@ -100,6 +100,24 @@ def main() -> int:
     if not shell.is_file():
         raise SystemExit("The Windows toolchain archive did not contain msys2_shell.cmd.")
 
+    # Some Windows tar implementations do not preserve every file from
+    # large MSYS2 archives consistently. Restore this small, public build rule
+    # from the exact audited libnaomi revision if it is absent.
+    makefile_base = toolchain_dir / "opt" / "toolchains" / "naomi" / "tools" / "Makefile.base"
+    if not makefile_base.is_file():
+        print("Restoring missing libnaomi Makefile.base from the pinned upstream revision...")
+        makefile_base.parent.mkdir(parents=True, exist_ok=True)
+        makefile_url = (
+            "https://raw.githubusercontent.com/Softdrink117/libnaomi/"
+            "50ab64dce9643e3f09eb46a62297b6510a1ae630/Makefile.external.base"
+        )
+        request = urllib.request.Request(
+            makefile_url,
+            headers={"User-Agent": "n1-lindelani-windows-builder"},
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            makefile_base.write_bytes(response.read())
+
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
     run_msys2(
         shell,
