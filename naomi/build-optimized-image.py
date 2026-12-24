@@ -281,13 +281,6 @@ static void profile_report(void)
             /* Untraced code:'''
             ),
             (
-                'mw68k_from_musashi(&g_rec);\n            return;\n',
-                '''            mw68k_from_musashi(&g_rec);
-            profile_report();
-            return;
-'''
-            ),
-            (
                 '    mw68k_to_musashi(&g_rec);\n}\n',
                 '''    mw68k_to_musashi(&g_rec);
     profile_report();
