@@ -21,43 +21,31 @@ if not exist "%RECOMPILER%" (
     echo ERROR: Download mwalk_recompiler.exe from the project release and place it here.
     goto :failed
 )
-
 if not exist "%SOURCE_ARCHIVE%" (
-    echo ERROR: Download moondancer-naomi-sources.zip from the project release and place it here.
+    echo ERROR: Missing moondancer-naomi-sources-20261224-v3.zip.
+    echo Download the v3 source bundle from the project release.
     goto :failed
 )
+
+echo Checking source archive markers...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead('%SOURCE_ARCHIVE%'); try { $r=$z.GetEntry('moondancer/.lindelani-upstream-revision'); $p=$z.GetEntry('moondancer/.lindelani-patchset'); if (!$r -or !$p) { throw 'The ZIP is missing one or both pinned source markers.' }; $sr=[IO.StreamReader]::new($r.Open()); $rv=$sr.ReadToEnd().Trim(); $sr.Dispose(); $sp=[IO.StreamReader]::new($p.Open()); $pv=$sp.ReadToEnd().Trim(); $sp.Dispose(); if ($rv -ne 'edcb1d4a3da8756f5899f7050578bfe8d191c82d') { throw ('Wrong upstream revision in ZIP: ' + $rv) }; if ($pv -ne '19') { throw ('Wrong patchset in ZIP: ' + $pv) }; Write-Host 'Archive markers verified: pinned revision, patchset 19.' } finally { $z.Dispose() }"
+if errorlevel 1 goto :failed
+
 set "SOURCE_VALID="
 if exist "%SOURCE_DIR%\.lindelani-patchset" if exist "%SOURCE_DIR%\.lindelani-upstream-revision" (
-    findstr /x /c:"edcb1d4a3da8756f5899f7050578bfe8d191c82d" "%SOURCE_DIR%\.lindelani-upstream-revision" >nul && findstr /x /c:"19" "%SOURCE_DIR%\.lindelani-patchset" >nul && set "SOURCE_VALID=1"
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$r=(Get-Content -Raw -LiteralPath '%SOURCE_DIR%\.lindelani-upstream-revision').Trim(); $p=(Get-Content -Raw -LiteralPath '%SOURCE_DIR%\.lindelani-patchset').Trim(); if ($r -eq 'edcb1d4a3da8756f5899f7050578bfe8d191c82d' -and $p -eq '19') { exit 0 } else { exit 1 }"
+    if not errorlevel 1 set "SOURCE_VALID=1"
 )
 if not defined SOURCE_VALID (
-    if not exist "%SOURCE_ARCHIVE%" (
-        echo ERROR: Download the refreshed moondancer-naomi-sources.zip from the project release and place it here.
-        goto :failed
-    )
     if exist "%SOURCE_DIR%" rmdir /s /q "%SOURCE_DIR%"
     if not exist "%~dp0deps" mkdir "%~dp0deps"
-    echo Extracting the pinned, patched MoonDancer source bundle...
+    echo Extracting the verified MoonDancer source bundle...
     powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '%SOURCE_ARCHIVE%' -DestinationPath '%~dp0deps' -Force"
     if errorlevel 1 goto :failed
 )
 
-if not exist "%SOURCE_DIR%\.lindelani-upstream-revision" (
-    echo ERROR: Source bundle is missing its pinned revision marker.
-    goto :failed
-)
-findstr /x /c:"edcb1d4a3da8756f5899f7050578bfe8d191c82d" "%SOURCE_DIR%\.lindelani-upstream-revision" >nul
-if errorlevel 1 (
-    echo ERROR: The downloaded source bundle is outdated or incomplete.
-    echo Expected MoonDancer revision: edcb1d4a3da8756f5899f7050578bfe8d191c82d
-    echo Please download the refreshed moondancer-naomi-sources.zip from the release.
-    goto :failed
-)
-findstr /x /c:"19" "%SOURCE_DIR%\.lindelani-patchset" >nul
-if errorlevel 1 (
-    echo ERROR: MoonDancer patchset mismatch.
-    goto :failed
-)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$r=(Get-Content -Raw -LiteralPath '%SOURCE_DIR%\.lindelani-upstream-revision').Trim(); $p=(Get-Content -Raw -LiteralPath '%SOURCE_DIR%\.lindelani-patchset').Trim(); if ($r -ne 'edcb1d4a3da8756f5899f7050578bfe8d191c82d') { Write-Host ('ERROR: Extracted revision is: ' + $r); exit 1 }; if ($p -ne '19') { Write-Host ('ERROR: Extracted patchset is: ' + $p); exit 1 }; Write-Host 'Extracted source markers verified.'"
+if errorlevel 1 goto :failed
 
 echo.
 echo This step reads your local mwalk.zip and generates ROM-derived C code locally.
