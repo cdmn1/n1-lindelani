@@ -9,7 +9,7 @@ import zipfile
 EXCLUDED_DIRS = {".git", "__pycache__", "build", "build-host", ".pytest_cache"}
 EXCLUDED_FILES = {"mwalk.zip", "trace.txt", "generated_game.c"}
 SOURCE_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".s", ".S", ".asm", ".inc", ".py", ".cmake", ".txt", ".md", ".json", ".def"}
-SOURCE_NAMES = {"Makefile", "CMakeLists.txt", "LICENSE", "COPYING", "README", ".lindelani-patchset"}
+SOURCE_NAMES = {"Makefile", "CMakeLists.txt", "LICENSE", "COPYING", "README"}
 
 
 def main():
@@ -48,7 +48,11 @@ def main():
             archive.write(path, Path("moondancer") / relative)
             count += 1
         archive.writestr("moondancer/.lindelani-upstream-revision",
-                         "edcb1d4a3da8756f5899f7050578bfe8d191c82d\n")
+                         "edcb1d4a3da8756f5899f7050578bfe8d191c82d\\n")
+        archive.writestr("moondancer/.lindelani-patchset", "19\\n")
+        # Verify the exact markers from the completed ZIP, not just the checkout.
+        assert archive.read("moondancer/.lindelani-upstream-revision").decode().strip() == expected_revision
+        assert archive.read("moondancer/.lindelani-patchset").decode().strip() == "19"
     if count < 30:
         raise SystemExit(f"Refusing suspiciously small source archive ({count} files).")
     print(f"Packaged {count} ROM-free source files into {output}")
