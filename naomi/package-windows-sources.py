@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import runpy
+import subprocess
 import zipfile
 
 EXCLUDED_DIRS = {".git", "__pycache__", "build", "build-host", ".pytest_cache"}
