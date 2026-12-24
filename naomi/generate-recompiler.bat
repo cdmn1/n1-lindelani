@@ -7,7 +7,7 @@ set "ROM_DIR=%~dp0roms\moonwalker"
 set "SOURCE_DIR=%~dp0deps\moondancer"
 set "HEADLESS=%~dp0mwalk_headless.exe"
 set "RECOMPILER=%~dp0mwalk_recompiler.exe"
-set "SOURCE_ARCHIVE=%~dp0moondancer-naomi-sources-20261224-v2.zip"
+set "SOURCE_ARCHIVE=%~dp0moondancer-naomi-sources-20261224-v3.zip"
 
 if not exist "%ROM_ZIP%" (
     echo ERROR: Place your own mwalk.zip beside this batch file.
