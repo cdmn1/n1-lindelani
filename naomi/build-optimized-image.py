@@ -45,18 +45,25 @@ def download_toolchain(destination: Path, *, repair: bool = False) -> None:
 
     print("Extracting the Windows build environment with the bundled MSYS2 tar...")
     msys_tar = destination / "usr" / "bin" / "tar.exe"
-    if not msys_tar.is_file():
-        raise RuntimeError(
-            "The bundled MSYS2 tar executable is missing at usr/bin/tar.exe; "
-            "cannot safely restore the toolchain archive."
+    if msys_tar.is_file():
+        # Use the archive's own MSYS2 tar rather than Windows' bsdtar. The
+        # archive contains MSYS2 symlinks; Windows tar can silently lose them.
+        subprocess.run(
+            [str(msys_tar), "-xzf", str(archive), "-C", str(destination)],
+            check=True,
         )
-    # Use the archive's own MSYS2 tar rather than Windows' bsdtar. The archive
-    # contains MSYS2 symlinks; Windows tar can silently lose those links,
-    # including compiler headers and libnaomi support files.
-    subprocess.run(
-        [str(msys_tar), "-xzf", str(archive), "-C", str(destination)],
-        check=True,
-    )
+    else:
+        # Bootstrap only: on a clean install the bundled tar is not extracted
+        # yet. Use the system tar once, then repeat with MSYS2 tar if available.
+        system_tar = shutil.which("tar")
+        if not system_tar:
+            raise RuntimeError("No tar executable is available to bootstrap the toolchain.")
+        subprocess.run([system_tar, "-xzf", str(archive), "-C", str(destination)], check=True)
+        if msys_tar.is_file():
+            subprocess.run(
+                [str(msys_tar), "-xzf", str(archive), "-C", str(destination)],
+                check=True,
+            )
 
     required = [
         destination / "opt" / "toolchains" / "naomi" / "tools" / "date.py",
