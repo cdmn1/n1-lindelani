@@ -53,6 +53,7 @@ def main():
     with zipfile.ZipFile(output, "r") as verification:
         assert verification.read("moondancer/.lindelani-upstream-revision").decode().strip() == expected_revision
         assert verification.read("moondancer/.lindelani-patchset").decode().strip() == "19"
+        assert "moondancer/third_party/ymfm/ymfm_fm.ipp" in verification.namelist(), "YMFM implementation header is missing from source bundle."
     if count < 30:
         raise SystemExit(f"Refusing suspiciously small source archive ({count} files).")
     print(f"Packaged {count} ROM-free source files into {output}")
