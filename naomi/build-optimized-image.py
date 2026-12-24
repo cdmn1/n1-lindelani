@@ -158,6 +158,7 @@ def main() -> int:
             encoding="utf-8",
             newline="\\n",
         )
+    python_wrapper.chmod(0o755)
 
     print("Preparing the local libnaomi Python dependencies...")
     run_msys2(
