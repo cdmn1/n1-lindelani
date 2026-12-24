@@ -48,11 +48,11 @@ def main():
             archive.write(path, Path("moondancer") / relative)
             count += 1
         archive.writestr("moondancer/.lindelani-upstream-revision",
-                         "edcb1d4a3da8756f5899f7050578bfe8d191c82d\\n")
-        archive.writestr("moondancer/.lindelani-patchset", "19\\n")
-        # Verify the exact markers from the completed ZIP, not just the checkout.
-        assert archive.read("moondancer/.lindelani-upstream-revision").decode().strip() == expected_revision
-        assert archive.read("moondancer/.lindelani-patchset").decode().strip() == "19"
+                         "edcb1d4a3da8756f5899f7050578bfe8d191c82d\n")
+        archive.writestr("moondancer/.lindelani-patchset", "19\n")
+    with zipfile.ZipFile(output, "r") as verification:
+        assert verification.read("moondancer/.lindelani-upstream-revision").decode().strip() == expected_revision
+        assert verification.read("moondancer/.lindelani-patchset").decode().strip() == "19"
     if count < 30:
         raise SystemExit(f"Refusing suspiciously small source archive ({count} files).")
     print(f"Packaged {count} ROM-free source files into {output}")
