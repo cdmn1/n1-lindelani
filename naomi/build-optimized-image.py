@@ -264,6 +264,157 @@ def main() -> int:
         raise RuntimeError("Tile pixel cache installation verification failed.")
     print("VERIFIED: decoded 8x8 tile-pixel cache installed (2 MiB, with safe fallback).")
 
+    # Split the renderer's fixed per-frame cost into clear/setup, tile/text,
+    # VDP and sprite phases. This is diagnostic only; it does not change
+    # rendering order or touch ROM-derived data.
+    if "LINDELANI_RENDERER_BREAKDOWN_V1" not in video_text:
+        include_anchor = "#include <string.h>\\n"
+        if video_text.count(include_anchor) != 1:
+            raise RuntimeError("Cannot instrument renderer: video.c include anchor changed.")
+        video_text = video_text.replace(
+            include_anchor,
+            include_anchor + "#include <sys/time.h>\\n",
+            1
+        )
+        state_anchor = "static uint8_t *tile_pixel_cache;\\n"
+        state_replacement = state_anchor + """/* LINDELANI_RENDERER_BREAKDOWN_V1 */
+static unsigned int renderer_prep_us, renderer_tile_us;
+static unsigned int renderer_vdp_us, renderer_sprite_us;
+
+static unsigned long long renderer_clock_us(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, 0);
+    return (unsigned long long)tv.tv_sec * 1000000ull +
+           (unsigned long long)tv.tv_usec;
+}
+
+void naomi_renderer_breakdown_update(unsigned int prep_us,
+                                     unsigned int tile_us,
+                                     unsigned int vdp_us,
+                                     unsigned int sprite_us)
+{
+    renderer_prep_us = prep_us;
+    renderer_tile_us = tile_us;
+    renderer_vdp_us = vdp_us;
+    renderer_sprite_us = sprite_us;
+}
+"""
+        if video_text.count(state_anchor) != 1:
+            raise RuntimeError("Cannot instrument renderer: tile cache state anchor changed.")
+        video_text = video_text.replace(state_anchor, state_replacement, 1)
+
+        frame_anchor = """uint32_t *s18_render_frame(s18_t *m)
+{
+    int layer_mask = 0x1F;
+    latch_t latch;
+    read_latches(m, &latch);
+    memset(g_pri, 0, sizeof(g_pri));
+    for (int i = 0; i < m->view_w * S18_SCREEN_H; i++)
+        g_frame[i] = 0xFF000000u;
+"""
+        frame_replacement = """uint32_t *s18_render_frame(s18_t *m)
+{
+    int layer_mask = 0x1F;
+    latch_t latch;
+    unsigned long long phase_start_us = renderer_clock_us();
+    unsigned int prep_us, tile_us = 0, vdp_us = 0, sprite_us = 0;
+    read_latches(m, &latch);
+    memset(g_pri, 0, sizeof(g_pri));
+    for (int i = 0; i < m->view_w * S18_SCREEN_H; i++)
+        g_frame[i] = 0xFF000000u;
+    prep_us = (unsigned int)(renderer_clock_us() - phase_start_us);
+"""
+        if video_text.count(frame_anchor) != 1:
+            raise RuntimeError("Cannot instrument renderer: frame setup anchor changed.")
+        video_text = video_text.replace(frame_anchor, frame_replacement, 1)
+
+        replacements = [
+("""            if (layer_mask & 1) {
+                draw_tile_line(m, 1, 0, 1, 0, &latch, y);
+                draw_tile_line(m, 1, 1, 1, 0, &latch, y);
+            }
+            vdp_render_line(m, y);""",
+"""            if (layer_mask & 1) {
+                phase_start_us = renderer_clock_us();
+                draw_tile_line(m, 1, 0, 1, 0, &latch, y);
+                draw_tile_line(m, 1, 1, 1, 0, &latch, y);
+                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }
+            phase_start_us = renderer_clock_us();
+            vdp_render_line(m, y);
+            vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);"""),
+("""            if ((layer_mask & 16) && m->vdp_enable && vdplayer == 0)
+                composite_vdp_line(m, y, (uint8_t)vdppri);""",
+"""            if ((layer_mask & 16) && m->vdp_enable && vdplayer == 0) {
+                phase_start_us = renderer_clock_us();
+                composite_vdp_line(m, y, (uint8_t)vdppri);
+                vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }"""),
+("""            if (layer_mask & 1) {
+                draw_tile_line(m, 1, 0, 0, 0x01, &latch, y);
+                draw_tile_line(m, 1, 1, 0, 0x02, &latch, y);
+            }
+            if (m->vdp_enable && vdplayer == 1)
+                composite_vdp_line(m, y, (uint8_t)vdppri);
+
+            draw_tile_line(m, 0, 0, 0, 0x02, &latch, y);
+            draw_tile_line(m, 0, 1, 0, 0x04, &latch, y);
+            if (m->vdp_enable && vdplayer == 2)
+                composite_vdp_line(m, y, (uint8_t)vdppri);
+
+            draw_text_line(m, 0, 0, 0x04, y);
+            draw_text_line(m, 1, 0, 0x08, y);
+            if (m->vdp_enable && vdplayer == 3)
+                composite_vdp_line(m, y, (uint8_t)vdppri);""",
+"""            if (layer_mask & 1) {
+                phase_start_us = renderer_clock_us();
+                draw_tile_line(m, 1, 0, 0, 0x01, &latch, y);
+                draw_tile_line(m, 1, 1, 0, 0x02, &latch, y);
+                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }
+            if (m->vdp_enable && vdplayer == 1) {
+                phase_start_us = renderer_clock_us();
+                composite_vdp_line(m, y, (uint8_t)vdppri);
+                vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }
+
+            phase_start_us = renderer_clock_us();
+            draw_tile_line(m, 0, 0, 0, 0x02, &latch, y);
+            draw_tile_line(m, 0, 1, 0, 0x04, &latch, y);
+            draw_text_line(m, 0, 0, 0x04, y);
+            draw_text_line(m, 1, 0, 0x08, y);
+            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            if (m->vdp_enable && vdplayer == 2) {
+                phase_start_us = renderer_clock_us();
+                composite_vdp_line(m, y, (uint8_t)vdppri);
+                vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }
+            if (m->vdp_enable && vdplayer == 3) {
+                phase_start_us = renderer_clock_us();
+                composite_vdp_line(m, y, (uint8_t)vdppri);
+                vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }"""),
+("""        draw_sprites(m);
+    }
+    return g_frame;""",
+"""        phase_start_us = renderer_clock_us();
+        draw_sprites(m);
+        sprite_us = (unsigned int)(renderer_clock_us() - phase_start_us);
+    }
+    naomi_renderer_breakdown_update(prep_us, tile_us, vdp_us, sprite_us);
+    return g_frame;""")
+        ]
+        for old_block, new_block in replacements:
+            if video_text.count(old_block) != 1:
+                raise RuntimeError("Cannot instrument renderer: a render-phase anchor changed.")
+            video_text = video_text.replace(old_block, new_block, 1)
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    if "LINDELANI_RENDERER_BREAKDOWN_V1" not in verified_video or "naomi_renderer_breakdown_update(prep_us, tile_us, vdp_us, sprite_us)" not in verified_video:
+        raise RuntimeError("Renderer breakdown instrumentation verification failed.")
+    print("VERIFIED: renderer phase timing installed (setup/tile+text/VDP/sprites).")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
