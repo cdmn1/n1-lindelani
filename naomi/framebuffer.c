@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/time.h>
 
 #include <naomi/video.h>
 #include <naomi/timer.h>
@@ -25,6 +26,23 @@ static unsigned int perf_compiled_percent;
 static unsigned int perf_compiled_calls;
 static unsigned int perf_fallback_calls;
 static unsigned int perf_last_miss_pc;
+static unsigned int timing_run_us, timing_audio_us, timing_render_us;
+static unsigned int timing_convert_us, timing_wait_us;
+
+static unsigned long long frame_clock_us(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, 0);
+    return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec;
+}
+
+void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,
+                               unsigned int render_us)
+{
+    timing_run_us = run_us;
+    timing_audio_us = audio_us;
+    timing_render_us = render_us;
+}
 
 /* Called by the 68000 bridge; values are copied for the next video frame. */
 void naomi_perf_update(unsigned int enabled, unsigned int blocks,
@@ -66,6 +84,8 @@ int naomi_present_argb8888(const uint32_t *source,
     unsigned int screen_height = video_height();
     if (!destination || !screen_width || !screen_height)
         return -1;
+
+    unsigned long long convert_start_us = frame_clock_us();
 
     /*
      * The original System 18 viewport is 320x224. On the NAOMI's 640x480
@@ -135,7 +155,9 @@ int naomi_present_argb8888(const uint32_t *source,
         }
     }
 
-    /* Keep the diagnostic in the top border so it does not cover gameplay. */
+    timing_convert_us = (unsigned int)(frame_clock_us() - convert_start_us);
+
+    /* Keep diagnostics in the top border so they do not cover gameplay. */
     if (perf_ready) {
         video_draw_debug_text(
             8, 0, rgb(255, 255, 255),
@@ -146,11 +168,21 @@ int naomi_present_argb8888(const uint32_t *source,
             perf_compiled_calls,
             perf_fallback_calls,
             perf_last_miss_pc);
+        video_draw_debug_text(
+            8, 8, rgb(255, 255, 0),
+            "RUN:%lu AUD:%lu RND:%lu FB:%lu WAIT:%lu us",
+            (unsigned long)timing_run_us,
+            (unsigned long)timing_audio_us,
+            (unsigned long)timing_render_us,
+            (unsigned long)timing_convert_us,
+            (unsigned long)timing_wait_us);
     }
 
+    unsigned long long wait_start_us = frame_clock_us();
     video_display_on_vblank();
     /* libnaomi's default output is 60 Hz; System 18 runs at 57.23 Hz.
      * Add the nominal 807 us period difference after each vblank. */
     timer_wait(807);
+    timing_wait_us = (unsigned int)(frame_clock_us() - wait_start_us);
     return 0;
 }
