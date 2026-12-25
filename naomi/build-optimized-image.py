@@ -255,7 +255,7 @@ static void profile_report(void)
             (unsigned long long)g_profile_fallback_cycles,
             (unsigned long long)g_profile_compiled_calls,
             (unsigned long long)g_profile_fallback_calls,
-            g_profile_last_miss_pc, (unsigned)mw_block_count);
+            (unsigned)g_profile_last_miss_pc, (unsigned)mw_block_count);
     fflush(stderr);
 }
 """
