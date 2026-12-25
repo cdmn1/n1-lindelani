@@ -409,6 +409,95 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("Renderer breakdown instrumentation verification failed.")
     print("VERIFIED: renderer phase timing installed (setup/tile+text/VDP/sprites).")
 
+    # Combine the mutually exclusive priority categories into one scan per
+    # tilemap layer. The previous renderer scanned every x position once for
+    # category 0 and again for category 1, in both opaque and transparent
+    # passes. Each map entry has exactly one category bit, so a combined pass
+    # preserves pixel order and priority marks while halving those scans.
+    if "LINDELANI_COMBINED_TILE_CATEGORY_PASSES_V1" not in video_text:
+        tile_category_anchor = """        if (((entry >> 15) & 1) != (unsigned)category)
+            continue;"""
+        tile_category_replacement = """        unsigned entry_category = (entry >> 15) & 1u;
+        if (category >= 0 && entry_category != (unsigned)category)
+            continue;
+        uint8_t pixel_mark = (mark == 0xFFu)
+            ? (entry_category ? 0x02u : 0x01u) : mark;"""
+        if video_text.count(tile_category_anchor) != 2:
+            raise RuntimeError("Cannot combine tile categories: expected tilemap and text category checks.")
+        video_text = video_text.replace(tile_category_anchor, tile_category_replacement, 1)
+        text_category_replacement = """        unsigned entry_category = (entry >> 15) & 1u;
+        if (category >= 0 && entry_category != (unsigned)category)
+            continue;
+        uint8_t pixel_mark = (mark == 0xFFu)
+            ? (entry_category ? 0x08u : 0x04u) : mark;"""
+        video_text = video_text.replace(tile_category_anchor, text_category_replacement, 1)
+        if video_text.count("g_pri[idx] |= mark;") != 2:
+            raise RuntimeError("Cannot combine tile categories: expected two priority writes.")
+        video_text = video_text.replace("g_pri[idx] |= mark;", "g_pri[idx] |= pixel_mark;", 2)
+
+        call_replacements = [
+            ("""            if (layer_mask & 1) {
+                phase_start_us = renderer_clock_us();
+                draw_tile_line(m, 1, 0, 1, 0, &latch, y);
+                draw_tile_line(m, 1, 1, 1, 0, &latch, y);
+                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }""",
+             """            if (layer_mask & 1) {
+                phase_start_us = renderer_clock_us();
+                draw_tile_line(m, 1, -1, 1, 0, &latch, y);
+                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }"""),
+            ("""            if (layer_mask & 1) {
+                phase_start_us = renderer_clock_us();
+                draw_tile_line(m, 1, 0, 0, 0x01, &latch, y);
+                draw_tile_line(m, 1, 1, 0, 0x02, &latch, y);
+                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }""",
+             """            if (layer_mask & 1) {
+                phase_start_us = renderer_clock_us();
+                draw_tile_line(m, 1, -1, 0, 0xFF, &latch, y);
+                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            }"""),
+            ("""            phase_start_us = renderer_clock_us();
+            draw_tile_line(m, 0, 0, 0, 0x02, &latch, y);
+            draw_tile_line(m, 0, 1, 0, 0x04, &latch, y);
+            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);""",
+             """            phase_start_us = renderer_clock_us();
+            draw_tile_line(m, 0, -1, 0, 0xFF, &latch, y);
+            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);"""),
+            ("""            phase_start_us = renderer_clock_us();
+            draw_text_line(m, 0, 0, 0x04, y);
+            draw_text_line(m, 1, 0, 0x08, y);
+            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);""",
+             """            phase_start_us = renderer_clock_us();
+            draw_text_line(m, -1, 0, 0xFF, y);
+            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);""")
+        ]
+        for old_block, new_block in call_replacements:
+            if video_text.count(old_block) != 1:
+                raise RuntimeError("Cannot combine tile categories: render-call anchor changed.")
+            video_text = video_text.replace(old_block, new_block, 1)
+
+        video_text = video_text.replace(
+            "/* LINDELANI_RENDERER_BREAKDOWN_V1 */",
+            "/* LINDELANI_RENDERER_BREAKDOWN_V1 */\n/* LINDELANI_COMBINED_TILE_CATEGORY_PASSES_V1 */",
+            1
+        )
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
+
+    verified_video = video_source.read_text(encoding="utf-8")
+    required_combined = (
+        "LINDELANI_COMBINED_TILE_CATEGORY_PASSES_V1",
+        "draw_tile_line(m, 1, -1, 1, 0, &latch, y)",
+        "draw_tile_line(m, 1, -1, 0, 0xFF, &latch, y)",
+        "draw_tile_line(m, 0, -1, 0, 0xFF, &latch, y)",
+        "draw_text_line(m, -1, 0, 0xFF, y)",
+        "g_pri[idx] |= pixel_mark;"
+    )
+    if any(token not in verified_video for token in required_combined):
+        raise RuntimeError("Combined tile-category pass installation verification failed.")
+    print("VERIFIED: mutually exclusive tile/text priority categories now share a single scan.")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
