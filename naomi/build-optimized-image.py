@@ -278,9 +278,6 @@ def main() -> int:
         )
         state_anchor = "static uint8_t *tile_pixel_cache;\n"
         state_replacement = state_anchor + """/* LINDELANI_RENDERER_BREAKDOWN_V1 */
-static unsigned int renderer_prep_us, renderer_tile_us;
-static unsigned int renderer_vdp_us, renderer_sprite_us;
-
 static unsigned long long renderer_clock_us(void)
 {
     struct timeval tv;
@@ -289,16 +286,10 @@ static unsigned long long renderer_clock_us(void)
            (unsigned long long)tv.tv_usec;
 }
 
-void naomi_renderer_breakdown_update(unsigned int prep_us,
-                                     unsigned int tile_us,
-                                     unsigned int vdp_us,
-                                     unsigned int sprite_us)
-{
-    renderer_prep_us = prep_us;
-    renderer_tile_us = tile_us;
-    renderer_vdp_us = vdp_us;
-    renderer_sprite_us = sprite_us;
-}
+extern void naomi_renderer_breakdown_update(unsigned int prep_us,
+                                             unsigned int tile_us,
+                                             unsigned int vdp_us,
+                                             unsigned int sprite_us);
 """
         if video_text.count(state_anchor) != 1:
             raise RuntimeError("Cannot instrument renderer: tile cache state anchor changed.")
