@@ -221,8 +221,9 @@ def main() -> int:
             cache_anchor,
             cache_anchor + "/* LINDELANI_TILE_PIXEL_CACHE_V1 */\nstatic uint8_t *tile_pixel_cache;\n", 1
         )
-        init_anchor = "free(b1); free(b2); free(b3);"
-        init_replacement = """free(b1); free(b2); free(b3);
+        init_anchor = "memcpy(tile_rom + s1 + s2, b3, s3);"
+        init_replacement = """memcpy(tile_rom + s1 + s2, b3, s3);
+    free(b1); free(b2); free(b3);
 
     /* Decode all 32,768 immutable 8x8 three-plane tiles into 2 MiB. */
     if (tile_rom_size >= 0xC0000u) {
