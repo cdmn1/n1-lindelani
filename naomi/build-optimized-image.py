@@ -431,8 +431,15 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         uint8_t pixel_mark = (mark == 0xFFu)
             ? (entry_category ? 0x08u : 0x04u) : mark;"""
         video_text = video_text.replace(tile_category_anchor, text_category_replacement, 1)
-        if video_text.count("g_pri[idx] |= mark;") != 2:
-            raise RuntimeError("Cannot combine tile categories: expected two priority writes.")
+        # There are three matching writes in this upstream file: the two
+        # category-aware writes in draw_tile_line()/draw_text_line(), plus
+        # an unrelated VDP write later in the file. Only the first two should
+        # be converted to the category-specific pixel_mark.
+        if video_text.count("g_pri[idx] |= mark;") != 3:
+            raise RuntimeError(
+                "Cannot combine tile categories: expected two tile/text priority writes "
+                "and one unrelated VDP priority write."
+            )
         video_text = video_text.replace("g_pri[idx] |= mark;", "g_pri[idx] |= pixel_mark;", 2)
 
         call_replacements = [
