@@ -10,6 +10,9 @@
  * Returns 0 on success, -1 if the destination framebuffer is unavailable
  * or has an unsupported pixel depth.
  */
+void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,
+                               unsigned int render_us);
+
 int naomi_present_argb8888(const uint32_t *source,
                            unsigned int source_width,
                            unsigned int source_height);
