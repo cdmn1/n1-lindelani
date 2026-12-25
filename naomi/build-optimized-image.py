@@ -235,6 +235,12 @@ def main() -> int:
             """static int64_t g_cpu_time;
 
 /* LINDELANI_RUNTIME_PROFILE_V2: ROM-independent CPU-path diagnostics. */
+extern void naomi_perf_update(unsigned int enabled, unsigned int blocks,
+                              unsigned long long compiled_cycles,
+                              unsigned long long fallback_cycles,
+                              unsigned int compiled_calls,
+                              unsigned int fallback_calls,
+                              unsigned int last_miss_pc);
 static uint64_t g_profile_compiled_calls;
 static uint64_t g_profile_fallback_calls;
 static uint64_t g_profile_compiled_cycles;
@@ -248,6 +254,12 @@ static void profile_report(void)
     g_profile_report_cycles = 0;
     uint64_t total = g_profile_compiled_cycles + g_profile_fallback_cycles;
     unsigned pct = total ? (unsigned)((g_profile_compiled_cycles * 100ull) / total) : 0;
+    naomi_perf_update(g_use_recomp ? 1u : 0u, (unsigned)mw_block_count,
+                      (unsigned long long)g_profile_compiled_cycles,
+                      (unsigned long long)g_profile_fallback_cycles,
+                      (unsigned)g_profile_compiled_calls,
+                      (unsigned)g_profile_fallback_calls,
+                      (unsigned)g_profile_last_miss_pc);
     fprintf(stderr,
             "LINDELANI PERF: compiled=%llu cycles (%u%%), interpreter=%llu cycles, "
             "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\\n",
@@ -266,6 +278,8 @@ static void profile_report(void)
         fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\\n",
                 g_use_recomp ? "enabled" : "disabled", (unsigned)mw_block_count);
         fflush(stderr);
+        naomi_perf_update(g_use_recomp ? 1u : 0u, (unsigned)mw_block_count,
+                          0ull, 0ull, 0u, 0u, 0u);
 '''
         ),
         (
