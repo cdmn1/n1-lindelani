@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/time.h>
 
 #include "audio_bridge.h"
 #include "framebuffer.h"
@@ -27,6 +28,13 @@ static int machine_initialized;
 static int video_initialized;
 static int running;
 static const char *last_error = "System 18 host has not started";
+
+static unsigned long long host_clock_us(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, 0);
+    return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec;
+}
 
 const char *naomi_system18_error(void)
 {
@@ -124,10 +132,19 @@ int naomi_system18_frame(void)
     (void)naomi_jvs_read_inputs(&inputs);
 
     s18_set_inputs(&machine, &inputs);
-    s18_run_frame(&machine);
-    naomi_audio_pump_frame();
 
+    unsigned long long stage_start_us = host_clock_us();
+    s18_run_frame(&machine);
+    unsigned int run_us = (unsigned int)(host_clock_us() - stage_start_us);
+
+    stage_start_us = host_clock_us();
+    naomi_audio_pump_frame();
+    unsigned int audio_us = (unsigned int)(host_clock_us() - stage_start_us);
+
+    stage_start_us = host_clock_us();
     pixels = s18_render_frame(&machine);
+    unsigned int render_us = (unsigned int)(host_clock_us() - stage_start_us);
+    naomi_frame_timing_update(run_us, audio_us, render_us);
     if (!pixels) {
         last_error = "System 18 renderer returned no frame";
         return -1;
