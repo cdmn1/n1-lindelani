@@ -38,12 +38,25 @@ static unsigned int render_window_max_us;
 static unsigned int render_avg_us;
 static unsigned int render_min_us;
 static unsigned int render_max_us;
+static unsigned int renderer_prep_us, renderer_tile_us;
+static unsigned int renderer_vdp_us, renderer_sprite_us;
 
 static unsigned long long frame_clock_us(void)
 {
     struct timeval tv;
     gettimeofday(&tv, 0);
     return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec;
+}
+
+void naomi_renderer_breakdown_update(unsigned int prep_us,
+                                     unsigned int tile_us,
+                                     unsigned int vdp_us,
+                                     unsigned int sprite_us)
+{
+    renderer_prep_us = prep_us;
+    renderer_tile_us = tile_us;
+    renderer_vdp_us = vdp_us;
+    renderer_sprite_us = sprite_us;
 }
 
 void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,
@@ -218,6 +231,13 @@ int naomi_present_argb8888(const uint32_t *source,
             (unsigned long)render_avg_us,
             (unsigned long)render_min_us,
             (unsigned long)render_max_us);
+        video_draw_debug_text(
+            8, 24, rgb(255, 128, 0),
+            "PREP:%lu TILE:%lu VDP:%lu SPR:%lu us",
+            (unsigned long)renderer_prep_us,
+            (unsigned long)renderer_tile_us,
+            (unsigned long)renderer_vdp_us,
+            (unsigned long)renderer_sprite_us);
     }
 
     unsigned long long wait_start_us = frame_clock_us();
