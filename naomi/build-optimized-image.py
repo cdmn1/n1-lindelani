@@ -268,15 +268,15 @@ def main() -> int:
     # VDP and sprite phases. This is diagnostic only; it does not change
     # rendering order or touch ROM-derived data.
     if "LINDELANI_RENDERER_BREAKDOWN_V1" not in video_text:
-        include_anchor = "#include <string.h>\\n"
+        include_anchor = "#include <string.h>\n"
         if video_text.count(include_anchor) != 1:
             raise RuntimeError("Cannot instrument renderer: video.c include anchor changed.")
         video_text = video_text.replace(
             include_anchor,
-            include_anchor + "#include <sys/time.h>\\n",
+            include_anchor + "#include <sys/time.h>\n",
             1
         )
-        state_anchor = "static uint8_t *tile_pixel_cache;\\n"
+        state_anchor = "static uint8_t *tile_pixel_cache;\n"
         state_replacement = state_anchor + """/* LINDELANI_RENDERER_BREAKDOWN_V1 */
 static unsigned int renderer_prep_us, renderer_tile_us;
 static unsigned int renderer_vdp_us, renderer_sprite_us;
@@ -409,7 +409,7 @@ void naomi_renderer_breakdown_update(unsigned int prep_us,
             if video_text.count(old_block) != 1:
                 raise RuntimeError("Cannot instrument renderer: a render-phase anchor changed.")
             video_text = video_text.replace(old_block, new_block, 1)
-        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
     if "LINDELANI_RENDERER_BREAKDOWN_V1" not in verified_video or "naomi_renderer_breakdown_update(prep_us, tile_us, vdp_us, sprite_us)" not in verified_video:
         raise RuntimeError("Renderer breakdown instrumentation verification failed.")
