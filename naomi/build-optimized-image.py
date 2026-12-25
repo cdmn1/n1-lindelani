@@ -382,14 +382,17 @@ void naomi_renderer_breakdown_update(unsigned int prep_us,
             phase_start_us = renderer_clock_us();
             draw_tile_line(m, 0, 0, 0, 0x02, &latch, y);
             draw_tile_line(m, 0, 1, 0, 0x04, &latch, y);
-            draw_text_line(m, 0, 0, 0x04, y);
-            draw_text_line(m, 1, 0, 0x08, y);
             tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
             if (m->vdp_enable && vdplayer == 2) {
                 phase_start_us = renderer_clock_us();
                 composite_vdp_line(m, y, (uint8_t)vdppri);
                 vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
             }
+
+            phase_start_us = renderer_clock_us();
+            draw_text_line(m, 0, 0, 0x04, y);
+            draw_text_line(m, 1, 0, 0x08, y);
+            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
             if (m->vdp_enable && vdplayer == 3) {
                 phase_start_us = renderer_clock_us();
                 composite_vdp_line(m, y, (uint8_t)vdppri);
