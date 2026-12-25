@@ -29,6 +29,16 @@ static unsigned int perf_last_miss_pc;
 static unsigned int timing_run_us, timing_audio_us, timing_render_us;
 static unsigned int timing_convert_us, timing_wait_us;
 
+/* Renderer timing is summarized in 120-frame windows so static and busy
+ * scenes can be compared without relying on a single-frame reading. */
+static unsigned int render_window_frames;
+static unsigned long long render_window_total_us;
+static unsigned int render_window_min_us = 0xFFFFFFFFu;
+static unsigned int render_window_max_us;
+static unsigned int render_avg_us;
+static unsigned int render_min_us;
+static unsigned int render_max_us;
+
 static unsigned long long frame_clock_us(void)
 {
     struct timeval tv;
@@ -42,6 +52,32 @@ void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,
     timing_run_us = run_us;
     timing_audio_us = audio_us;
     timing_render_us = render_us;
+
+    render_window_total_us += render_us;
+    if (render_us < render_window_min_us)
+        render_window_min_us = render_us;
+    if (render_us > render_window_max_us)
+        render_window_max_us = render_us;
+    render_window_frames++;
+
+    if (render_window_frames >= 120u) {
+        render_avg_us = (unsigned int)(render_window_total_us / render_window_frames);
+        render_min_us = render_window_min_us;
+        render_max_us = render_window_max_us;
+        render_window_frames = 0;
+        render_window_total_us = 0;
+        render_window_min_us = 0xFFFFFFFFu;
+        render_window_max_us = 0;
+    } else if (render_window_frames == 1u) {
+        /* Show useful live numbers during the first two seconds after boot. */
+        render_avg_us = render_us;
+        render_min_us = render_us;
+        render_max_us = render_us;
+    } else {
+        render_avg_us = (unsigned int)(render_window_total_us / render_window_frames);
+        render_min_us = render_window_min_us;
+        render_max_us = render_window_max_us;
+    }
 }
 
 /* Called by the 68000 bridge; values are copied for the next video frame. */
@@ -176,6 +212,12 @@ int naomi_present_argb8888(const uint32_t *source,
             (unsigned long)timing_render_us,
             (unsigned long)timing_convert_us,
             (unsigned long)timing_wait_us);
+        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "RND 120f AVG:%lu MIN:%lu MAX:%lu us",
+            (unsigned long)render_avg_us,
+            (unsigned long)render_min_us,
+            (unsigned long)render_max_us);
     }
 
     unsigned long long wait_start_us = frame_clock_us();
