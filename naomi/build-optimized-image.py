@@ -221,7 +221,32 @@ def main() -> int:
             cache_anchor,
             cache_anchor + "/* LINDELANI_TILE_PIXEL_CACHE_V1 */\nstatic uint8_t *tile_pixel_cache;\n", 1
         )
-        init_anchor = """    free(b1); free(b2); free(b3);\n\n    /* System 16B sprite ROMs:"""
+        init_anchor = "free(b1); free(b2); free(b3);"
+        init_replacement = """free(b1); free(b2); free(b3);
+
+    /* Decode all 32,768 immutable 8x8 three-plane tiles into 2 MiB. */
+    if (tile_rom_size >= 0xC0000u) {
+        tile_pixel_cache = (uint8_t *)malloc(0x8000u * 64u);
+        if (tile_pixel_cache) {
+            for (unsigned code = 0; code < 0x8000u; code++) {
+                size_t base = (size_t)code * 8u;
+                for (unsigned y = 0; y < 8u; y++) {
+                    uint8_t p0 = tile_rom[base + y];
+                    uint8_t p1 = tile_rom[0x40000u + base + y];
+                    uint8_t p2 = tile_rom[0x80000u + base + y];
+                    for (unsigned x = 0; x < 8u; x++) {
+                        unsigned bit = 7u - x;
+                        tile_pixel_cache[(size_t)code * 64u + y * 8u + x] =
+                            (uint8_t)((((p2 >> bit) & 1u) << 2) |
+                                      (((p1 >> bit) & 1u) << 1) |
+                                      ((p0 >> bit) & 1u));
+                    }
+                }
+            }
+        }
+    }
+
+    /* System 16B sprite ROMs:"""
         init_replacement = """    free(b1); free(b2); free(b3);\n\n    /* Decode all 32,768 immutable 8x8 three-plane tiles into 2 MiB. */\n    if (tile_rom_size >= 0xC0000u) {\n        tile_pixel_cache = (uint8_t *)malloc(0x8000u * 64u);\n        if (tile_pixel_cache) {\n            for (unsigned code = 0; code < 0x8000u; code++) {\n                size_t base = (size_t)code * 8u;\n                for (unsigned y = 0; y < 8u; y++) {\n                    uint8_t p0 = tile_rom[base + y];\n                    uint8_t p1 = tile_rom[0x40000u + base + y];\n                    uint8_t p2 = tile_rom[0x80000u + base + y];\n                    for (unsigned x = 0; x < 8u; x++) {\n                        unsigned bit = 7u - x;\n                        tile_pixel_cache[(size_t)code * 64u + y * 8u + x] =\n                            (uint8_t)((((p2 >> bit) & 1u) << 2) |\n                                      (((p1 >> bit) & 1u) << 1) |\n                                      ((p0 >> bit) & 1u));\n                    }\n                }\n            }\n        }\n    }\n\n    /* System 16B sprite ROMs:"""
         if video_text.count(init_anchor) != 1:
             raise RuntimeError("Cannot install tile cache: video.c tile ROM initialization anchor changed.")
