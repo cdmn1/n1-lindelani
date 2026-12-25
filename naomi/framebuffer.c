@@ -18,6 +18,33 @@
  */
 static int framebuffer_cleared;
 
+static int perf_ready;
+static unsigned int perf_enabled;
+static unsigned int perf_blocks;
+static unsigned int perf_compiled_percent;
+static unsigned int perf_compiled_calls;
+static unsigned int perf_fallback_calls;
+static unsigned int perf_last_miss_pc;
+
+/* Called by the 68000 bridge; values are copied for the next video frame. */
+void naomi_perf_update(unsigned int enabled, unsigned int blocks,
+                       unsigned long long compiled_cycles,
+                       unsigned long long fallback_cycles,
+                       unsigned int compiled_calls,
+                       unsigned int fallback_calls,
+                       unsigned int last_miss_pc)
+{
+    unsigned long long total = compiled_cycles + fallback_cycles;
+    perf_enabled = enabled;
+    perf_blocks = blocks;
+    perf_compiled_percent = total
+        ? (unsigned int)((compiled_cycles * 100ull) / total) : 0;
+    perf_compiled_calls = compiled_calls;
+    perf_fallback_calls = fallback_calls;
+    perf_last_miss_pc = last_miss_pc;
+    perf_ready = 1;
+}
+
 static inline uint16_t argb8888_to_rgb0555(uint32_t pixel)
 {
     uint16_t red = (uint16_t)((pixel >> 19) & 0x1F);
@@ -106,6 +133,19 @@ int naomi_present_argb8888(const uint32_t *source,
             for (unsigned int x = 0; x < copy_width; ++x)
                 dst[x] = argb8888_to_rgb0555(src[x]);
         }
+    }
+
+    /* Keep the diagnostic in the top border so it does not cover gameplay. */
+    if (perf_ready) {
+        video_draw_debug_text(
+            8, 0, rgb(255, 255, 255),
+            "M68K R:%s B:%u C:%u%% CC:%u FC:%u PC:%06X",
+            perf_enabled ? "ON" : "OFF",
+            perf_blocks,
+            perf_compiled_percent,
+            perf_compiled_calls,
+            perf_fallback_calls,
+            perf_last_miss_pc);
     }
 
     video_display_on_vblank();
