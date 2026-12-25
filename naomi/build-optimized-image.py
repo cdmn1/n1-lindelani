@@ -206,6 +206,42 @@ def main() -> int:
         f"{python_msys_path} -m pip install --disable-pip-version-check --break-system-packages wheel naomiutils netdimmutils",
     )
 
+    # Predecode the System 18 8x8 planar tile graphics once. The original
+    # renderer extracts three bitplanes for every sampled pixel; tile pixels
+    # are immutable after ROM load, so a 2 MiB decoded cache removes that work
+    # from the per-frame hot path. This patch is local to the extracted public
+    # source tree and never touches ROM-derived generated_game.c.
+    video_source = source_dir / "src" / "video.c"
+    video_text = video_source.read_text(encoding="utf-8")
+    if "LINDELANI_TILE_PIXEL_CACHE_V1" not in video_text:
+        cache_anchor = "static size_t tile_rom_size;\\n"
+        if video_text.count(cache_anchor) != 1:
+            raise RuntimeError("Cannot install tile cache: video.c tile ROM declaration changed.")
+        video_text = video_text.replace(
+            cache_anchor,
+            cache_anchor + "/* LINDELANI_TILE_PIXEL_CACHE_V1 */\\nstatic uint8_t *tile_pixel_cache;\\n", 1
+        )
+        init_anchor = """    free(b1); free(b2); free(b3);\\n\\n    /* System 16B sprite ROMs:"""
+        init_replacement = """    free(b1); free(b2); free(b3);\\n\\n    /* Decode all 32,768 immutable 8x8 three-plane tiles into 2 MiB. */\\n    if (tile_rom_size >= 0xC0000u) {\\n        tile_pixel_cache = (uint8_t *)malloc(0x8000u * 64u);\\n        if (tile_pixel_cache) {\\n            for (unsigned code = 0; code < 0x8000u; code++) {\\n                size_t base = (size_t)code * 8u;\\n                for (unsigned y = 0; y < 8u; y++) {\\n                    uint8_t p0 = tile_rom[base + y];\\n                    uint8_t p1 = tile_rom[0x40000u + base + y];\\n                    uint8_t p2 = tile_rom[0x80000u + base + y];\\n                    for (unsigned x = 0; x < 8u; x++) {\\n                        unsigned bit = 7u - x;\\n                        tile_pixel_cache[(size_t)code * 64u + y * 8u + x] =\\n                            (uint8_t)((((p2 >> bit) & 1u) << 2) |\\n                                      (((p1 >> bit) & 1u) << 1) |\\n                                      ((p0 >> bit) & 1u));\\n                    }\\n                }\\n            }\\n        }\\n    }\\n\\n    /* System 16B sprite ROMs:"""
+        if video_text.count(init_anchor) != 1:
+            raise RuntimeError("Cannot install tile cache: video.c tile ROM initialization anchor changed.")
+        video_text = video_text.replace(init_anchor, init_replacement, 1)
+        pen_anchor = """static inline int tile_pen(unsigned code, int x, int y)\\n{\\n    /* gfx_8x8x3_planar: the three bitplanes are three 256 KiB regions;\\n     * each tile is 8 bytes in each plane. */\\n    size_t base = (size_t)(code & 0x7FFF) * 8;\\n    if (!tile_rom || base + 8 > 0x40000)\\n        return 0;\\n    unsigned bit = 7 - (unsigned)x;\\n    unsigned p0 = (tile_rom[base + (unsigned)y] >> bit) & 1;\\n    unsigned p1 = (tile_rom[0x40000 + base + (unsigned)y] >> bit) & 1;\\n    unsigned p2 = (tile_rom[0x80000 + base + (unsigned)y] >> bit) & 1;\\n    return (int)((p2 << 2) | (p1 << 1) | p0);\\n}"""
+        pen_replacement = """static inline int tile_pen(unsigned code, int x, int y)\\n{\\n    code &= 0x7FFFu;\\n    if (tile_pixel_cache)\\n        return tile_pixel_cache[(size_t)code * 64u + (unsigned)y * 8u + (unsigned)x];\\n    /* Safe fallback if the small decoded cache cannot be allocated. */\\n    size_t base = (size_t)code * 8u;\\n    if (!tile_rom || base + 8u > 0x40000u)\\n        return 0;\\n    unsigned bit = 7u - (unsigned)x;\\n    unsigned p0 = (tile_rom[base + (unsigned)y] >> bit) & 1u;\\n    unsigned p1 = (tile_rom[0x40000u + base + (unsigned)y] >> bit) & 1u;\\n    unsigned p2 = (tile_rom[0x80000u + base + (unsigned)y] >> bit) & 1u;\\n    return (int)((p2 << 2) | (p1 << 1) | p0);\\n}"""
+        if video_text.count(pen_anchor) != 1:
+            raise RuntimeError("Cannot install tile cache: video.c tile_pen implementation changed.")
+        video_text = video_text.replace(pen_anchor, pen_replacement, 1)
+        shutdown_anchor = """    free(tile_rom);\\n    free(sprite_rom);\\n    tile_rom = NULL;\\n    sprite_rom = NULL;"""
+        shutdown_replacement = """    free(tile_rom);\\n    free(sprite_rom);\\n    free(tile_pixel_cache);\\n    tile_rom = NULL;\\n    sprite_rom = NULL;\\n    tile_pixel_cache = NULL;"""
+        if video_text.count(shutdown_anchor) != 1:
+            raise RuntimeError("Cannot install tile cache: video.c shutdown anchor changed.")
+        video_text = video_text.replace(shutdown_anchor, shutdown_replacement, 1)
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    if "LINDELANI_TILE_PIXEL_CACHE_V1" not in verified_video or "tile_pixel_cache[(size_t)code * 64u" not in verified_video:
+        raise RuntimeError("Tile pixel cache installation verification failed.")
+    print("VERIFIED: decoded 8x8 tile-pixel cache installed (2 MiB, with safe fallback).")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
