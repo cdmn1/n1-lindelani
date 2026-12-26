@@ -782,7 +782,33 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
 }"""
         video_text = video_text[:span_start] + naomi_loop_v2 + video_text[span_end:]
         video_source.write_text(video_text, encoding="utf-8", newline="\n")
+
+    # The V2 loop replaces the tail of draw_tile_line(). Some previously
+    # distributed scripts could leave the function's final brace missing.
+    # Normalize the boundary unconditionally, including on an already-patched
+    # source tree, before compiling any later static functions.
+    video_text = video_source.read_text(encoding="utf-8")
+    text_function = "\\nstatic void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)"
+    text_pos = video_text.find(text_function)
+    if text_pos < 0:
+        raise RuntimeError("Cannot verify draw_tile_line boundary: draw_text_line declaration missing.")
+    boundary = video_text[:text_pos].rstrip()
+    if not boundary.endswith("}"):
+        video_text = boundary + "\\n}\\n\\n" + video_text[text_pos + 1:]
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+    else:
+        # Ensure the brace belongs to the function, not merely the span loop:
+        # the loop close is indented; the function close is at column zero.
+        last_line = boundary.splitlines()[-1]
+        if last_line.startswith("    }"):
+            video_text = boundary + "\\n}\\n\\n" + video_text[text_pos + 1:]
+            video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+
     verified_video = video_source.read_text(encoding="utf-8")
+    boundary_pos = verified_video.find(text_function)
+    preceding = verified_video[:boundary_pos].rstrip().splitlines()[-1]
+    if preceding != "}":
+        raise RuntimeError("draw_tile_line closing-brace verification failed.")
     required_naomi_span_v2 = (
         "LINDELANI_NAOMI_TILE_SPAN_V2",
         "if (pixel_mark == 0)",
