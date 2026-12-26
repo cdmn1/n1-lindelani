@@ -1559,9 +1559,15 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         vdp_phase_function = """/* LINDELANI_VDP_PHASE_TIMING_V1 */
 static void vdp_render_line(s18_t *m, int y)
 {
+    static unsigned int frame_clear_us, frame_plane_b_us, frame_plane_a_us;
+    static unsigned int frame_sprites_us, frame_merge_us;
     unsigned long long phase_start = renderer_clock_us();
     unsigned int clear_us, plane_b_us = 0, plane_a_us = 0;
     unsigned int sprites_us = 0, merge_us = 0;
+    if (y == 0) {
+        frame_clear_us = frame_plane_b_us = frame_plane_a_us = 0;
+        frame_sprites_us = frame_merge_us = 0;
+    }
     for (int x = 0; x < m->view_w; x++) {
         vdp_line[x] = 0xFFFF;
         vdp_low[x]  = 0xFFFF;
@@ -1570,7 +1576,9 @@ static void vdp_render_line(s18_t *m, int y)
     clear_us = (unsigned int)(renderer_clock_us() - phase_start);
     if (!m->vdp_enable || !(m->vdp_regs[0x01] & 0x40) ||
         (m->vdp_regs[0x00] & 0x01)) {
-        naomi_vdp_phase_update(clear_us, 0, 0, 0, 0);
+        frame_clear_us += clear_us;
+        naomi_vdp_phase_update(frame_clear_us, frame_plane_b_us, frame_plane_a_us,
+                               frame_sprites_us, frame_merge_us);
         return;
     }
 
@@ -1601,7 +1609,13 @@ static void vdp_render_line(s18_t *m, int y)
         vdp_line[x] = pix;
     }
     merge_us = (unsigned int)(renderer_clock_us() - phase_start);
-    naomi_vdp_phase_update(clear_us, plane_b_us, plane_a_us, sprites_us, merge_us);
+    frame_clear_us += clear_us;
+    frame_plane_b_us += plane_b_us;
+    frame_plane_a_us += plane_a_us;
+    frame_sprites_us += sprites_us;
+    frame_merge_us += merge_us;
+    naomi_vdp_phase_update(frame_clear_us, frame_plane_b_us, frame_plane_a_us,
+                           frame_sprites_us, frame_merge_us);
 }
 
 """
