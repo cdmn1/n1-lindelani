@@ -590,6 +590,70 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
         raise RuntimeError("Framebuffer VDP timing split is only partially installed.")
     print("VERIFIED: on-screen VDP drawing/compositing timing split installed.")
 
+    # Add a second-level breakdown inside vdp_render_line(). VP currently
+    # includes line-buffer clearing, both planes, sprites and final priority
+    # merge. Keep rendering order and pixel operations unchanged.
+    if "renderer_vdp_clear_us" not in framebuffer_text:
+        vdp_phase_globals = """static unsigned int renderer_vdp_clear_us, renderer_vdp_b_us;
+static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_merge_us;
+"""
+        fb_state_anchor = "static unsigned int renderer_vdp_plane_us, renderer_vdp_composite_us;\\n"
+        if framebuffer_text.count(fb_state_anchor) != 1:
+            raise RuntimeError("Cannot install VDP phase counters: framebuffer state anchor changed.")
+        framebuffer_text = framebuffer_text.replace(
+            fb_state_anchor, fb_state_anchor + vdp_phase_globals, 1
+        )
+        fb_callback_anchor = """void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,
+                               unsigned int render_us)
+{"""
+        vdp_callback = """void naomi_vdp_phase_update(unsigned int clear_us,
+                              unsigned int plane_b_us,
+                              unsigned int plane_a_us,
+                              unsigned int sprites_us,
+                              unsigned int merge_us)
+{
+    renderer_vdp_clear_us = clear_us;
+    renderer_vdp_b_us = plane_b_us;
+    renderer_vdp_a_us = plane_a_us;
+    renderer_vdp_sprites_us = sprites_us;
+    renderer_vdp_merge_us = merge_us;
+}
+
+"""
+        if framebuffer_text.count(fb_callback_anchor) != 1:
+            raise RuntimeError("Cannot install VDP phase callback: framebuffer function anchor changed.")
+        framebuffer_text = framebuffer_text.replace(fb_callback_anchor, vdp_callback + fb_callback_anchor, 1)
+        overlay_anchor = """            (unsigned long)renderer_vdp_composite_us,
+            (unsigned long)renderer_prep_us,
+            (unsigned long)renderer_tile_us,
+            (unsigned long)renderer_sprite_us);"""
+        overlay_replacement = """            (unsigned long)renderer_vdp_composite_us,
+            (unsigned long)renderer_prep_us,
+            (unsigned long)renderer_tile_us,
+            (unsigned long)renderer_sprite_us);
+        video_draw_debug_text(
+            8, 40, rgb(255, 255, 255),
+            "VC:%lu VB:%lu VA:%lu us",
+            (unsigned long)renderer_vdp_clear_us,
+            (unsigned long)renderer_vdp_b_us,
+            (unsigned long)renderer_vdp_a_us);
+        video_draw_debug_text(
+            8, 48, rgb(255, 255, 255),
+            "VS:%lu VMG:%lu us",
+            (unsigned long)renderer_vdp_sprites_us,
+            (unsigned long)renderer_vdp_merge_us);"""
+        if framebuffer_text.count(overlay_anchor) != 1:
+            raise RuntimeError("Cannot install VDP phase overlay: framebuffer overlay anchor changed.")
+        framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_replacement, 1)
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+    elif not all(token in framebuffer_text for token in (
+        "void naomi_vdp_phase_update(",
+        '"VC:%lu VB:%lu VA:%lu us"',
+        '"VS:%lu VMG:%lu us"',
+    )):
+        raise RuntimeError("Framebuffer VDP phase instrumentation is only partially installed.")
+    print("VERIFIED: VDP line clear, plane B, plane A, sprites and merge timings installed.")
+
     # Combine the mutually exclusive priority categories into one scan per
     # tilemap layer. The previous renderer scanned every x position once for
     # category 0 and again for category 1, in both opaque and transparent
@@ -1484,6 +1548,86 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
     if "LINDELANI_VDP_ROW_BYTES_V1" not in verified_video or "const uint8_t *tile_row = m->vdp_vram + tile_row_addr;" not in verified_video:
         raise RuntimeError("VDP packed-row fast path installation verification failed.")
     print("VERIFIED: VDP plane sampling uses tile spans and a pre-resolved packed tile-row pointer.")
+
+    # Split the VDP scanline routine into its actual hot stages. The renderer
+    # order is unchanged; only gettimeofday measurements are added.
+    if "LINDELANI_VDP_PHASE_TIMING_V1" not in video_text:
+        vdp_start = video_text.find("static void vdp_render_line(s18_t *m, int y)\\n{")
+        vdp_end = video_text.find("\\nstatic void composite_vdp_line", vdp_start)
+        if vdp_start < 0 or vdp_end < 0:
+            raise RuntimeError("Cannot instrument VDP phases: vdp_render_line boundaries changed.")
+        vdp_phase_function = """/* LINDELANI_VDP_PHASE_TIMING_V1 */
+static void vdp_render_line(s18_t *m, int y)
+{
+    unsigned long long phase_start = renderer_clock_us();
+    unsigned int clear_us, plane_b_us = 0, plane_a_us = 0;
+    unsigned int sprites_us = 0, merge_us = 0;
+    for (int x = 0; x < m->view_w; x++) {
+        vdp_line[x] = 0xFFFF;
+        vdp_low[x]  = 0xFFFF;
+        vdp_high[x] = 0xFFFF;
+    }
+    clear_us = (unsigned int)(renderer_clock_us() - phase_start);
+    if (!m->vdp_enable || !(m->vdp_regs[0x01] & 0x40) ||
+        (m->vdp_regs[0x00] & 0x01)) {
+        naomi_vdp_phase_update(clear_us, 0, 0, 0, 0);
+        return;
+    }
+
+    phase_start = renderer_clock_us();
+    vdp_draw_plane_line(m, 1, y);
+    plane_b_us = (unsigned int)(renderer_clock_us() - phase_start);
+
+    phase_start = renderer_clock_us();
+    vdp_draw_plane_line(m, 0, y);
+    plane_a_us = (unsigned int)(renderer_clock_us() - phase_start);
+
+    phase_start = renderer_clock_us();
+    vdp_draw_sprites_line(m, y);
+    sprites_us = (unsigned int)(renderer_clock_us() - phase_start);
+
+    phase_start = renderer_clock_us();
+    /* Composite in 315-5313 priority order:
+     *   Plane B low -> Plane A/W low -> Sprites low
+     *   -> Plane B high -> Plane A/W high -> Sprites high. */
+    for (int x = 0; x < m->view_w; x++) {
+        uint16_t pix = vdp_low[x];
+        if (vdp_spr[x] & 0x40)
+            pix = (uint16_t)(vdp_spr[x] & 0x3F);
+        if (vdp_high[x] != 0xFFFF)
+            pix = vdp_high[x];
+        if (vdp_spr[x] & 0x80)
+            pix = (uint16_t)(vdp_spr[x] & 0x3F);
+        vdp_line[x] = pix;
+    }
+    merge_us = (unsigned int)(renderer_clock_us() - phase_start);
+    naomi_vdp_phase_update(clear_us, plane_b_us, plane_a_us, sprites_us, merge_us);
+}
+
+"""
+        video_text = video_text[:vdp_start] + vdp_phase_function + video_text[vdp_end + 1:]
+        extern_anchor = """extern void naomi_renderer_breakdown_update(unsigned int prep_us,
+                                             unsigned int tile_us,
+                                             unsigned int map_us,
+                                             unsigned int text_us,
+                                             unsigned int vdp_plane_us,
+                                             unsigned int vdp_composite_us,
+                                             unsigned int sprite_us);
+"""
+        extern_replacement = extern_anchor + """extern void naomi_vdp_phase_update(unsigned int clear_us,
+                                  unsigned int plane_b_us,
+                                  unsigned int plane_a_us,
+                                  unsigned int sprites_us,
+                                  unsigned int merge_us);
+"""
+        if video_text.count(extern_anchor) != 1:
+            raise RuntimeError("Cannot declare VDP phase callback: renderer callback declaration changed.")
+        video_text = video_text.replace(extern_anchor, extern_replacement, 1)
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    if "LINDELANI_VDP_PHASE_TIMING_V1" not in verified_video or "naomi_vdp_phase_update(clear_us, plane_b_us, plane_a_us, sprites_us, merge_us)" not in verified_video:
+        raise RuntimeError("VDP phase timing installation verification failed.")
+    print("VERIFIED: VDP line clear, plane B, plane A, sprites and merge timings installed.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
