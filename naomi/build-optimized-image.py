@@ -614,6 +614,75 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("Tilemap entry cache installation verification failed.")
     print("VERIFIED: tilemap entries, decoded tile metadata and tile-row pointers are cached per tile.")
 
+    # The VDP plane renderer also rereads the same name-table word for each
+    # pixel in an 8-pixel tile, and rereads the same packed pixel byte for
+    # each pair of pixels. Cache both within one scanline; VRAM is stable
+    # during this synchronous line render.
+    if "LINDELANI_VDP_MAP_CACHE_V1" not in video_text:
+        vdp_loop_anchor = """    for (int x = 0; x < m->view_w; x++) {
+        int ox = x - m->view_left;
+        unsigned entry, tx, ty;"""
+        vdp_loop_replacement = """    /* LINDELANI_VDP_MAP_CACHE_V1 */
+    unsigned cached_entry_addr = ~0u, cached_entry = 0;
+    unsigned cached_pen_addr = ~0u;
+    uint8_t cached_pen_byte = 0;
+    for (int x = 0; x < m->view_w; x++) {
+        int ox = x - m->view_left;
+        unsigned entry, tx, ty;"""
+        if video_text.count(vdp_loop_anchor) != 1:
+            raise RuntimeError("Cannot install VDP cache: plane-line loop anchor changed.")
+        video_text = video_text.replace(vdp_loop_anchor, vdp_loop_replacement, 1)
+
+        window_anchor = """            entry = vram16(m, base_w + (vcol * win_hsize + hcol) * 2u);"""
+        window_replacement = """            unsigned entry_addr = base_w + (vcol * win_hsize + hcol) * 2u;
+            if (entry_addr != cached_entry_addr) {
+                cached_entry_addr = entry_addr;
+                cached_entry = vram16(m, entry_addr);
+            }
+            entry = cached_entry;"""
+        if video_text.count(window_anchor) != 1:
+            raise RuntimeError("Cannot install VDP cache: window-plane lookup anchor changed.")
+        video_text = video_text.replace(window_anchor, window_replacement, 1)
+
+        plane_anchor = """            entry = vram16(m, base + (vcol * hsize + hcol) * 2u);"""
+        plane_replacement = """            unsigned entry_addr = base + (vcol * hsize + hcol) * 2u;
+            if (entry_addr != cached_entry_addr) {
+                cached_entry_addr = entry_addr;
+                cached_entry = vram16(m, entry_addr);
+            }
+            entry = cached_entry;"""
+        if video_text.count(plane_anchor) != 1:
+            raise RuntimeError("Cannot install VDP cache: plane lookup anchor changed.")
+        video_text = video_text.replace(plane_anchor, plane_replacement, 1)
+
+        pen_anchor = """        int pen = vdp_tile_pen(m, code, (int)cell_tx, (int)cell_ty);"""
+        pen_replacement = """        unsigned pen_addr = (code * 32u + cell_ty * 4u + (cell_tx >> 1)) & 0xFFFFu;
+        if (pen_addr != cached_pen_addr) {
+            cached_pen_addr = pen_addr;
+            cached_pen_byte = m->vdp_vram[pen_addr];
+        }
+        int pen = (cell_tx & 1u) ? (cached_pen_byte & 0x0Fu)
+                                 : (cached_pen_byte >> 4);"""
+        if video_text.count(pen_anchor) !== 1:
+            throw new Error("Cannot install VDP cache: plane pixel-sampling anchor changed.");
+        video_text = video_text.replace(pen_anchor, pen_replacement, 1)
+
+        video_text = video_text.replace(
+            "/* LINDELANI_VDP_MAP_CACHE_V1 */",
+            "/* LINDELANI_VDP_MAP_CACHE_V1 */",
+            1
+        )
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    required_vdp_cache = (
+        "LINDELANI_VDP_MAP_CACHE_V1",
+        "cached_entry = vram16(m, entry_addr)",
+        "cached_pen_byte = m->vdp_vram[pen_addr]",
+    )
+    if any(token not in verified_video for token in required_vdp_cache):
+        raise RuntimeError("VDP cache installation verification failed.")
+    print("VERIFIED: VDP plane entries and packed pixel bytes are cached per scanline.")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
