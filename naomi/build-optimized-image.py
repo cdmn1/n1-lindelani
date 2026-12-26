@@ -1458,11 +1458,15 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
         unsigned yflip = (entry & 0x1000u) ? 1u : 0u;
         unsigned cell_ty = yflip ? 7u - ty : ty;
         uint16_t *target = (entry & 0x8000u) ? vdp_high : vdp_low;
+        /* LINDELANI_VDP_ROW_BYTES_V1: resolve the packed tile row once per span. */
+        unsigned tile_row_addr = (code * 32u + cell_ty * 4u) & 0xFFFFu;
+        const uint8_t *tile_row = m->vdp_vram + tile_row_addr;
         for (unsigned run = 0; run < span; run++) {
             unsigned cell_tx = xflip ? 7u - (tx + run) : tx + run;
-            int pen = vdp_tile_pen(m, code, (int)cell_tx, (int)cell_ty);
+            uint8_t packed = tile_row[cell_tx >> 1];
+            unsigned pen = (cell_tx & 1u) ? (packed & 0x0Fu) : (packed >> 4);
             if (pen != 0)
-                target[x + (int)run] = (uint16_t)((pal_base + (unsigned)pen) & 0x3Fu);
+                target[x + (int)run] = (uint16_t)((pal_base + pen) & 0x3Fu);
         }
         x += (int)span;
     }
@@ -1475,7 +1479,9 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
     verified_video = video_source.read_text(encoding="utf-8")
     if "LINDELANI_VDP_TILE_SPAN_V1" not in verified_video or "for (int x = 0; x < m->view_w;)" not in verified_video:
         raise RuntimeError("VDP tile-span renderer installation verification failed.")
-    print("VERIFIED: VDP plane sampling uses tile-aligned spans with window and scroll boundaries.")
+    if "LINDELANI_VDP_ROW_BYTES_V1" not in verified_video or "const uint8_t *tile_row = m->vdp_vram + tile_row_addr;" not in verified_video:
+        raise RuntimeError("VDP packed-row fast path installation verification failed.")
+    print("VERIFIED: VDP plane sampling uses tile spans and a pre-resolved packed tile-row pointer.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
