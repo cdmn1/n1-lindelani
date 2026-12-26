@@ -524,6 +524,90 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     # complete successfully.
     print("VERIFIED: tile-category patch stage completed.")
 
+    # The NAOMI text plane is an 8x8 tilemap. The upstream renderer scans
+    # every pixel (320 lookups per scanline), even though each text-map entry
+    # covers eight adjacent pixels. Walk native 320px text cells instead,
+    # skip empty cells, and retain the combined mutually-exclusive category
+    # pass installed above. This is especially important on text-only screens.
+    if "LINDELANI_NAOMI_TEXT_SPAN_V1" not in video_text:
+        text_start = video_text.find(
+            "static void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)\\n{"
+        )
+        text_end_marker = "\\n}\\n\\n/* ------------------------------------------------------------------ */\\n/* VDP"
+        text_end = video_text.find(text_end_marker, text_start)
+        if text_start < 0 or text_end < 0:
+            raise RuntimeError("Cannot install NAOMI text spans: draw_text_line boundaries changed.")
+        text_end += len(text_end_marker.split("\\n\\n")[0])
+        text_span_function = """static void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)
+{
+    /* LINDELANI_NAOMI_TEXT_SPAN_V1: one text-map lookup per 8px cell */
+    unsigned ty = (unsigned)y >> 3;
+    unsigned py = (unsigned)y & 7u;
+    for (int x = 0; x < m->view_w;) {
+        int ox = x - m->view_left;
+        if (ox < 0) {
+            x++;
+            continue;
+        }
+        if (ox >= S18_SCREEN_W)
+            break;
+
+        unsigned text_x = (unsigned)ox + 192u;
+        unsigned tx = text_x >> 3;
+        unsigned px = text_x & 7u;
+        unsigned span = 8u - px;
+        unsigned remaining = (unsigned)(m->view_w - x);
+        unsigned screen_remaining = (unsigned)(S18_SCREEN_W - ox);
+        if (span > remaining) span = remaining;
+        if (span > screen_remaining) span = screen_remaining;
+
+        if (tx < 64u) {
+            unsigned entry = text16(m, (ty * 64u + tx) * 2u);
+            if (entry != 0u) {
+                unsigned entry_category = (entry >> 15) & 1u;
+                if (category < 0 || entry_category == (unsigned)category) {
+                    unsigned color = (entry >> 9) & 7u;
+                    unsigned code = ((entry & 0x1FFu) +
+                                     m->tilebank[0] * 1024u) & 0x7FFFu;
+                    const uint8_t *tile_row = tile_pixel_cache
+                        ? tile_pixel_cache + (size_t)code * 64u + py * 8u
+                        : NULL;
+                    const uint32_t *palette = m->palette_rgb + color * 8u;
+                    uint8_t pixel_mark = (mark == 0xFFu)
+                        ? (entry_category ? 0x08u : 0x04u) : mark;
+                    uint32_t *dst_frame = g_frame + y * m->view_w + x;
+                    uint8_t *dst_pri = g_pri + y * m->view_w + x;
+                    for (unsigned run = 0; run < span; run++) {
+                        unsigned pen_x = px + run;
+                        int pen = tile_row ? tile_row[pen_x]
+                            : tile_pen(code, (int)pen_x, (int)py);
+                        if (pen != 0 || opaque) {
+                            *dst_frame = 0xFF000000u | palette[pen];
+                            *dst_pri |= pixel_mark;
+                        }
+                        dst_frame++;
+                        dst_pri++;
+                    }
+                }
+            }
+        }
+        x += (int)span;
+    }
+}"""
+        video_text = video_text[:text_start] + text_span_function + video_text[text_end:]
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+
+    verified_video = video_source.read_text(encoding="utf-8")
+    required_text_span = (
+        "LINDELANI_NAOMI_TEXT_SPAN_V1",
+        "unsigned span = 8u - px;",
+        "unsigned entry = text16(m, (ty * 64u + tx) * 2u);",
+        "draw_text_line(m, -1, 0, 0xFF, y);",
+    )
+    if any(token not in verified_video for token in required_text_span):
+        raise RuntimeError("NAOMI text-span renderer installation verification failed.")
+    print("VERIFIED: NAOMI text renderer skips per-pixel map lookups and empty 8px cells.")
+
     # Cache tilemap lookups and decoded per-entry fields across the eight
     # horizontal pixels of each tile. World-coordinate and reflection logic
     # remain unchanged.
