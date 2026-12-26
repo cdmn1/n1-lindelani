@@ -1639,7 +1639,7 @@ static void vdp_render_line(s18_t *m, int y)
         video_text = video_text.replace(extern_anchor, extern_replacement, 1)
         video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
-    if "LINDELANI_VDP_PHASE_TIMING_V1" not in verified_video or "naomi_vdp_phase_update(clear_us, plane_b_us, plane_a_us, sprites_us, merge_us)" not in verified_video:
+    if "LINDELANI_VDP_PHASE_TIMING_V1" not in verified_video or "naomi_vdp_phase_update(frame_clear_us, frame_plane_b_us, frame_plane_a_us," not in verified_video or "frame_sprites_us, frame_merge_us);" not in verified_video:
         raise RuntimeError("VDP phase timing installation verification failed.")
     print("VERIFIED: VDP line clear, plane B, plane A, sprites and merge timings installed.")
 
