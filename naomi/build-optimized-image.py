@@ -1588,11 +1588,12 @@ static void vdp_render_line(s18_t *m, int y)
         frame_clear_us = frame_plane_b_us = frame_plane_a_us = 0;
         frame_sprites_us = frame_merge_us = 0;
     }
-    for (int x = 0; x < m->view_w; x++) {
-        vdp_line[x] = 0xFFFF;
-        vdp_low[x]  = 0xFFFF;
-        vdp_high[x] = 0xFFFF;
-    }
+    /* LINDELANI_VDP_CLEAR_MEMSET_V1: 0xFF bytes initialise uint16_t
+     * sentinel buffers to 0xFFFF, preserving the original per-pixel values. */
+    size_t clear_bytes = (size_t)m->view_w * sizeof(vdp_line[0]);
+    memset(vdp_line, 0xFF, clear_bytes);
+    memset(vdp_low, 0xFF, clear_bytes);
+    memset(vdp_high, 0xFF, clear_bytes);
     clear_us = (unsigned int)(renderer_clock_us() - phase_start);
     if (!m->vdp_enable || !(m->vdp_regs[0x01] & 0x40) ||
         (m->vdp_regs[0x00] & 0x01)) {
@@ -1661,7 +1662,9 @@ static void vdp_render_line(s18_t *m, int y)
     verified_video = video_source.read_text(encoding="utf-8")
     if "LINDELANI_VDP_PHASE_TIMING_V1" not in verified_video or "naomi_vdp_phase_update(frame_clear_us, frame_plane_b_us, frame_plane_a_us," not in verified_video or "frame_sprites_us, frame_merge_us);" not in verified_video:
         raise RuntimeError("VDP phase timing installation verification failed.")
-    print("VERIFIED: VDP line clear, plane B, plane A, sprites and merge timings installed.")
+    if "LINDELANI_VDP_CLEAR_MEMSET_V1" not in verified_video or "memset(vdp_high, 0xFF, clear_bytes);" not in verified_video:
+        raise RuntimeError("VDP sentinel-buffer clear optimisation verification failed.")
+    print("VERIFIED: VDP sentinel buffers use byte-fill initialisation; VDP phase timings remain installed.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
