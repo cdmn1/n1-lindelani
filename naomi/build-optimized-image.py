@@ -540,72 +540,65 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         text_end += len(text_end_marker.split("\n\n")[0])
         text_span_function = """static void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)
 {
-    /* LINDELANI_NAOMI_TEXT_SPAN_V1: one text-map lookup per 8px cell */
+    /* LINDELANI_NAOMI_TEXT_SPAN_V2: visit only occupied 8px text cells */
     unsigned ty = (unsigned)y >> 3;
     unsigned py = (unsigned)y & 7u;
-    /* Text RAM is stable for the duration of a frame. Each 8x8 text cell
-     * is reused for eight scanlines, so fetch each entry only once per row. */
+    /* Text RAM is stable throughout frame rendering. Build the occupied-cell
+     * list once per 8-scanline text row, then skip empty cells on all 8 lines. */
     static unsigned cached_ty = ~0u;
-    static uint64_t cached_valid = 0;
-    static uint16_t cached_entries[64];
+    static unsigned cached_count = 0;
+    static uint8_t cached_tx[40];
+    static uint16_t cached_entries[40];
     if (cached_ty != ty) {
         cached_ty = ty;
-        cached_valid = 0;
-    }
-    for (int x = 0; x < m->view_w;) {
-        int ox = x - m->view_left;
-        if (ox < 0) {
-            x++;
-            continue;
+        cached_count = 0;
+        for (unsigned tx = 24u; tx < 64u; tx++) {
+            unsigned entry = text16(m, (ty * 64u + tx) * 2u);
+            if (entry != 0u) {
+                unsigned i = cached_count++;
+                cached_tx[i] = (uint8_t)tx;
+                cached_entries[i] = (uint16_t)entry;
+            }
         }
-        if (ox >= S18_SCREEN_W)
-            break;
+    }
 
-        unsigned text_x = (unsigned)ox + 192u;
-        unsigned tx = text_x >> 3;
-        unsigned px = text_x & 7u;
-        unsigned span = 8u - px;
+    for (unsigned i = 0; i < cached_count; i++) {
+        unsigned tx = cached_tx[i];
+        unsigned entry = cached_entries[i];
+        unsigned ox = tx * 8u - 192u;
+        int x = (int)ox + m->view_left;
+        if (x < 0 || x >= m->view_w || ox >= S18_SCREEN_W)
+            continue;
+        unsigned span = 8u;
         unsigned remaining = (unsigned)(m->view_w - x);
         unsigned screen_remaining = (unsigned)(S18_SCREEN_W - ox);
         if (span > remaining) span = remaining;
         if (span > screen_remaining) span = screen_remaining;
 
-        if (tx < 64u) {
-            uint64_t bit = UINT64_C(1) << tx;
-            if (!(cached_valid & bit)) {
-                cached_entries[tx] = text16(m, (ty * 64u + tx) * 2u);
-                cached_valid |= bit;
-            }
-            unsigned entry = cached_entries[tx];
-            if (entry != 0u) {
-                unsigned entry_category = (entry >> 15) & 1u;
-                if (category < 0 || entry_category == (unsigned)category) {
-                    unsigned color = (entry >> 9) & 7u;
-                    unsigned code = ((entry & 0x1FFu) +
-                                     m->tilebank[0] * 1024u) & 0x7FFFu;
-                    const uint8_t *tile_row = tile_pixel_cache
-                        ? tile_pixel_cache + (size_t)code * 64u + py * 8u
-                        : NULL;
-                    const uint32_t *palette = m->palette_rgb + color * 8u;
-                    uint8_t pixel_mark = (mark == 0xFFu)
-                        ? (entry_category ? 0x08u : 0x04u) : mark;
-                    uint32_t *dst_frame = g_frame + y * m->view_w + x;
-                    uint8_t *dst_pri = g_pri + y * m->view_w + x;
-                    for (unsigned run = 0; run < span; run++) {
-                        unsigned pen_x = px + run;
-                        int pen = tile_row ? tile_row[pen_x]
-                            : tile_pen(code, (int)pen_x, (int)py);
-                        if (pen != 0 || opaque) {
-                            *dst_frame = 0xFF000000u | palette[pen];
-                            *dst_pri |= pixel_mark;
-                        }
-                        dst_frame++;
-                        dst_pri++;
-                    }
+        unsigned entry_category = (entry >> 15) & 1u;
+        if (category < 0 || entry_category == (unsigned)category) {
+            unsigned color = (entry >> 9) & 7u;
+            unsigned code = ((entry & 0x1FFu) +
+                             m->tilebank[0] * 1024u) & 0x7FFFu;
+            const uint8_t *tile_row = tile_pixel_cache
+                ? tile_pixel_cache + (size_t)code * 64u + py * 8u
+                : NULL;
+            const uint32_t *palette = m->palette_rgb + color * 8u;
+            uint8_t pixel_mark = (mark == 0xFFu)
+                ? (entry_category ? 0x08u : 0x04u) : mark;
+            uint32_t *dst_frame = g_frame + y * m->view_w + x;
+            uint8_t *dst_pri = g_pri + y * m->view_w + x;
+            for (unsigned run = 0; run < span; run++) {
+                int pen = tile_row ? tile_row[run]
+                    : tile_pen(code, (int)run, (int)py);
+                if (pen != 0 || opaque) {
+                    *dst_frame = 0xFF000000u | palette[pen];
+                    *dst_pri |= pixel_mark;
                 }
+                dst_frame++;
+                dst_pri++;
             }
         }
-        x += (int)span;
     }
 }"""
         video_text = video_text[:text_start] + text_span_function + video_text[text_end:]
@@ -613,9 +606,10 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
 
     verified_video = video_source.read_text(encoding="utf-8")
     required_text_span = (
-        "LINDELANI_NAOMI_TEXT_SPAN_V1",
-        "unsigned span = 8u - px;",
-        "unsigned entry = text16(m, (ty * 64u + tx) * 2u);",
+        "LINDELANI_NAOMI_TEXT_SPAN_V2",
+        "static uint8_t cached_tx[40];",
+        "for (unsigned tx = 24u; tx < 64u; tx++)",
+        "cached_count",
         "draw_text_line(m, -1, 0, 0xFF, y);",
     )
     if any(token not in verified_video for token in required_text_span):
