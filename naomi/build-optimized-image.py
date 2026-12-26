@@ -766,8 +766,8 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     # than once per pixel. Span boundaries stop at tile, window and 16px
     # two-cell vertical-scroll boundaries so hardware sampling is unchanged.
     if "LINDELANI_VDP_TILE_SPAN_V1" not in video_text:
-        vdp_start = video_text.find("static void vdp_draw_plane_line(s18_t *m, int plane, int y)\\n{")
-        vdp_end = video_text.find("\\nstatic void vdp_draw_sprites_line", vdp_start)
+        vdp_start = video_text.find("static void vdp_draw_plane_line(s18_t *m, int plane, int y)\n{")
+        vdp_end = video_text.find("\nstatic void vdp_draw_sprites_line", vdp_start)
         if vdp_start < 0 or vdp_end < 0:
             raise RuntimeError("Cannot install VDP span renderer: plane function boundaries changed.")
         vdp_span_function = """static void vdp_draw_plane_line(s18_t *m, int plane, int y)
@@ -877,7 +877,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
 /* LINDELANI_VDP_TILE_SPAN_V1 */
 """
         video_text = video_text[:vdp_start] + vdp_span_function + video_text[vdp_end:]
-        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
     if "LINDELANI_VDP_TILE_SPAN_V1" not in verified_video or "for (int x = 0; x < m->view_w;)" not in verified_video:
         raise RuntimeError("VDP tile-span renderer installation verification failed.")
