@@ -313,7 +313,8 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
                                              unsigned int tile_us,
                                              unsigned int map_us,
                                              unsigned int text_us,
-                                             unsigned int vdp_us,
+                                             unsigned int vdp_plane_us,
+                                             unsigned int vdp_composite_us,
                                              unsigned int sprite_us);
 """
         if video_text.count(state_anchor) != 1:
@@ -335,7 +336,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     latch_t latch;
     unsigned long long phase_start_us = renderer_clock_us();
     unsigned int prep_us, tile_us = 0, map_us = 0, text_us = 0;
-    unsigned int vdp_us = 0, sprite_us = 0;
+    unsigned int vdp_plane_us = 0, vdp_composite_us = 0, sprite_us = 0;
     read_latches(m, &latch);
     memset(g_pri, 0, sizeof(g_pri));
     for (int i = 0; i < m->view_w * S18_SCREEN_H; i++)
@@ -362,13 +363,13 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             }
             phase_start_us = renderer_clock_us();
             vdp_render_line(m, y);
-            vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);"""),
+            vdp_plane_us += (unsigned int)(renderer_clock_us() - phase_start_us);"""),
 ("""            if ((layer_mask & 16) && m->vdp_enable && vdplayer == 0)
                 composite_vdp_line(m, y, (uint8_t)vdppri);""",
 """            if ((layer_mask & 16) && m->vdp_enable && vdplayer == 0) {
                 phase_start_us = renderer_clock_us();
                 composite_vdp_line(m, y, (uint8_t)vdppri);
-                vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                vdp_composite_us += (unsigned int)(renderer_clock_us() - phase_start_us);
             }"""),
 ("""            if (layer_mask & 1) {
                 draw_tile_line(m, 1, 0, 0, 0x01, &latch, y);
@@ -397,7 +398,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             if (m->vdp_enable && vdplayer == 1) {
                 phase_start_us = renderer_clock_us();
                 composite_vdp_line(m, y, (uint8_t)vdppri);
-                vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                vdp_composite_us += (unsigned int)(renderer_clock_us() - phase_start_us);
             }
 
             phase_start_us = renderer_clock_us();
@@ -409,7 +410,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             if (m->vdp_enable && vdplayer == 2) {
                 phase_start_us = renderer_clock_us();
                 composite_vdp_line(m, y, (uint8_t)vdppri);
-                vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                vdp_composite_us += (unsigned int)(renderer_clock_us() - phase_start_us);
             }
 
             phase_start_us = renderer_clock_us();
@@ -421,7 +422,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             if (m->vdp_enable && vdplayer == 3) {
                 phase_start_us = renderer_clock_us();
                 composite_vdp_line(m, y, (uint8_t)vdppri);
-                vdp_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                vdp_composite_us += (unsigned int)(renderer_clock_us() - phase_start_us);
             }"""),
 ("""        draw_sprites(m);
     }
@@ -430,7 +431,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         draw_sprites(m);
         sprite_us = (unsigned int)(renderer_clock_us() - phase_start_us);
     }
-    naomi_renderer_breakdown_update(prep_us, tile_us, map_us, text_us, vdp_us, sprite_us);
+    naomi_renderer_breakdown_update(prep_us, tile_us, map_us, text_us, vdp_plane_us, vdp_composite_us, sprite_us);
     return g_frame;""")
         ]
         for old_block, new_block in replacements:
@@ -439,9 +440,9 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             video_text = video_text.replace(old_block, new_block, 1)
         video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
-    if "LINDELANI_RENDERER_BREAKDOWN_V1" not in verified_video or "naomi_renderer_breakdown_update(prep_us, tile_us, map_us, text_us, vdp_us, sprite_us)" not in verified_video:
+    if "LINDELANI_RENDERER_BREAKDOWN_V1" not in verified_video or "naomi_renderer_breakdown_update(prep_us, tile_us, map_us, text_us, vdp_plane_us, vdp_composite_us, sprite_us)" not in verified_video:
         raise RuntimeError("Renderer breakdown instrumentation verification failed.")
-    if "map_us += map_elapsed" not in verified_video or "text_us += text_elapsed" not in verified_video:
+    if "map_us += map_elapsed" not in verified_video or "text_us += text_elapsed" not in verified_video or "vdp_plane_us += (unsigned int)(renderer_clock_us() - phase_start_us)" not in verified_video or "vdp_composite_us += (unsigned int)(renderer_clock_us() - phase_start_us)" not in verified_video:
         raise RuntimeError("Renderer map/text split timing verification failed.")
     print("VERIFIED: renderer timing split into tilemap, text, VDP and sprite phases.")
 
@@ -512,6 +513,80 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
     )):
         raise RuntimeError("Framebuffer map/text timing display is only partially installed.")
     print("VERIFIED: on-screen map/text timing display installed.")
+    # Extend the existing map/text diagnostic with separate VDP drawing and
+    # compositing counters. This also upgrades source trees built previously.
+    if "renderer_vdp_plane_us" not in framebuffer_text:
+        old_vdp_globals = "static unsigned int renderer_map_us, renderer_text_us;"
+        new_vdp_globals = old_vdp_globals + "\nstatic unsigned int renderer_vdp_plane_us, renderer_vdp_composite_us;"
+        if framebuffer_text.count(old_vdp_globals) != 1:
+            raise RuntimeError("Cannot install VDP timing split: framebuffer globals changed.")
+        framebuffer_text = framebuffer_text.replace(old_vdp_globals, new_vdp_globals, 1)
+        old_vdp_callback = """void naomi_renderer_breakdown_update(unsigned int prep_us,
+                                     unsigned int tile_us,
+                                     unsigned int map_us,
+                                     unsigned int text_us,
+                                     unsigned int vdp_us,
+                                     unsigned int sprite_us)
+{
+    renderer_prep_us = prep_us;
+    renderer_tile_us = tile_us;
+    renderer_map_us = map_us;
+    renderer_text_us = text_us;
+    renderer_vdp_us = vdp_us;
+    renderer_sprite_us = sprite_us;
+}"""
+        new_vdp_callback = """void naomi_renderer_breakdown_update(unsigned int prep_us,
+                                     unsigned int tile_us,
+                                     unsigned int map_us,
+                                     unsigned int text_us,
+                                     unsigned int vdp_plane_us,
+                                     unsigned int vdp_composite_us,
+                                     unsigned int sprite_us)
+{
+    renderer_prep_us = prep_us;
+    renderer_tile_us = tile_us;
+    renderer_map_us = map_us;
+    renderer_text_us = text_us;
+    renderer_vdp_plane_us = vdp_plane_us;
+    renderer_vdp_composite_us = vdp_composite_us;
+    renderer_sprite_us = sprite_us;
+}"""
+        if framebuffer_text.count(old_vdp_callback) != 1:
+            raise RuntimeError("Cannot install VDP timing split: framebuffer callback changed.")
+        framebuffer_text = framebuffer_text.replace(old_vdp_callback, new_vdp_callback, 1)
+        old_vdp_overlay = """            "MAP:%lu TXT:%lu VDP:%lu us",
+            (unsigned long)renderer_map_us,
+            (unsigned long)renderer_text_us,
+            (unsigned long)renderer_vdp_us);
+        video_draw_debug_text(
+            8, 32, rgb(255, 128, 0),
+            "PREP:%lu TILE:%lu SPR:%lu us",
+            (unsigned long)renderer_prep_us,
+            (unsigned long)renderer_tile_us,
+            (unsigned long)renderer_sprite_us);"""
+        new_vdp_overlay = """            "MAP:%lu TXT:%lu VP:%lu us",
+            (unsigned long)renderer_map_us,
+            (unsigned long)renderer_text_us,
+            (unsigned long)renderer_vdp_plane_us);
+        video_draw_debug_text(
+            8, 32, rgb(255, 128, 0),
+            "VM:%lu PREP:%lu TILE:%lu SPR:%lu us",
+            (unsigned long)renderer_vdp_composite_us,
+            (unsigned long)renderer_prep_us,
+            (unsigned long)renderer_tile_us,
+            (unsigned long)renderer_sprite_us);"""
+        if framebuffer_text.count(old_vdp_overlay) != 1:
+            raise RuntimeError("Cannot install VDP timing split: framebuffer overlay changed.")
+        framebuffer_text = framebuffer_text.replace(old_vdp_overlay, new_vdp_overlay, 1)
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+    elif not all(token in framebuffer_text for token in (
+        "renderer_vdp_plane_us = vdp_plane_us;",
+        "renderer_vdp_composite_us = vdp_composite_us;",
+        '"MAP:%lu TXT:%lu VP:%lu us"',
+        '"VM:%lu PREP:%lu TILE:%lu SPR:%lu us"',
+    )):
+        raise RuntimeError("Framebuffer VDP timing split is only partially installed.")
+    print("VERIFIED: on-screen VDP drawing/compositing timing split installed.")
 
     # Combine the mutually exclusive priority categories into one scan per
     # tilemap layer. The previous renderer scanned every x position once for
