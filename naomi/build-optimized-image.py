@@ -627,10 +627,13 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         if (tx >= 64) continue;
         unsigned entry = text16(m, (unsigned)(ty * 64 + tx) * 2);
         if (entry == 0) continue;
-        if (((entry >> 15) & 1) != (unsigned)category)
+        unsigned entry_category = (entry >> 15) & 1u;
+        if (category >= 0 && entry_category != (unsigned)category)
             continue;
-        unsigned color = (entry >> 9) & 7;
-        unsigned code = (entry & 0x1FF) + m->tilebank[0] * 1024u;
+        uint8_t pixel_mark = (mark == 0xFFu)
+            ? (entry_category ? 0x08u : 0x04u) : mark;
+        unsigned color = (entry >> 9) & 7u;
+        unsigned code = (entry & 0x1FFu) + m->tilebank[0] * 1024u;
         int pen = tile_pen(code, px, py);"""
         text_loop_replacement = """    /* LINDELANI_TEXT_ROW_CACHE_V1 */
     unsigned cached_text_tx = ~0u;
