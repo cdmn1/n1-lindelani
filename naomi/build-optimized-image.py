@@ -658,8 +658,11 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         }
         unsigned entry = cached_text_entry;
         if (entry == 0) continue;
-        if (((entry >> 15) & 1u) != (unsigned)category)
+        unsigned entry_category = (entry >> 15) & 1u;
+        if (category >= 0 && entry_category != (unsigned)category)
             continue;
+        uint8_t pixel_mark = (mark == 0xFFu)
+            ? (entry_category ? 0x08u : 0x04u) : mark;
         unsigned color = cached_text_color;
         int pen = cached_text_row ? cached_text_row[px]
                                   : tile_pen(((entry & 0x1FFu) +
