@@ -647,8 +647,8 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             cached_text_tx = tx;
             cached_text_entry = text16(m, (unsigned)(ty * 64u + tx) * 2u);
             cached_text_color = (cached_text_entry >> 9) & 7u;
-            unsigned code = (cached_text_entry & 0x1FFu) +
-                            m->tilebank[0] * 1024u;
+            unsigned code = ((cached_text_entry & 0x1FFu) +
+                             m->tilebank[0] * 1024u) & 0x7FFFu;
             cached_text_row = tile_pixel_cache
                 ? tile_pixel_cache + (size_t)code * 64u + (size_t)py * 8u
                 : NULL;
@@ -659,8 +659,8 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             continue;
         unsigned color = cached_text_color;
         int pen = cached_text_row ? cached_text_row[px]
-                                  : tile_pen((entry & 0x1FFu) +
-                                             m->tilebank[0] * 1024u,
+                                  : tile_pen(((entry & 0x1FFu) +
+                                              m->tilebank[0] * 1024u) & 0x7FFFu,
                                              (int)px, py);"""
         if video_text.count(text_loop_anchor) != 1:
             raise RuntimeError("Cannot install text-row cache: text renderer anchor changed.")
