@@ -597,7 +597,7 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
         vdp_phase_globals = """static unsigned int renderer_vdp_clear_us, renderer_vdp_b_us;
 static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_merge_us;
 """
-        fb_state_anchor = "static unsigned int renderer_vdp_plane_us, renderer_vdp_composite_us;\\n"
+        fb_state_anchor = "static unsigned int renderer_vdp_plane_us, renderer_vdp_composite_us;\n"
         if framebuffer_text.count(fb_state_anchor) != 1:
             raise RuntimeError("Cannot install VDP phase counters: framebuffer state anchor changed.")
         framebuffer_text = framebuffer_text.replace(
@@ -645,7 +645,7 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         if framebuffer_text.count(overlay_anchor) != 1:
             raise RuntimeError("Cannot install VDP phase overlay: framebuffer overlay anchor changed.")
         framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_replacement, 1)
-        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     elif not all(token in framebuffer_text for token in (
         "void naomi_vdp_phase_update(",
         '"VC:%lu VB:%lu VA:%lu us"',
@@ -1552,8 +1552,8 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
     # Split the VDP scanline routine into its actual hot stages. The renderer
     # order is unchanged; only gettimeofday measurements are added.
     if "LINDELANI_VDP_PHASE_TIMING_V1" not in video_text:
-        vdp_start = video_text.find("static void vdp_render_line(s18_t *m, int y)\\n{")
-        vdp_end = video_text.find("\\nstatic void composite_vdp_line", vdp_start)
+        vdp_start = video_text.find("static void vdp_render_line(s18_t *m, int y)\n{")
+        vdp_end = video_text.find("\nstatic void composite_vdp_line", vdp_start)
         if vdp_start < 0 or vdp_end < 0:
             raise RuntimeError("Cannot instrument VDP phases: vdp_render_line boundaries changed.")
         vdp_phase_function = """/* LINDELANI_VDP_PHASE_TIMING_V1 */
@@ -1623,7 +1623,7 @@ static void vdp_render_line(s18_t *m, int y)
         if video_text.count(extern_anchor) != 1:
             raise RuntimeError("Cannot declare VDP phase callback: renderer callback declaration changed.")
         video_text = video_text.replace(extern_anchor, extern_replacement, 1)
-        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
     if "LINDELANI_VDP_PHASE_TIMING_V1" not in verified_video or "naomi_vdp_phase_update(clear_us, plane_b_us, plane_a_us, sprites_us, merge_us)" not in verified_video:
         raise RuntimeError("VDP phase timing installation verification failed.")
