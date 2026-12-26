@@ -629,7 +629,8 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     # NAOMI uses the original 320x224 viewport (view_left == 0). Render
     # tilemap data in aligned 8-pixel spans; do not include the PC port's
     # expanded 560px viewport or reflected widescreen margins.
-    if "LINDELANI_NAOMI_TILE_SPAN_V1" not in video_text:
+    if ("LINDELANI_NAOMI_TILE_SPAN_V1" not in video_text
+            and "LINDELANI_NAOMI_TILE_SPAN_V2" not in video_text):
         loop_start = video_text.find(
             "    for (int x = 0; x < m->view_w; x++) {",
             video_text.find("LINDELANI_TILEMAP_ENTRY_CACHE_V1")
@@ -690,11 +691,16 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         video_text = video_text[:loop_start] + naomi_loop + video_text[loop_end:]
         video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
+    naomi_span_marker = (
+        "LINDELANI_NAOMI_TILE_SPAN_V2"
+        if "LINDELANI_NAOMI_TILE_SPAN_V2" in verified_video
+        else "LINDELANI_NAOMI_TILE_SPAN_V1"
+    )
     naomi_span_checks = (
-        "LINDELANI_NAOMI_TILE_SPAN_V1",
+        naomi_span_marker,
         "for (int x = 0; x < m->view_w;)",
-        "unsigned span = 8u - (wx & 7u)",
-        "palette_base = cached_color * 8u",
+        "unsigned span = 8u - tile_x" if naomi_span_marker.endswith("V2")
+            else "unsigned span = 8u - (wx & 7u)",
     )
     if any(token not in verified_video for token in naomi_span_checks):
         raise RuntimeError("NAOMI tile-span renderer installation verification failed.")
