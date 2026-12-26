@@ -509,8 +509,10 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
     elif not all(token in framebuffer_text for token in (
         "renderer_map_us = map_us;",
         "renderer_text_us = text_us;",
-        '"MAP:%lu TXT:%lu VDP:%lu us"',
-    )):
+    )) or not (
+        '"MAP:%lu TXT:%lu VDP:%lu us"' in framebuffer_text
+        or '"MAP:%lu TXT:%lu VP:%lu us"' in framebuffer_text
+    ):
         raise RuntimeError("Framebuffer map/text timing display is only partially installed.")
     print("VERIFIED: on-screen map/text timing display installed.")
     # Extend the existing map/text diagnostic with separate VDP drawing and
