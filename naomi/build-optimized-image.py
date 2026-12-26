@@ -212,7 +212,30 @@ def main() -> int:
     # from the per-frame hot path. This patch is local to the extracted public
     # source tree and never touches ROM-derived generated_game.c.
     video_source = source_dir / "src" / "video.c"
-    video_text = video_source.read_text(encoding="utf-8")
+    # Always rebuild public video.c from the pinned upstream revision before
+    # applying instrumentation and renderer patches. Failed builds otherwise
+    # leave partially transformed C behind, and later runs can apply V1
+    # transformations inside already-rewritten V2 functions. This touches
+    # only public video.c; generated_game.c, ROMs and keys are never changed.
+    video_url = (
+        "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+        "edcb1d4a3da8756f5899f7050578bfe8d191c82d/src/video.c"
+    )
+    print("Restoring pinned public video.c before applying NAOMI renderer patches...")
+    video_request = urllib.request.Request(
+        video_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+    )
+    with urllib.request.urlopen(video_request, timeout=30) as response:
+        video_text = response.read().decode("utf-8")
+    required_video_anchors = (
+        "static void draw_tile_line(",
+        "static void draw_text_line(",
+        "static void vdp_draw_plane_line(",
+        "static size_t tile_rom_size;",
+    )
+    if not all(token in video_text for token in required_video_anchors):
+        raise RuntimeError("Pinned upstream video.c failed its required-anchor check.")
+    video_source.write_text(video_text, encoding="utf-8", newline="\\n")
     if "LINDELANI_TILE_PIXEL_CACHE_V1" not in video_text:
         cache_anchor = "static size_t tile_rom_size;\n"
         if video_text.count(cache_anchor) != 1:
