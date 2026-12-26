@@ -235,7 +235,7 @@ def main() -> int:
     )
     if not all(token in video_text for token in required_video_anchors):
         raise RuntimeError("Pinned upstream video.c failed its required-anchor check.")
-    video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+    video_source.write_text(video_text, encoding="utf-8", newline="\n")
     if "LINDELANI_TILE_PIXEL_CACHE_V1" not in video_text:
         cache_anchor = "static size_t tile_rom_size;\n"
         if video_text.count(cache_anchor) != 1:
