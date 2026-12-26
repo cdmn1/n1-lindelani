@@ -664,7 +664,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         int pen = (cell_tx & 1u) ? (cached_pen_byte & 0x0Fu)
                                  : (cached_pen_byte >> 4);"""
         if video_text.count(pen_anchor) != 1:
-            throw new Error("Cannot install VDP cache: plane pixel-sampling anchor changed.");
+            raise RuntimeError("Cannot install VDP cache: plane pixel-sampling anchor changed.")
         video_text = video_text.replace(pen_anchor, pen_replacement, 1)
 
         video_text = video_text.replace(
