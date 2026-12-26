@@ -505,6 +505,115 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("Combined tile-category pass installation verification failed.")
     print("VERIFIED: mutually exclusive tile/text priority categories now share a single scan.")
 
+    # Cache tilemap lookups and decoded per-entry fields across the eight
+    # horizontal pixels of each tile. World-coordinate and reflection logic
+    # remain unchanged.
+    if "LINDELANI_TILEMAP_ENTRY_CACHE_V1" not in video_text:
+        loop_anchor = """    for (int x = 0; x < m->view_w; x++) {
+        unsigned wx = (unsigned)(x - m->view_left + (int)effx) & 0x3FF;
+        unsigned qx = wx >> 9;
+        unsigned page = (pages >> (qx * 4 + qy * 8)) & 0xF;
+        unsigned tx = (wx & 0x1FF) >> 3;
+        unsigned entry = tile16(m, page * 0x1000u + (ty * 64 + tx) * 2);
+        int ox = x - m->view_left;"""
+        loop_replacement = """    /* LINDELANI_TILEMAP_ENTRY_CACHE_V1 */
+    unsigned cached_map_addr = ~0u, cached_map_entry = 0;
+    unsigned cached_mirror_addr = ~0u, cached_mirror_entry = 0;
+    unsigned cached_decoded_entry = ~0u;
+    unsigned cached_code = 0, cached_color = 0, cached_category = 0;
+    const uint8_t *cached_tile_row = NULL;
+
+    for (int x = 0; x < m->view_w; x++) {
+        unsigned wx = (unsigned)(x - m->view_left + (int)effx) & 0x3FF;
+        unsigned qx = wx >> 9;
+        unsigned page = (pages >> (qx * 4 + qy * 8)) & 0xF;
+        unsigned tx = (wx & 0x1FF) >> 3;
+        unsigned map_addr = page * 0x1000u + (ty * 64 + tx) * 2;
+        if (map_addr != cached_map_addr) {
+            cached_map_addr = map_addr;
+            cached_map_entry = tile16(m, map_addr);
+        }
+        unsigned entry = cached_map_entry;
+        int ox = x - m->view_left;"""
+        if video_text.count(loop_anchor) != 1:
+            raise RuntimeError("Cannot install tilemap cache: tilemap loop anchor changed.")
+        video_text = video_text.replace(loop_anchor, loop_replacement, 1)
+
+        mirror_anchor = """            unsigned mpage = (pages >> (mqx * 4 + qy * 8)) & 0xF;
+            unsigned mtx = (mwx & 0x1FF) >> 3;
+            unsigned mentry = tile16(m, mpage * 0x1000u + (ty * 64 + mtx) * 2);
+            if (mentry != 0) {"""
+        mirror_replacement = """            unsigned mpage = (pages >> (mqx * 4 + qy * 8)) & 0xF;
+            unsigned mtx = (mwx & 0x1FF) >> 3;
+            unsigned mirror_addr = mpage * 0x1000u + (ty * 64 + mtx) * 2;
+            if (mirror_addr != cached_mirror_addr) {
+                cached_mirror_addr = mirror_addr;
+                cached_mirror_entry = tile16(m, mirror_addr);
+            }
+            unsigned mentry = cached_mirror_entry;
+            if (mentry != 0) {"""
+        if video_text.count(mirror_anchor) != 1:
+            raise RuntimeError("Cannot install tilemap cache: mirror lookup anchor changed.")
+        video_text = video_text.replace(mirror_anchor, mirror_replacement, 1)
+
+        decode_anchor = """        unsigned entry_category = (entry >> 15) & 1u;
+        if (category >= 0 && entry_category != (unsigned)category)
+            continue;
+        uint8_t pixel_mark = (mark == 0xFFu)
+            ? (entry_category ? 0x02u : 0x01u) : mark;
+        unsigned code = entry & 0x1FFF;
+        unsigned bank = m->tilebank[code >> 10];  /* 8 banks of 1024 tiles */
+        code = bank * 1024u + (code & 0x3FF);
+        unsigned color = (entry >> 6) & 0x7F;"""
+        decode_replacement = """        if (entry != cached_decoded_entry) {
+            cached_decoded_entry = entry;
+            cached_category = (entry >> 15) & 1u;
+            cached_code = entry & 0x1FFFu;
+            cached_code = m->tilebank[cached_code >> 10] * 1024u +
+                          (cached_code & 0x3FFu);
+            cached_color = (entry >> 6) & 0x7Fu;
+            cached_tile_row = tile_pixel_cache
+                ? tile_pixel_cache + (size_t)cached_code * 64u +
+                  (size_t)(wy & 7u) * 8u
+                : NULL;
+        }
+        if (category >= 0 && cached_category != (unsigned)category)
+            continue;
+        uint8_t pixel_mark = (mark == 0xFFu)
+            ? (cached_category ? 0x02u : 0x01u) : mark;
+        unsigned code = cached_code;
+        unsigned color = cached_color;"""
+        if video_text.count(decode_anchor) != 1:
+            raise RuntimeError("Cannot install tilemap cache: decoded-entry anchor changed.")
+        video_text = video_text.replace(decode_anchor, decode_replacement, 1)
+
+        pen_anchor = """        int penx = (int)(wx & 7);
+        int pen = tile_pen(code, penx, (int)(wy & 7));"""
+        pen_replacement = """        int penx = (int)(wx & 7);
+        int pen = cached_tile_row
+            ? cached_tile_row[penx]
+            : tile_pen(code, penx, (int)(wy & 7));"""
+        if video_text.count(pen_anchor) != 1:
+            raise RuntimeError("Cannot install tilemap cache: tile-row sampling anchor changed.")
+        video_text = video_text.replace(pen_anchor, pen_replacement, 1)
+
+        video_text = video_text.replace(
+            "/* LINDELANI_COMBINED_TILE_CATEGORY_PASSES_V1 */",
+            "/* LINDELANI_COMBINED_TILE_CATEGORY_PASSES_V1 */\n/* LINDELANI_TILEMAP_ENTRY_CACHE_V1 */",
+            1
+        )
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    required_tilemap_cache = (
+        "LINDELANI_TILEMAP_ENTRY_CACHE_V1",
+        "cached_map_entry = tile16(m, map_addr)",
+        "cached_mirror_entry = tile16(m, mirror_addr)",
+        "cached_tile_row[penx]",
+    )
+    if any(token not in verified_video for token in required_tilemap_cache):
+        raise RuntimeError("Tilemap entry cache installation verification failed.")
+    print("VERIFIED: tilemap entries, decoded tile metadata and tile-row pointers are cached per tile.")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
