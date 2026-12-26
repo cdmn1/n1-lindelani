@@ -448,7 +448,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     # The source bundle may predate the split-timing display. Patch its public
     # framebuffer overlay locally so users only need to replace this builder;
     # accept the already-updated form as well for repeat builds.
-    framebuffer_source = root / "naomi" / "framebuffer.c"
+    framebuffer_source = root / "framebuffer.c"
     framebuffer_text = framebuffer_source.read_text(encoding="utf-8")
     if "renderer_map_us" not in framebuffer_text:
         old_globals = """static unsigned int renderer_prep_us, renderer_tile_us;
