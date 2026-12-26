@@ -696,7 +696,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     # pixel in an 8-pixel tile, and rereads the same packed pixel byte for
     # each pair of pixels. Cache both within one scanline; VRAM is stable
     # during this synchronous line render.
-    if "LINDELANI_VDP_MAP_CACHE_V1" not in video_text:
+    if "LINDELANI_VDP_MAP_CACHE_V1" not in video_text and "LINDELANI_VDP_TILE_SPAN_V1" not in video_text:
         vdp_loop_anchor = """    for (int x = 0; x < m->view_w; x++) {
         int ox = x - m->view_left;
         unsigned entry, tx, ty;"""
@@ -757,9 +757,12 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         "cached_entry = vram16(m, entry_addr)",
         "cached_pen_byte = m->vdp_vram[pen_addr]",
     )
-    if any(token not in verified_video for token in required_vdp_cache):
-        raise RuntimeError("VDP cache installation verification failed.")
-    print("VERIFIED: VDP plane entries and packed pixel bytes are cached per scanline.")
+    if "LINDELANI_VDP_TILE_SPAN_V1" not in verified_video:
+        if any(token not in verified_video for token in required_vdp_cache):
+            raise RuntimeError("VDP cache installation verification failed.")
+        print("VERIFIED: VDP plane entries and packed pixel bytes are cached per scanline.")
+    else:
+        print("VERIFIED: previously installed VDP tile-span renderer is present.")
 
     # Process VDP planes in tile-aligned spans. Resolve window/scroll geometry,
     # VSRAM column, name-table entry, palette and flips once per span rather
