@@ -531,13 +531,13 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     # pass installed above. This is especially important on text-only screens.
     if "LINDELANI_NAOMI_TEXT_SPAN_V1" not in video_text:
         text_start = video_text.find(
-            "static void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)\\n{"
+            "static void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)\n{"
         )
-        text_end_marker = "\\n}\\n\\n/* ------------------------------------------------------------------ */\\n/* VDP"
+        text_end_marker = "\n}\n\n/* ------------------------------------------------------------------ */\n/* VDP"
         text_end = video_text.find(text_end_marker, text_start)
         if text_start < 0 or text_end < 0:
             raise RuntimeError("Cannot install NAOMI text spans: draw_text_line boundaries changed.")
-        text_end += len(text_end_marker.split("\\n\\n")[0])
+        text_end += len(text_end_marker.split("\n\n")[0])
         text_span_function = """static void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)
 {
     /* LINDELANI_NAOMI_TEXT_SPAN_V1: one text-map lookup per 8px cell */
@@ -595,7 +595,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     }
 }"""
         video_text = video_text[:text_start] + text_span_function + video_text[text_end:]
-        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
 
     verified_video = video_source.read_text(encoding="utf-8")
     required_text_span = (
