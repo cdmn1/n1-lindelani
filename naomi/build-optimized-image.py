@@ -1527,12 +1527,32 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         /* LINDELANI_VDP_ROW_BYTES_V1: resolve the packed tile row once per span. */
         unsigned tile_row_addr = (code * 32u + cell_ty * 4u) & 0xFFFFu;
         const uint8_t *tile_row = m->vdp_vram + tile_row_addr;
-        for (unsigned run = 0; run < span; run++) {
-            unsigned cell_tx = xflip ? 7u - (tx + run) : tx + run;
-            uint8_t packed = tile_row[cell_tx >> 1];
-            unsigned pen = (cell_tx & 1u) ? (packed & 0x0Fu) : (packed >> 4);
-            if (pen != 0)
-                target[x + (int)run] = (uint16_t)((pal_base + pen) & 0x3Fu);
+        /* LINDELANI_VDP_FULL_TILE_FASTPATH_V1: the common unflipped,
+         * tile-aligned case consumes four sequential bytes without per-pixel
+         * coordinate/flip arithmetic. Keep the general path for clipped,
+         * flipped, window-edge and partial spans. */
+        if (!xflip && tx == 0u && span == 8u) {
+            uint8_t p0 = tile_row[0];
+            uint8_t p1 = tile_row[1];
+            uint8_t p2 = tile_row[2];
+            uint8_t p3 = tile_row[3];
+            unsigned pen;
+            pen = p0 >> 4; if (pen) target[x + 0] = (uint16_t)(pal_base + pen);
+            pen = p0 & 15u; if (pen) target[x + 1] = (uint16_t)(pal_base + pen);
+            pen = p1 >> 4; if (pen) target[x + 2] = (uint16_t)(pal_base + pen);
+            pen = p1 & 15u; if (pen) target[x + 3] = (uint16_t)(pal_base + pen);
+            pen = p2 >> 4; if (pen) target[x + 4] = (uint16_t)(pal_base + pen);
+            pen = p2 & 15u; if (pen) target[x + 5] = (uint16_t)(pal_base + pen);
+            pen = p3 >> 4; if (pen) target[x + 6] = (uint16_t)(pal_base + pen);
+            pen = p3 & 15u; if (pen) target[x + 7] = (uint16_t)(pal_base + pen);
+        } else {
+            for (unsigned run = 0; run < span; run++) {
+                unsigned cell_tx = xflip ? 7u - (tx + run) : tx + run;
+                uint8_t packed = tile_row[cell_tx >> 1];
+                unsigned pen = (cell_tx & 1u) ? (packed & 0x0Fu) : (packed >> 4);
+                if (pen != 0)
+                    target[x + (int)run] = (uint16_t)(pal_base + pen);
+            }
         }
         x += (int)span;
     }
