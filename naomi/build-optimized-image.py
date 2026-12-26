@@ -578,7 +578,7 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
         if framebuffer_text.count(old_vdp_overlay) != 1:
             raise RuntimeError("Cannot install VDP timing split: framebuffer overlay changed.")
         framebuffer_text = framebuffer_text.replace(old_vdp_overlay, new_vdp_overlay, 1)
-        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     elif not all(token in framebuffer_text for token in (
         "renderer_vdp_plane_us = vdp_plane_us;",
         "renderer_vdp_composite_us = vdp_composite_us;",
