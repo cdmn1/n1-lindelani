@@ -614,6 +614,68 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("Tilemap entry cache installation verification failed.")
     print("VERIFIED: tilemap entries, decoded tile metadata and tile-row pointers are cached per tile.")
 
+    # Text tiles are also sampled eight adjacent pixels at a time. Cache
+    # their map entry, decoded code/colour and decoded pixel row, rather than
+    # repeating text RAM reads and tile-bank decoding for every pixel.
+    if "LINDELANI_TEXT_ROW_CACHE_V1" not in video_text:
+        text_loop_anchor = """    for (int x = 0; x < m->view_w; x++) {
+        int ox = x - m->view_left;
+        if (ox < 0 || ox >= S18_SCREEN_W)
+            continue; /* never expose off-screen text/tile residue */
+        int tx = (ox + 192) >> 3;
+        int px = (ox + 192) & 7;
+        if (tx >= 64) continue;
+        unsigned entry = text16(m, (unsigned)(ty * 64 + tx) * 2);
+        if (entry == 0) continue;
+        if (((entry >> 15) & 1) != (unsigned)category)
+            continue;
+        unsigned color = (entry >> 9) & 7;
+        unsigned code = (entry & 0x1FF) + m->tilebank[0] * 1024u;
+        int pen = tile_pen(code, px, py);"""
+        text_loop_replacement = """    /* LINDELANI_TEXT_ROW_CACHE_V1 */
+    unsigned cached_text_tx = ~0u;
+    unsigned cached_text_entry = 0, cached_text_color = 0;
+    const uint8_t *cached_text_row = NULL;
+    for (int x = 0; x < m->view_w; x++) {
+        int ox = x - m->view_left;
+        if (ox < 0 || ox >= S18_SCREEN_W)
+            continue; /* never expose off-screen text/tile residue */
+        unsigned tx = (unsigned)(ox + 192) >> 3;
+        unsigned px = (unsigned)(ox + 192) & 7u;
+        if (tx >= 64) continue;
+        if (tx != cached_text_tx) {
+            cached_text_tx = tx;
+            cached_text_entry = text16(m, (unsigned)(ty * 64u + tx) * 2u);
+            cached_text_color = (cached_text_entry >> 9) & 7u;
+            unsigned code = (cached_text_entry & 0x1FFu) +
+                            m->tilebank[0] * 1024u;
+            cached_text_row = tile_pixel_cache
+                ? tile_pixel_cache + (size_t)code * 64u + (size_t)py * 8u
+                : NULL;
+        }
+        unsigned entry = cached_text_entry;
+        if (entry == 0) continue;
+        if (((entry >> 15) & 1u) != (unsigned)category)
+            continue;
+        unsigned color = cached_text_color;
+        int pen = cached_text_row ? cached_text_row[px]
+                                  : tile_pen((entry & 0x1FFu) +
+                                             m->tilebank[0] * 1024u,
+                                             (int)px, py);"""
+        if video_text.count(text_loop_anchor) != 1:
+            raise RuntimeError("Cannot install text-row cache: text renderer anchor changed.")
+        video_text = video_text.replace(text_loop_anchor, text_loop_replacement, 1)
+        video_text = video_text.replace(
+            "/* LINDELANI_TILE_PIXEL_CACHE_V1 */",
+            "/* LINDELANI_TILE_PIXEL_CACHE_V1 */",
+            1
+        )
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    if "LINDELANI_TEXT_ROW_CACHE_V1" not in verified_video or "cached_text_row[px]" not in verified_video:
+        raise RuntimeError("Text row cache installation verification failed.")
+    print("VERIFIED: text-map entries, tile metadata and decoded text pixel rows are cached per character cell.")
+
     # The VDP plane renderer also rereads the same name-table word for each
     # pixel in an 8-pixel tile, and rereads the same packed pixel byte for
     # each pair of pixels. Cache both within one scanline; VRAM is stable
