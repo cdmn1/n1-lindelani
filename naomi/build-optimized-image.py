@@ -311,6 +311,8 @@ static unsigned long long renderer_clock_us(void)
 
 extern void naomi_renderer_breakdown_update(unsigned int prep_us,
                                              unsigned int tile_us,
+                                             unsigned int map_us,
+                                             unsigned int text_us,
                                              unsigned int vdp_us,
                                              unsigned int sprite_us);
 """
@@ -332,7 +334,8 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     int layer_mask = 0x1F;
     latch_t latch;
     unsigned long long phase_start_us = renderer_clock_us();
-    unsigned int prep_us, tile_us = 0, vdp_us = 0, sprite_us = 0;
+    unsigned int prep_us, tile_us = 0, map_us = 0, text_us = 0;
+    unsigned int vdp_us = 0, sprite_us = 0;
     read_latches(m, &latch);
     memset(g_pri, 0, sizeof(g_pri));
     for (int i = 0; i < m->view_w * S18_SCREEN_H; i++)
@@ -353,7 +356,9 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
                 phase_start_us = renderer_clock_us();
                 draw_tile_line(m, 1, 0, 1, 0, &latch, y);
                 draw_tile_line(m, 1, 1, 1, 0, &latch, y);
-                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                unsigned int elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+                tile_us += elapsed;
+                map_us += elapsed;
             }
             phase_start_us = renderer_clock_us();
             vdp_render_line(m, y);
@@ -385,7 +390,9 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
                 phase_start_us = renderer_clock_us();
                 draw_tile_line(m, 1, 0, 0, 0x01, &latch, y);
                 draw_tile_line(m, 1, 1, 0, 0x02, &latch, y);
-                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                unsigned int elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+                tile_us += elapsed;
+                map_us += elapsed;
             }
             if (m->vdp_enable && vdplayer == 1) {
                 phase_start_us = renderer_clock_us();
@@ -396,7 +403,9 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             phase_start_us = renderer_clock_us();
             draw_tile_line(m, 0, 0, 0, 0x02, &latch, y);
             draw_tile_line(m, 0, 1, 0, 0x04, &latch, y);
-            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            unsigned int map_elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+            tile_us += map_elapsed;
+            map_us += map_elapsed;
             if (m->vdp_enable && vdplayer == 2) {
                 phase_start_us = renderer_clock_us();
                 composite_vdp_line(m, y, (uint8_t)vdppri);
@@ -406,7 +415,9 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             phase_start_us = renderer_clock_us();
             draw_text_line(m, 0, 0, 0x04, y);
             draw_text_line(m, 1, 0, 0x08, y);
-            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+            unsigned int text_elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+            tile_us += text_elapsed;
+            text_us += text_elapsed;
             if (m->vdp_enable && vdplayer == 3) {
                 phase_start_us = renderer_clock_us();
                 composite_vdp_line(m, y, (uint8_t)vdppri);
@@ -419,7 +430,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         draw_sprites(m);
         sprite_us = (unsigned int)(renderer_clock_us() - phase_start_us);
     }
-    naomi_renderer_breakdown_update(prep_us, tile_us, vdp_us, sprite_us);
+    naomi_renderer_breakdown_update(prep_us, tile_us, map_us, text_us, vdp_us, sprite_us);
     return g_frame;""")
         ]
         for old_block, new_block in replacements:
@@ -428,9 +439,11 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             video_text = video_text.replace(old_block, new_block, 1)
         video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
-    if "LINDELANI_RENDERER_BREAKDOWN_V1" not in verified_video or "naomi_renderer_breakdown_update(prep_us, tile_us, vdp_us, sprite_us)" not in verified_video:
+    if "LINDELANI_RENDERER_BREAKDOWN_V1" not in verified_video or "naomi_renderer_breakdown_update(prep_us, tile_us, map_us, text_us, vdp_us, sprite_us)" not in verified_video:
         raise RuntimeError("Renderer breakdown instrumentation verification failed.")
-    print("VERIFIED: renderer phase timing installed (setup/tile+text/VDP/sprites).")
+    if "map_us += map_elapsed" not in verified_video or "text_us += text_elapsed" not in verified_video:
+        raise RuntimeError("Renderer map/text split timing verification failed.")
+    print("VERIFIED: renderer timing split into tilemap, text, VDP and sprite phases.")
 
     # Combine the mutually exclusive priority categories into one scan per
     # tilemap layer. The previous renderer scanned every x position once for
