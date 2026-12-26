@@ -1071,6 +1071,139 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
         raise RuntimeError("NAOMI tile-span V3 installation verification failed.")
     print("VERIFIED: NAOMI tile spans use a direct palette pointer without redundant index masking.")
 
+    # Cache native-320 tilemap spans for all eight scanlines in a tile row.
+    # Tile RAM, page latches and tile banks are stable during this synchronous
+    # frame render. The background layer is drawn twice per line (opaque and
+    # transparent priority pass), so resolving each visible map entry once per
+    # 8-line row removes repeated tile-RAM reads and entry decoding.
+    if "LINDELANI_NAOMI_TILE_ROW_CACHE_V1" not in video_text:
+        tile_start = video_text.find(
+            "static void draw_tile_line(s18_t *m, int scroll_index, int category, int opaque,"
+        )
+        tile_end = video_text.find("\nstatic void draw_text_line", tile_start)
+        if tile_start < 0 or tile_end < 0:
+            raise RuntimeError("Cannot install tilemap row cache: draw_tile_line boundaries changed.")
+        tile_row_function = r"""static void draw_tile_line(s18_t *m, int scroll_index, int category, int opaque,
+                           uint8_t mark, const latch_t *l, int y)
+{
+    /* LINDELANI_NAOMI_TILE_ROW_CACHE_V1: cache map cells for an 8-line row */
+    typedef struct {
+        unsigned x;
+        unsigned tile_x;
+        unsigned span;
+        unsigned category;
+        unsigned code;
+        const uint32_t *palette;
+    } naomi_tile_span_t;
+    static naomi_tile_span_t row_cache[2][42];
+    static unsigned row_count[2];
+    static unsigned row_key[2] = { ~0u, ~0u };
+    static unsigned row_pages[2];
+    static unsigned row_effx[2];
+
+    unsigned xscroll = l->xscroll[scroll_index] & 0x3FFu;
+    unsigned yscroll = l->yscroll[scroll_index] & 0x1FFu;
+    unsigned pages = l->pages[scroll_index];
+    unsigned effx = (0xC0u - xscroll) & 0x3FFu;
+    unsigned effy = yscroll & 0x1FFu;
+    unsigned wy = (unsigned)(y + (int)effy) & 0x1FFu;
+    unsigned map_row = wy >> 3;
+
+    /* The first opaque background call is the start of each rendered frame. */
+    if (y == 0 && scroll_index == 1 && opaque) {
+        row_key[0] = row_key[1] = ~0u;
+    }
+
+    unsigned cache_index = (unsigned)scroll_index;
+    if (cache_index > 1u)
+        return;
+
+    if (row_key[cache_index] != map_row ||
+        row_pages[cache_index] != pages ||
+        row_effx[cache_index] != effx) {
+        unsigned count = 0;
+        unsigned qy = wy >> 8;
+        unsigned ty = (wy & 0xFFu) >> 3;
+        for (unsigned x = 0; x < (unsigned)m->view_w;) {
+            unsigned wx = (x + effx) & 0x3FFu;
+            unsigned qx = wx >> 9;
+            unsigned page = (pages >> (qx * 4u + qy * 8u)) & 0xFu;
+            unsigned tx = (wx & 0x1FFu) >> 3;
+            unsigned map_addr = page * 0x1000u + (ty * 64u + tx) * 2u;
+            unsigned entry = tile16(m, map_addr);
+            unsigned span = 8u - (wx & 7u);
+            unsigned remaining = (unsigned)m->view_w - x;
+            if (span > remaining)
+                span = remaining;
+
+            if (count >= 42u)
+                break;
+            naomi_tile_span_t *cell = &row_cache[cache_index][count++];
+            cell->x = x;
+            cell->tile_x = wx & 7u;
+            cell->span = span;
+            cell->category = (entry >> 15) & 1u;
+            unsigned code = entry & 0x1FFFu;
+            code = m->tilebank[code >> 10] * 1024u + (code & 0x3FFu);
+            cell->code = code;
+            cell->palette = m->palette_rgb + (((entry >> 6) & 0x7Fu) * 8u);
+            x += span;
+        }
+        row_count[cache_index] = count;
+        row_key[cache_index] = map_row;
+        row_pages[cache_index] = pages;
+        row_effx[cache_index] = effx;
+    }
+
+    unsigned py = wy & 7u;
+    for (unsigned i = 0; i < row_count[cache_index]; i++) {
+        const naomi_tile_span_t *cell = &row_cache[cache_index][i];
+        if (category >= 0 && cell->category != (unsigned)category)
+            continue;
+
+        uint8_t pixel_mark = (mark == 0xFFu)
+            ? (cell->category ? 0x02u : 0x01u) : mark;
+        const uint8_t *tile_row = tile_pixel_cache
+            ? tile_pixel_cache + (size_t)cell->code * 64u + (size_t)py * 8u
+            : NULL;
+        uint32_t *dst_frame = g_frame + y * m->view_w + cell->x;
+        uint8_t *dst_pri = g_pri + y * m->view_w + cell->x;
+        unsigned pen_x = cell->tile_x;
+
+        if (opaque) {
+            for (unsigned run = 0; run < cell->span; run++, pen_x++) {
+                int pen = tile_row ? tile_row[pen_x]
+                    : tile_pen(cell->code, (int)pen_x, (int)py);
+                *dst_frame++ = 0xFF000000u | cell->palette[pen];
+            }
+        } else {
+            for (unsigned run = 0; run < cell->span; run++, pen_x++) {
+                int pen = tile_row ? tile_row[pen_x]
+                    : tile_pen(cell->code, (int)pen_x, (int)py);
+                if (pen != 0) {
+                    *dst_frame = 0xFF000000u | cell->palette[pen];
+                    *dst_pri |= pixel_mark;
+                }
+                dst_frame++;
+                dst_pri++;
+            }
+        }
+    }
+}"""
+        video_text = video_text[:tile_start] + tile_row_function + video_text[tile_end:]
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
+
+    verified_video = video_source.read_text(encoding="utf-8")
+    required_tile_row_cache = (
+        "LINDELANI_NAOMI_TILE_ROW_CACHE_V1",
+        "static naomi_tile_span_t row_cache[2][42];",
+        "row_key[cache_index] != map_row",
+        "cell->palette[pen]",
+    )
+    if any(token not in verified_video for token in required_tile_row_cache):
+        raise RuntimeError("NAOMI tilemap row-cache installation verification failed.")
+    print("VERIFIED: native 320px tilemap entries and decoded metadata are cached across each 8-line row.")
+
     # Text-renderer row caching is intentionally disabled for now. The
     # transformed source has multiple patch-dependent forms; keep the proven
     # renderer path until a robust, source-verified rewrite is ready.
