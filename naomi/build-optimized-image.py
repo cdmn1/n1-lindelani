@@ -445,6 +445,74 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("Renderer map/text split timing verification failed.")
     print("VERIFIED: renderer timing split into tilemap, text, VDP and sprite phases.")
 
+    # The source bundle may predate the split-timing display. Patch its public
+    # framebuffer overlay locally so users only need to replace this builder;
+    # accept the already-updated form as well for repeat builds.
+    framebuffer_source = root / "naomi" / "framebuffer.c"
+    framebuffer_text = framebuffer_source.read_text(encoding="utf-8")
+    if "renderer_map_us" not in framebuffer_text:
+        old_globals = """static unsigned int renderer_prep_us, renderer_tile_us;
+static unsigned int renderer_vdp_us, renderer_sprite_us;"""
+        new_globals = """static unsigned int renderer_prep_us, renderer_tile_us;
+static unsigned int renderer_map_us, renderer_text_us;
+static unsigned int renderer_vdp_us, renderer_sprite_us;"""
+        if framebuffer_text.count(old_globals) != 1:
+            raise RuntimeError("Cannot install map/text timing display: framebuffer globals changed.")
+        framebuffer_text = framebuffer_text.replace(old_globals, new_globals, 1)
+        old_callback = """void naomi_renderer_breakdown_update(unsigned int prep_us,
+                                     unsigned int tile_us,
+                                     unsigned int vdp_us,
+                                     unsigned int sprite_us)
+{
+    renderer_prep_us = prep_us;
+    renderer_tile_us = tile_us;
+    renderer_vdp_us = vdp_us;
+    renderer_sprite_us = sprite_us;
+}"""
+        new_callback = """void naomi_renderer_breakdown_update(unsigned int prep_us,
+                                     unsigned int tile_us,
+                                     unsigned int map_us,
+                                     unsigned int text_us,
+                                     unsigned int vdp_us,
+                                     unsigned int sprite_us)
+{
+    renderer_prep_us = prep_us;
+    renderer_tile_us = tile_us;
+    renderer_map_us = map_us;
+    renderer_text_us = text_us;
+    renderer_vdp_us = vdp_us;
+    renderer_sprite_us = sprite_us;
+}"""
+        if framebuffer_text.count(old_callback) != 1:
+            raise RuntimeError("Cannot install map/text timing display: framebuffer callback changed.")
+        framebuffer_text = framebuffer_text.replace(old_callback, new_callback, 1)
+        old_overlay = """            "PREP:%lu TILE:%lu VDP:%lu SPR:%lu us",
+            (unsigned long)renderer_prep_us,
+            (unsigned long)renderer_tile_us,
+            (unsigned long)renderer_vdp_us,
+            (unsigned long)renderer_sprite_us);"""
+        new_overlay = """            "MAP:%lu TXT:%lu VDP:%lu us",
+            (unsigned long)renderer_map_us,
+            (unsigned long)renderer_text_us,
+            (unsigned long)renderer_vdp_us);
+        video_draw_debug_text(
+            8, 32, rgb(255, 128, 0),
+            "PREP:%lu TILE:%lu SPR:%lu us",
+            (unsigned long)renderer_prep_us,
+            (unsigned long)renderer_tile_us,
+            (unsigned long)renderer_sprite_us);"""
+        if framebuffer_text.count(old_overlay) != 1:
+            raise RuntimeError("Cannot install map/text timing display: framebuffer overlay changed.")
+        framebuffer_text = framebuffer_text.replace(old_overlay, new_overlay, 1)
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+    elif not all(token in framebuffer_text for token in (
+        "renderer_map_us = map_us;",
+        "renderer_text_us = text_us;",
+        '"MAP:%lu TXT:%lu VDP:%lu us"',
+    )):
+        raise RuntimeError("Framebuffer map/text timing display is only partially installed.")
+    print("VERIFIED: on-screen map/text timing display installed.")
+
     # Combine the mutually exclusive priority categories into one scan per
     # tilemap layer. The previous renderer scanned every x position once for
     # category 0 and again for category 1, in both opaque and transparent
