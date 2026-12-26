@@ -543,6 +543,15 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     /* LINDELANI_NAOMI_TEXT_SPAN_V1: one text-map lookup per 8px cell */
     unsigned ty = (unsigned)y >> 3;
     unsigned py = (unsigned)y & 7u;
+    /* Text RAM is stable for the duration of a frame. Each 8x8 text cell
+     * is reused for eight scanlines, so fetch each entry only once per row. */
+    static unsigned cached_ty = ~0u;
+    static uint64_t cached_valid = 0;
+    static uint16_t cached_entries[64];
+    if (cached_ty != ty) {
+        cached_ty = ty;
+        cached_valid = 0;
+    }
     for (int x = 0; x < m->view_w;) {
         int ox = x - m->view_left;
         if (ox < 0) {
@@ -562,7 +571,12 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         if (span > screen_remaining) span = screen_remaining;
 
         if (tx < 64u) {
-            unsigned entry = text16(m, (ty * 64u + tx) * 2u);
+            uint64_t bit = UINT64_C(1) << tx;
+            if (!(cached_valid & bit)) {
+                cached_entries[tx] = text16(m, (ty * 64u + tx) * 2u);
+                cached_valid |= bit;
+            }
+            unsigned entry = cached_entries[tx];
             if (entry != 0u) {
                 unsigned entry_category = (entry >> 15) & 1u;
                 if (category < 0 || entry_category == (unsigned)category) {
