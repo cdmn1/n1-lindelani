@@ -845,6 +845,43 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("NAOMI tile-span V2 installation verification failed.")
     print("VERIFIED: NAOMI tile spans skip opaque-pass priority writes and use sequential pixel pointers.")
 
+    # NAOMI tile-span V3: resolve the palette base once and use a direct
+    # palette pointer in the hot pixel loop. Tile pens are guaranteed 0..7,
+    # and palette_base is at most 1016, so the former 0xFFF mask was redundant.
+    if "LINDELANI_NAOMI_TILE_SPAN_V3" not in video_text:
+        v3_anchor = "            unsigned palette_base = cached_color * 8u;\n"
+        if video_text.count(v3_anchor) != 1:
+            raise RuntimeError("Cannot install NAOMI tile-span V3: palette-base anchor changed.")
+        video_text = video_text.replace(
+            v3_anchor,
+            v3_anchor + "            /* LINDELANI_NAOMI_TILE_SPAN_V3 */\n"
+            "            const uint32_t *palette = m->palette_rgb + palette_base;\n",
+            1
+        )
+        opaque_anchor = """                    unsigned index = palette_base + (unsigned)pen;
+                    *dst_frame++ = 0xFF000000u | m->palette_rgb[index & 0xFFFu];"""
+        opaque_replacement = """                    *dst_frame++ = 0xFF000000u | palette[pen];"""
+        if video_text.count(opaque_anchor) != 1:
+            raise RuntimeError("Cannot install NAOMI tile-span V3: opaque palette lookup changed.")
+        video_text = video_text.replace(opaque_anchor, opaque_replacement, 1)
+        transparent_anchor = """                        unsigned index = palette_base + (unsigned)pen;
+                        *dst_frame = 0xFF000000u | m->palette_rgb[index & 0xFFFu];"""
+        transparent_replacement = """                        *dst_frame = 0xFF000000u | palette[pen];"""
+        if video_text.count(transparent_anchor) != 1:
+            raise RuntimeError("Cannot install NAOMI tile-span V3: transparent palette lookup changed.")
+        video_text = video_text.replace(transparent_anchor, transparent_replacement, 1)
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
+
+    verified_video = video_source.read_text(encoding="utf-8")
+    required_naomi_span_v3 = (
+        "LINDELANI_NAOMI_TILE_SPAN_V3",
+        "const uint32_t *palette = m->palette_rgb + palette_base;",
+        "palette[pen]",
+    )
+    if any(token not in verified_video for token in required_naomi_span_v3):
+        raise RuntimeError("NAOMI tile-span V3 installation verification failed.")
+    print("VERIFIED: NAOMI tile spans use a direct palette pointer without redundant index masking.")
+
     # Text-renderer row caching is intentionally disabled for now. The
     # transformed source has multiple patch-dependent forms; keep the proven
     # renderer path until a robust, source-verified rewrite is ready.
