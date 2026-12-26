@@ -774,7 +774,8 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             }
         }
         x += (int)span;
-    }"""
+    }
+}"""
         video_text = video_text[:span_start] + naomi_loop_v2 + video_text[span_end:]
         video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
