@@ -700,6 +700,95 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("NAOMI tile-span renderer installation verification failed.")
     print("VERIFIED: original 320px NAOMI tile rows render in spans; no widescreen reflection path.")
 
+    # NAOMI tile-span V2: avoid read/modify/write priority-buffer traffic during
+    # the opaque background pass (mark == 0), use sequential destination
+    # pointers, and remove the per-pixel modulo from the tile-row lookup.
+    # This is deliberately limited to the native 320px tile renderer.
+    if "LINDELANI_NAOMI_TILE_SPAN_V2" not in video_text:
+        span_start = video_text.find(
+            "    /* LINDELANI_NAOMI_TILE_SPAN_V1: original 320px NAOMI viewport */"
+        )
+        span_end_marker = "        x += (int)span;\n    }\n}"
+        span_end = video_text.find(span_end_marker, span_start)
+        if span_start < 0 or span_end < 0:
+            raise RuntimeError("Cannot install NAOMI tile-span V2: existing span loop changed.")
+        span_end += len(span_end_marker)
+        naomi_loop_v2 = """    /* LINDELANI_NAOMI_TILE_SPAN_V2: native 320px sequential pixel writes */
+    for (int x = 0; x < m->view_w;) {
+        unsigned wx = (unsigned)(x + (int)effx) & 0x3FFu;
+        unsigned qx = wx >> 9;
+        unsigned page = (pages >> (qx * 4u + qy * 8u)) & 0xFu;
+        unsigned tx = (wx & 0x1FFu) >> 3;
+        unsigned map_addr = page * 0x1000u + (ty * 64u + tx) * 2u;
+        if (map_addr != cached_map_addr) {
+            cached_map_addr = map_addr;
+            cached_map_entry = tile16(m, map_addr);
+        }
+        unsigned entry = cached_map_entry;
+        unsigned tile_x = wx & 7u;
+        unsigned span = 8u - tile_x;
+        unsigned remaining = (unsigned)(m->view_w - x);
+        if (span > remaining)
+            span = remaining;
+
+        if (entry != cached_decoded_entry) {
+            cached_decoded_entry = entry;
+            cached_category = (entry >> 15) & 1u;
+            cached_code = entry & 0x1FFFu;
+            cached_code = m->tilebank[cached_code >> 10] * 1024u +
+                          (cached_code & 0x3FFu);
+            cached_color = (entry >> 6) & 0x7Fu;
+            cached_tile_row = tile_pixel_cache
+                ? tile_pixel_cache + (size_t)cached_code * 64u +
+                  (size_t)(wy & 7u) * 8u : NULL;
+        }
+
+        if (category < 0 || cached_category == (unsigned)category) {
+            uint8_t pixel_mark = (mark == 0xFFu)
+                ? (cached_category ? 0x02u : 0x01u) : mark;
+            unsigned palette_base = cached_color * 8u;
+            uint32_t *dst_frame = g_frame + y * m->view_w + x;
+            uint8_t *dst_pri = g_pri + y * m->view_w + x;
+            unsigned pen_x = tile_x;
+
+            if (pixel_mark == 0) {
+                /* Opaque background: no priority mark is required. */
+                for (unsigned run = 0; run < span; run++, pen_x++) {
+                    int pen = cached_tile_row ? cached_tile_row[pen_x]
+                        : tile_pen(cached_code, (int)pen_x, (int)(wy & 7u));
+                    unsigned index = palette_base + (unsigned)pen;
+                    *dst_frame++ = 0xFF000000u | m->palette_rgb[index & 0xFFFu];
+                }
+            } else {
+                for (unsigned run = 0; run < span; run++, pen_x++) {
+                    int pen = cached_tile_row ? cached_tile_row[pen_x]
+                        : tile_pen(cached_code, (int)pen_x, (int)(wy & 7u));
+                    if (pen != 0) {
+                        unsigned index = palette_base + (unsigned)pen;
+                        *dst_frame = 0xFF000000u | m->palette_rgb[index & 0xFFFu];
+                        *dst_pri |= pixel_mark;
+                    }
+                    dst_frame++;
+                    dst_pri++;
+                }
+            }
+        }
+        x += (int)span;
+    }"""
+        video_text = video_text[:span_start] + naomi_loop_v2 + video_text[span_end:]
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    required_naomi_span_v2 = (
+        "LINDELANI_NAOMI_TILE_SPAN_V2",
+        "if (pixel_mark == 0)",
+        "uint32_t *dst_frame",
+        "uint8_t *dst_pri",
+        "pen_x++",
+    )
+    if any(token not in verified_video for token in required_naomi_span_v2):
+        raise RuntimeError("NAOMI tile-span V2 installation verification failed.")
+    print("VERIFIED: NAOMI tile spans skip opaque-pass priority writes and use sequential pixel pointers.")
+
     # Text-renderer row caching is intentionally disabled for now. The
     # transformed source has multiple patch-dependent forms; keep the proven
     # renderer path until a robust, source-verified rewrite is ready.
