@@ -1615,18 +1615,31 @@ static void vdp_render_line(s18_t *m, int y)
     sprites_us = (unsigned int)(renderer_clock_us() - phase_start);
 
     phase_start = renderer_clock_us();
-    /* Composite in 315-5313 priority order:
-     *   Plane B low -> Plane A/W low -> Sprites low
-     *   -> Plane B high -> Plane A/W high -> Sprites high. */
-    for (int x = 0; x < m->view_w; x++) {
-        uint16_t pix = vdp_low[x];
-        if (vdp_spr[x] & 0x40)
-            pix = (uint16_t)(vdp_spr[x] & 0x3F);
-        if (vdp_high[x] != 0xFFFF)
-            pix = vdp_high[x];
-        if (vdp_spr[x] & 0x80)
-            pix = (uint16_t)(vdp_spr[x] & 0x3F);
-        vdp_line[x] = pix;
+    /* LINDELANI_VDP_PRIORITY_MERGE_V1.
+     * Same 315-5313 priority order, evaluated from highest to lowest:
+     * high-priority sprite -> high plane -> low-priority sprite -> low plane.
+     * Avoid loading lower-priority buffers when a higher layer wins. */
+    {
+        const uint16_t *low = vdp_low;
+        const uint16_t *high = vdp_high;
+        const uint16_t *spr = vdp_spr;
+        uint16_t *out = vdp_line;
+        for (int x = 0; x < m->view_w; x++) {
+            uint16_t sprite = spr[x];
+            uint16_t pix;
+            if (sprite & 0x80u) {
+                pix = (uint16_t)(sprite & 0x3Fu);
+            } else {
+                uint16_t plane_high = high[x];
+                if (plane_high != 0xFFFFu)
+                    pix = plane_high;
+                else if (sprite & 0x40u)
+                    pix = (uint16_t)(sprite & 0x3Fu);
+                else
+                    pix = low[x];
+            }
+            out[x] = pix;
+        }
     }
     merge_us = (unsigned int)(renderer_clock_us() - phase_start);
     frame_clear_us += clear_us;
@@ -1659,7 +1672,7 @@ static void vdp_render_line(s18_t *m, int y)
         video_text = video_text.replace(extern_anchor, extern_replacement, 1)
         video_source.write_text(video_text, encoding="utf-8", newline="\n")
     verified_video = video_source.read_text(encoding="utf-8")
-    if "LINDELANI_VDP_PHASE_TIMING_V1" not in verified_video or "naomi_vdp_phase_update(frame_clear_us, frame_plane_b_us, frame_plane_a_us," not in verified_video or "frame_sprites_us, frame_merge_us);" not in verified_video:
+    if "LINDELANI_VDP_PHASE_TIMING_V1" not in verified_video or "LINDELANI_VDP_PRIORITY_MERGE_V1" not in verified_video or "naomi_vdp_phase_update(frame_clear_us, frame_plane_b_us, frame_plane_a_us," not in verified_video or "frame_sprites_us, frame_merge_us);" not in verified_video:
         raise RuntimeError("VDP phase timing installation verification failed.")
     print("VERIFIED: VDP line clear, plane B, plane A, sprites and merge timings installed.")
 
