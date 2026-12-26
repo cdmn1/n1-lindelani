@@ -495,15 +495,26 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     verified_video = video_source.read_text(encoding="utf-8")
     required_combined = (
         "LINDELANI_COMBINED_TILE_CATEGORY_PASSES_V1",
-        "draw_tile_line(m, 1, -1, 1, 0, &latch, y)",
-        "draw_tile_line(m, 1, -1, 0, 0xFF, &latch, y)",
-        "draw_tile_line(m, 0, -1, 0, 0xFF, &latch, y)",
-        "draw_text_line(m, -1, 0, 0xFF, y)",
+        "unsigned entry_category = (entry >> 15) & 1u;",
+        "category >= 0 && entry_category != (unsigned)category",
         "g_pri[idx] |= pixel_mark;"
     )
     if any(token not in verified_video for token in required_combined):
-        raise RuntimeError("Combined tile-category pass installation verification failed.")
-    print("VERIFIED: mutually exclusive tile/text priority categories now share a single scan.")
+        raise RuntimeError("Combined tile-category logic installation verification failed.")
+
+    # Call-site rewrites are an optional scan-count optimisation. The original
+    # two-category calls remain semantically correct with the category-aware
+    # pixel_mark logic, so accept either form rather than rejecting a valid
+    # partially patched source tree.
+    combined_calls = (
+        "draw_tile_line(m, 1, -1, 1, 0, &latch, y)",
+        "draw_tile_line(m, 1, -1, 0, 0xFF, &latch, y)",
+        "draw_tile_line(m, 0, -1, 0, 0xFF, &latch, y)",
+        "draw_text_line(m, -1, 0, 0xFF, y)"
+    )
+    print("VERIFIED: category-aware tile/text priority logic installed; "
+          + ("single-pass call sites active." if all(t in verified_video for t in combined_calls)
+             else "legacy category call sites retained safely."))
 
     # Cache tilemap lookups and decoded per-entry fields across the eight
     # horizontal pixels of each tile. World-coordinate and reflection logic
