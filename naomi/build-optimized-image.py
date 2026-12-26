@@ -551,38 +551,54 @@ static unsigned int renderer_vdp_us, renderer_sprite_us;"""
                 phase_start_us = renderer_clock_us();
                 draw_tile_line(m, 1, 0, 1, 0, &latch, y);
                 draw_tile_line(m, 1, 1, 1, 0, &latch, y);
-                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                unsigned int elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+                tile_us += elapsed;
+                map_us += elapsed;
             }""",
              """            if (layer_mask & 1) {
                 phase_start_us = renderer_clock_us();
                 draw_tile_line(m, 1, -1, 1, 0, &latch, y);
-                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                unsigned int elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+                tile_us += elapsed;
+                map_us += elapsed;
             }"""),
             ("""            if (layer_mask & 1) {
                 phase_start_us = renderer_clock_us();
                 draw_tile_line(m, 1, 0, 0, 0x01, &latch, y);
                 draw_tile_line(m, 1, 1, 0, 0x02, &latch, y);
-                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                unsigned int elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+                tile_us += elapsed;
+                map_us += elapsed;
             }""",
              """            if (layer_mask & 1) {
                 phase_start_us = renderer_clock_us();
                 draw_tile_line(m, 1, -1, 0, 0xFF, &latch, y);
-                tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);
+                unsigned int elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+                tile_us += elapsed;
+                map_us += elapsed;
             }"""),
             ("""            phase_start_us = renderer_clock_us();
             draw_tile_line(m, 0, 0, 0, 0x02, &latch, y);
             draw_tile_line(m, 0, 1, 0, 0x04, &latch, y);
-            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);""",
+            unsigned int map_elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+            tile_us += map_elapsed;
+            map_us += map_elapsed;""",
              """            phase_start_us = renderer_clock_us();
             draw_tile_line(m, 0, -1, 0, 0xFF, &latch, y);
-            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);"""),
+            unsigned int map_elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+            tile_us += map_elapsed;
+            map_us += map_elapsed;"""),
             ("""            phase_start_us = renderer_clock_us();
             draw_text_line(m, 0, 0, 0x04, y);
             draw_text_line(m, 1, 0, 0x08, y);
-            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);""",
+            unsigned int text_elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+            tile_us += text_elapsed;
+            text_us += text_elapsed;""",
              """            phase_start_us = renderer_clock_us();
             draw_text_line(m, -1, 0, 0xFF, y);
-            tile_us += (unsigned int)(renderer_clock_us() - phase_start_us);""")
+            unsigned int text_elapsed = (unsigned int)(renderer_clock_us() - phase_start_us);
+            tile_us += text_elapsed;
+            text_us += text_elapsed;""")
         ]
         for old_block, new_block in call_replacements:
             if video_text.count(old_block) != 1:
