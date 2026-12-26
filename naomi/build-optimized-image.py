@@ -1070,7 +1070,7 @@ static void profile_report(void)
                       (unsigned)g_profile_last_miss_pc);
     fprintf(stderr,
             "LINDELANI PERF: compiled=%llu cycles (%u%%), interpreter=%llu cycles, "
-            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\n",
+            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\\n",
             (unsigned long long)g_profile_compiled_cycles, pct,
             (unsigned long long)g_profile_fallback_cycles,
             (unsigned long long)g_profile_compiled_calls,
@@ -1083,7 +1083,7 @@ static void profile_report(void)
         (
             '        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;\n',
             '''        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;
-        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\n",
+        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\\n",
                 g_use_recomp ? "enabled" : "disabled", (unsigned)mw_block_count);
         fflush(stderr);
         naomi_perf_update(g_use_recomp ? 1u : 0u, (unsigned)mw_block_count,
