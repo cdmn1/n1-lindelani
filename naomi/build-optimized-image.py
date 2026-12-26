@@ -761,6 +761,128 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("VDP cache installation verification failed.")
     print("VERIFIED: VDP plane entries and packed pixel bytes are cached per scanline.")
 
+    # Process VDP planes in tile-aligned spans. Resolve window/scroll geometry,
+    # VSRAM column, name-table entry, palette and flips once per span rather
+    # than once per pixel. Span boundaries stop at tile, window and 16px
+    # two-cell vertical-scroll boundaries so hardware sampling is unchanged.
+    if "LINDELANI_VDP_TILE_SPAN_V1" not in video_text:
+        vdp_start = video_text.find("static void vdp_draw_plane_line(s18_t *m, int plane, int y)\\n{")
+        vdp_end = video_text.find("\\nstatic void vdp_draw_sprites_line", vdp_start)
+        if vdp_start < 0 or vdp_end < 0:
+            raise RuntimeError("Cannot install VDP span renderer: plane function boundaries changed.")
+        vdp_span_function = """static void vdp_draw_plane_line(s18_t *m, int plane, int y)
+{
+    unsigned hsize, vsize;
+    vdp_plane_size(m, &hsize, &vsize);
+
+    unsigned base = (plane == 0) ? (((unsigned)(m->vdp_regs[0x02] & 0x38) >> 3) << 13)
+                                 : ((unsigned)(m->vdp_regs[0x04] & 0x07) << 13);
+    unsigned hscroll_base = (unsigned)(m->vdp_regs[0x0D] & 0x3F) << 10;
+    unsigned hscroll = 0;
+    switch (m->vdp_regs[0x0B] & 0x03) {
+    case 0: hscroll = vram16(m, hscroll_base + (plane == 0 ? 0u : 2u)); break;
+    case 1: hscroll = vram16(m, hscroll_base + (plane == 0 ? 0u : 2u) + (unsigned)(y & 7) * 4); break;
+    case 2: hscroll = vram16(m, hscroll_base + (plane == 0 ? 0u : 2u) + (unsigned)(y & ~7) * 4); break;
+    case 3: hscroll = vram16(m, hscroll_base + (plane == 0 ? 0u : 2u) + (unsigned)y * 4); break;
+    }
+    hscroll &= 0x3FFu;
+
+    int vscroll_2cell = (m->vdp_regs[0x0B] & 0x04) != 0;
+    unsigned vscroll_full = m->vdp_vsram[plane == 0 ? 0 : 1] & 0x3FFu;
+    int h40 = (m->vdp_regs[0x0C] & 0x01) != 0;
+    int screen_w = h40 ? 320 : 256;
+    unsigned base_w = h40 ? ((unsigned)(m->vdp_regs[0x03] & 0x3C) << 10)
+                          : ((unsigned)(m->vdp_regs[0x03] & 0x3E) << 10);
+    unsigned win_hsize = h40 ? 64u : 32u;
+    int win_first_x = 0, win_last_x = 0;
+    if (plane == 0) {
+        int win_hpos = (m->vdp_regs[0x11] & 0x1F) * 16;
+        int win_vpos = (m->vdp_regs[0x12] & 0x1F) * 8;
+        int win_right = (m->vdp_regs[0x11] & 0x80) != 0;
+        int win_down = (m->vdp_regs[0x12] & 0x80) != 0;
+        int in_vwin = win_down ? (y >= win_vpos) : (y < win_vpos);
+        if (in_vwin) {
+            win_first_x = 0;
+            win_last_x = screen_w;
+        } else if (win_right) {
+            win_first_x = win_hpos < screen_w ? win_hpos : screen_w;
+            win_last_x = screen_w;
+        } else {
+            win_first_x = 0;
+            win_last_x = win_hpos < screen_w ? win_hpos : screen_w;
+        }
+    }
+
+    for (int x = 0; x < m->view_w;) {
+        int ox = x - m->view_left;
+        int in_window = plane == 0 && ox >= win_first_x && ox < win_last_x;
+        unsigned entry, tx, ty, span;
+
+        if (in_window) {
+            unsigned uox = (unsigned)ox;
+            unsigned vcol = ((unsigned)y >> 3) & 31u;
+            unsigned hcol = (uox >> 3) & (win_hsize - 1u);
+            tx = uox & 7u;
+            ty = (unsigned)y & 7u;
+            entry = vram16(m, base_w + (vcol * win_hsize + hcol) * 2u);
+            span = 8u - tx;
+            if (span > (unsigned)(win_last_x - ox))
+                span = (unsigned)(win_last_x - ox);
+        } else {
+            unsigned vscroll = vscroll_full;
+            if (vscroll_2cell) {
+                int col = ox >> 4;
+                if (col < 0) col = 0;
+                vscroll = m->vdp_vsram[((unsigned)(col * 2 + (plane == 0 ? 0 : 1))) & 0x3Fu] & 0x3FFu;
+            }
+            unsigned py = (unsigned)(y + (int)vscroll);
+            unsigned vcol = (py >> 3) & (vsize - 1u);
+            ty = py & 7u;
+            unsigned px = (unsigned)(ox - (int)hscroll);
+            unsigned hcol = (px >> 3) & (hsize - 1u);
+            tx = px & 7u;
+            entry = vram16(m, base + (vcol * hsize + hcol) * 2u);
+            span = 8u - tx;
+            if (vscroll_2cell) {
+                unsigned to_column = 16u - ((unsigned)ox & 15u);
+                if (span > to_column)
+                    span = to_column;
+            }
+            if (plane == 0) {
+                if (ox < win_first_x && ox + (int)span > win_first_x)
+                    span = (unsigned)(win_first_x - ox);
+                else if (ox >= win_last_x) {
+                    /* Already outside the window; no boundary ahead. */
+                } else if (ox < win_last_x && ox + (int)span > win_last_x)
+                    span = (unsigned)(win_last_x - ox);
+            }
+        }
+
+        unsigned code = entry & 0x7FFu;
+        unsigned pal_base = ((entry >> 13) & 3u) * 16u;
+        unsigned xflip = (entry & 0x0800u) ? 1u : 0u;
+        unsigned yflip = (entry & 0x1000u) ? 1u : 0u;
+        unsigned cell_ty = yflip ? 7u - ty : ty;
+        uint16_t *target = (entry & 0x8000u) ? vdp_high : vdp_low;
+        for (unsigned run = 0; run < span; run++) {
+            unsigned cell_tx = xflip ? 7u - (tx + run) : tx + run;
+            int pen = vdp_tile_pen(m, code, (int)cell_tx, (int)cell_ty);
+            if (pen != 0)
+                target[x + (int)run] = (uint16_t)((pal_base + (unsigned)pen) & 0x3Fu);
+        }
+        x += (int)span;
+    }
+}
+
+/* LINDELANI_VDP_TILE_SPAN_V1 */
+"""
+        video_text = video_text[:vdp_start] + vdp_span_function + video_text[vdp_end:]
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    if "LINDELANI_VDP_TILE_SPAN_V1" not in verified_video or "for (int x = 0; x < m->view_w;)" not in verified_video:
+        raise RuntimeError("VDP tile-span renderer installation verification failed.")
+    print("VERIFIED: VDP plane sampling uses tile-aligned spans with window and scroll boundaries.")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
