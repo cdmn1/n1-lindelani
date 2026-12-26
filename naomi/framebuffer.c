@@ -39,6 +39,7 @@ static unsigned int render_avg_us;
 static unsigned int render_min_us;
 static unsigned int render_max_us;
 static unsigned int renderer_prep_us, renderer_tile_us;
+static unsigned int renderer_map_us, renderer_text_us;
 static unsigned int renderer_vdp_us, renderer_sprite_us;
 
 static unsigned long long frame_clock_us(void)
@@ -50,11 +51,15 @@ static unsigned long long frame_clock_us(void)
 
 void naomi_renderer_breakdown_update(unsigned int prep_us,
                                      unsigned int tile_us,
+                                     unsigned int map_us,
+                                     unsigned int text_us,
                                      unsigned int vdp_us,
                                      unsigned int sprite_us)
 {
     renderer_prep_us = prep_us;
     renderer_tile_us = tile_us;
+    renderer_map_us = map_us;
+    renderer_text_us = text_us;
     renderer_vdp_us = vdp_us;
     renderer_sprite_us = sprite_us;
 }
@@ -233,10 +238,15 @@ int naomi_present_argb8888(const uint32_t *source,
             (unsigned long)render_max_us);
         video_draw_debug_text(
             8, 24, rgb(255, 128, 0),
-            "PREP:%lu TILE:%lu VDP:%lu SPR:%lu us",
+            "MAP:%lu TXT:%lu VDP:%lu us",
+            (unsigned long)renderer_map_us,
+            (unsigned long)renderer_text_us,
+            (unsigned long)renderer_vdp_us);
+        video_draw_debug_text(
+            8, 32, rgb(255, 128, 0),
+            "PREP:%lu TILE:%lu SPR:%lu us",
             (unsigned long)renderer_prep_us,
             (unsigned long)renderer_tile_us,
-            (unsigned long)renderer_vdp_us,
             (unsigned long)renderer_sprite_us);
     }
 
