@@ -788,21 +788,21 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     # Normalize the boundary unconditionally, including on an already-patched
     # source tree, before compiling any later static functions.
     video_text = video_source.read_text(encoding="utf-8")
-    text_function = "\\nstatic void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)"
+    text_function = "\nstatic void draw_text_line(s18_t *m, int category, int opaque, uint8_t mark, int y)"
     text_pos = video_text.find(text_function)
     if text_pos < 0:
         raise RuntimeError("Cannot verify draw_tile_line boundary: draw_text_line declaration missing.")
     boundary = video_text[:text_pos].rstrip()
     if not boundary.endswith("}"):
-        video_text = boundary + "\\n}\\n\\n" + video_text[text_pos + 1:]
-        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+        video_text = boundary + "\n}\\n\\n" + video_text[text_pos + 1:]
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
     else:
         # Ensure the brace belongs to the function, not merely the span loop:
         # the loop close is indented; the function close is at column zero.
         last_line = boundary.splitlines()[-1]
         if last_line.startswith("    }"):
-            video_text = boundary + "\\n}\\n\\n" + video_text[text_pos + 1:]
-            video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+            video_text = boundary + "\n}\\n\\n" + video_text[text_pos + 1:]
+            video_source.write_text(video_text, encoding="utf-8", newline="\n")
 
     verified_video = video_source.read_text(encoding="utf-8")
     boundary_pos = verified_video.find(text_function)
