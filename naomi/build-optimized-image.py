@@ -614,6 +614,146 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         raise RuntimeError("Tilemap entry cache installation verification failed.")
     print("VERIFIED: tilemap entries, decoded tile metadata and tile-row pointers are cached per tile.")
 
+    # Process ordinary tilemap pixels in aligned horizontal tile spans. The
+    # reflected widescreen margins retain the original one-pixel path because
+    # their world coordinate runs backwards and can cross tile boundaries.
+    if "LINDELANI_TILEMAP_SPAN_RENDER_V1" not in video_text:
+        loop_start = video_text.find(
+            "    for (int x = 0; x < m->view_w; x++) {",
+            video_text.find("LINDELANI_TILEMAP_ENTRY_CACHE_V1")
+        )
+        loop_end_marker = "        g_pri[idx] |= pixel_mark;\n    }\n}"
+        loop_end = video_text.find(loop_end_marker, loop_start)
+        if loop_start < 0 or loop_end < 0:
+            raise RuntimeError("Cannot install tile-span renderer: cached tile loop boundaries changed.")
+        loop_end += len(loop_end_marker)
+        span_loop = """    /* LINDELANI_TILEMAP_SPAN_RENDER_V1 */
+    for (int x = 0; x < m->view_w;) {
+        unsigned wx = (unsigned)(x - m->view_left + (int)effx) & 0x3FFu;
+        unsigned qx = wx >> 9;
+        unsigned page = (pages >> (qx * 4u + qy * 8u)) & 0xFu;
+        unsigned tx = (wx & 0x1FFu) >> 3;
+        unsigned map_addr = page * 0x1000u + (ty * 64u + tx) * 2u;
+        if (map_addr != cached_map_addr) {
+            cached_map_addr = map_addr;
+            cached_map_entry = tile16(m, map_addr);
+        }
+        unsigned entry = cached_map_entry;
+        int ox = x - m->view_left;
+        int reflected = m->view_left > 0 &&
+            (ox < 0 || ox >= S18_SCREEN_W) &&
+            !(qx ? qx1_used : qx0_used);
+
+        /* Keep the established per-pixel reflection path exactly for margins. */
+        if (reflected) {
+            unsigned mwx = (ox >= S18_SCREEN_W) ? ((1023u - wx) & 0x3FFu)
+                                                : ((0u - wx) & 0x3FFu);
+            unsigned mqx = mwx >> 9;
+            unsigned mpage = (pages >> (mqx * 4u + qy * 8u)) & 0xFu;
+            unsigned mtx = (mwx & 0x1FFu) >> 3;
+            unsigned mirror_addr = mpage * 0x1000u + (ty * 64u + mtx) * 2u;
+            if (mirror_addr != cached_mirror_addr) {
+                cached_mirror_addr = mirror_addr;
+                cached_mirror_entry = tile16(m, mirror_addr);
+            }
+            if (cached_mirror_entry != 0) {
+                entry = cached_mirror_entry;
+                wx = mwx;
+            }
+            if (entry != cached_decoded_entry) {
+                cached_decoded_entry = entry;
+                cached_category = (entry >> 15) & 1u;
+                cached_code = entry & 0x1FFFu;
+                cached_code = m->tilebank[cached_code >> 10] * 1024u +
+                              (cached_code & 0x3FFu);
+                cached_color = (entry >> 6) & 0x7Fu;
+                cached_tile_row = tile_pixel_cache
+                    ? tile_pixel_cache + (size_t)cached_code * 64u +
+                      (size_t)(wy & 7u) * 8u : NULL;
+            }
+            if (category < 0 || cached_category == (unsigned)category) {
+                uint8_t pixel_mark = (mark == 0xFFu)
+                    ? (cached_category ? 0x02u : 0x01u) : mark;
+                int penx = (int)(wx & 7u);
+                int pen = cached_tile_row ? cached_tile_row[penx]
+                                          : tile_pen(cached_code, penx, (int)(wy & 7u));
+                if (pen != 0 || opaque) {
+                    unsigned index = cached_color * 8u + (unsigned)pen;
+                    int idx = y * m->view_w + x;
+                    if (opaque && entry == 0 &&
+                        (ox < 0 || ox >= S18_SCREEN_W))
+                        g_frame[idx] = 0xFF000000u;
+                    else
+                        g_frame[idx] = 0xFF000000u | m->palette_rgb[index & 0xFFFu];
+                    g_pri[idx] |= pixel_mark;
+                }
+            }
+            x++;
+            continue;
+        }
+
+        /* A tile boundary is always 8-pixel aligned, including page wraps. */
+        unsigned span = 8u - (wx & 7u);
+        if (span > (unsigned)(m->view_w - x))
+            span = (unsigned)(m->view_w - x);
+        /* Do not let a span cross into or out of the original 320px window:
+         * reflection eligibility changes at those two boundaries. */
+        if (ox < 0 && (unsigned)(-ox) < span)
+            span = (unsigned)(-ox);
+        if (ox < S18_SCREEN_W && ox + (int)span > S18_SCREEN_W)
+            span = (unsigned)(S18_SCREEN_W - ox);
+        if (span == 0u)
+            span = 1u;
+
+        if (entry != cached_decoded_entry) {
+            cached_decoded_entry = entry;
+            cached_category = (entry >> 15) & 1u;
+            cached_code = entry & 0x1FFFu;
+            cached_code = m->tilebank[cached_code >> 10] * 1024u +
+                          (cached_code & 0x3FFu);
+            cached_color = (entry >> 6) & 0x7Fu;
+            cached_tile_row = tile_pixel_cache
+                ? tile_pixel_cache + (size_t)cached_code * 64u +
+                  (size_t)(wy & 7u) * 8u : NULL;
+        }
+        if (category < 0 || cached_category == (unsigned)category) {
+            uint8_t pixel_mark = (mark == 0xFFu)
+                ? (cached_category ? 0x02u : 0x01u) : mark;
+            for (unsigned run = 0; run < span; run++) {
+                unsigned pixel_wx = (wx + run) & 0x3FFu;
+                int pixel_ox = ox + (int)run;
+                int penx = (int)(pixel_wx & 7u);
+                int pen = cached_tile_row ? cached_tile_row[penx]
+                    : tile_pen(cached_code, penx, (int)(wy & 7u));
+                if (pen == 0 && !opaque)
+                    continue;
+                unsigned index = cached_color * 8u + (unsigned)pen;
+                int idx = y * m->view_w + x + (int)run;
+                if (opaque && entry == 0 &&
+                    (pixel_ox < 0 || pixel_ox >= S18_SCREEN_W))
+                    g_frame[idx] = 0xFF000000u;
+                else
+                    g_frame[idx] = 0xFF000000u | m->palette_rgb[index & 0xFFFu];
+                g_pri[idx] |= pixel_mark;
+            }
+        }
+        x += (int)span;
+    }
+}"""
+        video_text = video_text[:loop_start] + span_loop + video_text[loop_end:]
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
+    verified_video = video_source.read_text(encoding="utf-8")
+    span_checks = (
+        "LINDELANI_TILEMAP_SPAN_RENDER_V1",
+        "for (unsigned run = 0; run < span; run++)",
+        "if (reflected)",
+        "cached_mirror_entry = tile16(m, mirror_addr)",
+        "x += (int)span;",
+    )
+    if any(token not in verified_video for token in span_checks):
+        raise RuntimeError("Tile-span renderer installation verification failed.")
+    print("VERIFIED: normal tile rows render in aligned spans; reflected margins retain per-pixel handling.")
+
     # Text-renderer row caching is intentionally disabled for now. The
     # transformed source has multiple patch-dependent forms; keep the proven
     # renderer path until a robust, source-verified rewrite is ready.
