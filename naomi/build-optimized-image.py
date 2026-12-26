@@ -610,15 +610,19 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         "cached_mirror_entry = tile16(m, mirror_addr)",
         "cached_tile_row[penx]",
     )
-    if "LINDELANI_NAOMI_TILE_SPAN_V1" in verified_video:
-        # The NAOMI-only span renderer intentionally removes the PC port's
-        # reflected mirror lookup, so validate its direct map-entry cache
-        # rather than requiring the obsolete mirror-cache symbols.
+    naomi_span_marker = (
+        "LINDELANI_NAOMI_TILE_SPAN_V1"
+        if "LINDELANI_NAOMI_TILE_SPAN_V1" in verified_video
+        else "LINDELANI_NAOMI_TILE_SPAN_V2"
+    )
+    if naomi_span_marker in verified_video:
+        # Both NAOMI span versions remove the PC port's reflected mirror
+        # lookup. Validate the direct map-entry cache instead.
         required_naomi_tilemap = (
             "LINDELANI_TILEMAP_ENTRY_CACHE_V1",
             "cached_map_entry = tile16(m, map_addr)",
             "cached_tile_row",
-            "LINDELANI_NAOMI_TILE_SPAN_V1",
+            naomi_span_marker,
         )
         if any(token not in verified_video for token in required_naomi_tilemap):
             raise RuntimeError("NAOMI tilemap span cache verification failed.")
