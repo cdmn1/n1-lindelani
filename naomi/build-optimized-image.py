@@ -2547,13 +2547,18 @@ static unsigned long long cpu_profile_clock_us(void)
         raise RuntimeError("Refusing to build: sound.cpp activity instrumentation is incomplete.")
     build_tree = root / "build"
     sound_objects = list(build_tree.rglob("sound.o")) if build_tree.is_dir() else []
-    for sound_object in sound_objects:
-        sound_object.unlink()
-        print(f"Removed stale sound object to force recompilation: {sound_object.relative_to(root)}")
+    z80_objects = list(build_tree.rglob("z80.o")) if build_tree.is_dir() else []
+    for stale_object in sound_objects + z80_objects:
+        stale_object.unlink()
+        print(f"Removed stale object to force recompilation: {stale_object.relative_to(root)}")
     if sound_objects:
         print(f"VERIFIED: removed {len(sound_objects)} existing sound.o object(s).")
     else:
         print("VERIFIED: no existing sound.o object; sound.cpp will compile on first build.")
+    if z80_objects:
+        print(f"VERIFIED: removed {len(z80_objects)} existing z80.o object(s).")
+    else:
+        print("VERIFIED: no existing z80.o object; z80.c will compile on first build.")
 
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
     run_msys2(
@@ -2581,6 +2586,14 @@ static unsigned long long cpu_profile_clock_us(void)
     if newest_sound_object.stat().st_mtime_ns < sound_source.stat().st_mtime_ns:
         raise SystemExit("sound.o is older than the instrumented sound.cpp; refusing to package an unverified image.")
     print(f"VERIFIED: freshly compiled audio object: {newest_sound_object.relative_to(root)}")
+
+    rebuilt_z80_objects = list((root / "build").rglob("z80.o"))
+    if not rebuilt_z80_objects:
+        raise SystemExit("Build completed without producing z80.o; scheduler fast path was not compiled.")
+    newest_z80_object = max(rebuilt_z80_objects, key=lambda path: path.stat().st_mtime_ns)
+    if newest_z80_object.stat().st_mtime_ns < z80_source.stat().st_mtime_ns:
+        raise SystemExit("z80.o is older than the restored/verified z80.c; refusing to package an unverified image.")
+    print(f"VERIFIED: freshly compiled Z80 object: {newest_z80_object.relative_to(root)}")
 
     packager = root / "naomi_packager.exe"
     if not packager.is_file():
