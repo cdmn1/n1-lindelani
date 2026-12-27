@@ -1767,6 +1767,45 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(field_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display fields: CPU timing globals changed.")
         framebuffer_text = framebuffer_text.replace(field_anchor, field_anchor + "static unsigned int z80_profile_us, z80_profile_steps, z80_total_us, z80_profile_calls;\nstatic unsigned int silent_sample_count, fm_sample_count, pcm_sample_count;\n", 1)
+    if "static unsigned int silent_sample_count, fm_sample_count, pcm_sample_count;" not in framebuffer_text:
+        z80_field_anchor = "static unsigned int z80_profile_us, z80_profile_steps, z80_total_us, z80_profile_calls;\n"
+        if framebuffer_text.count(z80_field_anchor) != 1:
+            raise RuntimeError("Cannot install audio activity counters: Z80 timing globals changed.")
+        framebuffer_text = framebuffer_text.replace(z80_field_anchor, z80_field_anchor + "static unsigned int silent_sample_count, fm_sample_count, pcm_sample_count;\n", 1)
+
+    # Upgrade framebuffer.c left behind by an earlier build, not just pristine source.
+    old_z80_callback = """void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls)
+{
+    z80_profile_us = elapsed_us;
+    z80_profile_steps = steps;
+    z80_total_us = total_us;
+    z80_profile_calls = calls;
+}"""
+    new_z80_callback = """void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls,
+                            unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples)
+{
+    z80_profile_us = elapsed_us;
+    z80_profile_steps = steps;
+    z80_total_us = total_us;
+    z80_profile_calls = calls;
+    silent_sample_count = silent_samples;
+    fm_sample_count = fm_samples;
+    pcm_sample_count = pcm_samples;
+}"""
+    if old_z80_callback in framebuffer_text:
+        framebuffer_text = framebuffer_text.replace(old_z80_callback, new_z80_callback, 1)
+    old_z80_overlay = """            "Z:%lu/%lu A:%lu C:%lu",
+            (unsigned long)z80_profile_us,
+            (unsigned long)z80_profile_steps,
+            (unsigned long)z80_total_us,
+            (unsigned long)z80_profile_calls);"""
+    new_z80_overlay = """            "Z:%lu S:%lu F:%lu P:%lu",
+            (unsigned long)z80_profile_us,
+            (unsigned long)silent_sample_count,
+            (unsigned long)fm_sample_count,
+            (unsigned long)pcm_sample_count);"""
+    if old_z80_overlay in framebuffer_text:
+        framebuffer_text = framebuffer_text.replace(old_z80_overlay, new_z80_overlay, 1)
     if "void naomi_z80_phase_update" not in framebuffer_text:
         callback_anchor = """void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us)
 {
