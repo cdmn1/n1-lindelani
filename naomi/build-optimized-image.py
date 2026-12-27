@@ -1854,20 +1854,23 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
-    # A previous build may have left more than one copy of the old
-    # diagnostic row in framebuffer.c. Migrate every remaining format-string
-    # occurrence, rather than assuming there is exactly one legacy row.
+    # Migrate all historical overlay formats to the branch-level counters.
     framebuffer_text = framebuffer_text.replace(
-        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
+        '"Z:%lu AF:%lu AP:%lu AS:%lu"',
         '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
     ).replace(
+        '"Z:%lu SL:%lu FM:%lu PC:%lu"',
         '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
+    ).replace(
+        '"Z:%lu S:%lu F:%lu P:%lu"',
         '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
     )
     if '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' not in framebuffer_text:
         raise RuntimeError("Audio branch overlay migration failed: FAST/PATH/SAMPLES labels are missing.")
-    if '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' in framebuffer_text or '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' in framebuffer_text:
-        raise RuntimeError("Audio activity overlay migration failed: stale counter labels remain.")
+    if ('"Z:%lu AF:%lu AP:%lu AS:%lu"' in framebuffer_text
+            or '"Z:%lu SL:%lu FM:%lu PC:%lu"' in framebuffer_text
+            or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text):
+        raise RuntimeError("Audio branch overlay migration failed: stale counter labels remain.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
 
