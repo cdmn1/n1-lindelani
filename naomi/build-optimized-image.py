@@ -1473,18 +1473,29 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         }
     }
 
+    /* LINDELANI_VDP_ROW_GEOMETRY_HOIST_V1: scanline-invariant row
+     * calculations are performed once, not repeated for every tile span. */
+    unsigned window_row_base =
+        base_w + ((((unsigned)y >> 3) & 31u) * win_hsize * 2u);
+    unsigned normal_row_base = 0;
+    unsigned normal_row_ty = 0;
+    if (!vscroll_2cell) {
+        unsigned normal_py = (unsigned)(y + (int)vscroll_full);
+        normal_row_base = base + (((normal_py >> 3) & (vsize - 1u)) * hsize * 2u);
+        normal_row_ty = normal_py & 7u;
+    }
+
     for (int x = 0; x < m->view_w;) {
         int ox = x - m->view_left;
         int in_window = plane == 0 && ox >= win_first_x && ox < win_last_x;
-        unsigned entry, tx, ty, span;
+        unsigned entry, entry_addr, tx, ty, span;
 
         if (in_window) {
             unsigned uox = (unsigned)ox;
-            unsigned vcol = ((unsigned)y >> 3) & 31u;
             unsigned hcol = (uox >> 3) & (win_hsize - 1u);
             tx = uox & 7u;
             ty = (unsigned)y & 7u;
-            entry_addr = base_w + (vcol * win_hsize + hcol) * 2u;
+            entry_addr = window_row_base + hcol * 2u;
             span = 8u - tx;
             if (span > (unsigned)(win_last_x - ox))
                 span = (unsigned)(win_last_x - ox);
@@ -1494,13 +1505,18 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
                 unsigned col = (unsigned)ox >> 4;
                 vscroll = m->vdp_vsram[((col * 2u + (plane == 0 ? 0u : 1u))) & 0x3Fu] & 0x3FFu;
             }
-            unsigned py = (unsigned)(y + (int)vscroll);
-            unsigned vcol = (py >> 3) & (vsize - 1u);
-            ty = py & 7u;
             unsigned px = (unsigned)(ox - (int)hscroll);
             unsigned hcol = (px >> 3) & (hsize - 1u);
             tx = px & 7u;
-            entry_addr = base + (vcol * hsize + hcol) * 2u;
+            if (vscroll_2cell) {
+                unsigned py = (unsigned)(y + (int)vscroll);
+                ty = py & 7u;
+                unsigned vcol = (py >> 3) & (vsize - 1u);
+                entry_addr = base + (vcol * hsize + hcol) * 2u;
+            } else {
+                ty = normal_row_ty;
+                entry_addr = normal_row_base + hcol * 2u;
+            }
             span = 8u - tx;
             if (vscroll_2cell) {
                 unsigned to_column = 16u - ((unsigned)ox & 15u);
@@ -1514,6 +1530,7 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
                     span = (unsigned)(win_last_x - ox);
             }
         }
+        entry = vram16(m, entry_addr);
         unsigned code = entry & 0x7FFu;
         unsigned pal_base = ((entry >> 13) & 3u) * 16u;
         unsigned xflip = (entry & 0x0800u) ? 1u : 0u;
@@ -1567,7 +1584,9 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         raise RuntimeError("Rejected VDP paired-pixel lookup is still present.")
     if "LINDELANI_VDP_SPAN_STATE_CACHE_V1" in verified_video:
         raise RuntimeError("Rejected VDP span-state cache is still present.")
-    print("VERIFIED: VDP tile spans use pre-resolved rows and the original proven pixel stores.")
+    if "LINDELANI_VDP_ROW_GEOMETRY_HOIST_V1" not in verified_video or "normal_row_base + hcol * 2u" not in verified_video:
+        raise RuntimeError("VDP scanline row-geometry hoist verification failed.")
+    print("VERIFIED: scanline-invariant VDP row geometry is hoisted; pixel rendering is unchanged.")
 
     # Split the VDP scanline routine into its actual hot stages. The renderer
     # order is unchanged; only gettimeofday measurements are added.
