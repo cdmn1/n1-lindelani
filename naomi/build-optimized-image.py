@@ -481,12 +481,31 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
                         first_row[output_x + sx] = pixel;
                 }
             }"""
-        if framebuffer_text.count(fb_loop) != 1:
-            raise RuntimeError("Cannot install packed framebuffer path: 2x conversion loop changed.")
-        framebuffer_text = framebuffer_text.replace(fb_loop, fb_fast, 1)
-        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
+        if framebuffer_text.count(fb_loop) == 1:
+            framebuffer_text = framebuffer_text.replace(fb_loop, fb_fast, 1)
+        elif ("if (scale == 2 && (((uintptr_t)first_row & 3u) == 0))" in framebuffer_text
+              and "uint32_t *dst32 = (uint32_t *)first_row;" in framebuffer_text
+              and "dst32[x] = pair;" in framebuffer_text
+              and "uint32_t pair = pixel | (pixel << 16);" in framebuffer_text):
+            # Some source bundles already contain the packed implementation,
+            # but predate its marker. Mark it instead of trying to patch it twice.
+            packed_anchor = "            if (scale == 2 && (((uintptr_t)first_row & 3u) == 0))"
+            if framebuffer_text.count(packed_anchor) != 1:
+                raise RuntimeError("Cannot mark existing packed framebuffer path: ambiguous anchor.")
+            framebuffer_text = framebuffer_text.replace(
+                packed_anchor,
+                "            /* LINDELANI_FB_PACKED_2X_V1 */\\n" + packed_anchor,
+                1)
+        else:
+            raise RuntimeError("Cannot install packed framebuffer path: unrecognised 2x conversion loop.")
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
     verified_framebuffer = framebuffer_source.read_text(encoding="utf-8")
-    if "LINDELANI_FB_PACKED_2X_V1" not in verified_framebuffer or "dst32[x] = pixel | (pixel << 16);" not in verified_framebuffer:
+    packed_store_ok = (
+        "dst32[x] = pixel | (pixel << 16);" in verified_framebuffer
+        or ("uint32_t pair = pixel | (pixel << 16);" in verified_framebuffer
+            and "dst32[x] = pair;" in verified_framebuffer)
+    )
+    if "LINDELANI_FB_PACKED_2X_V1" not in verified_framebuffer or not packed_store_ok:
         raise RuntimeError("Packed 2x framebuffer conversion verification failed.")
     print("VERIFIED: aligned 32-bit packed stores installed for 2x RGB0555 output.")
     if "renderer_map_us" not in framebuffer_text:
