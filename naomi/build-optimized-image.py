@@ -1688,13 +1688,13 @@ static void vdp_render_line(s18_t *m, int y)
     # CPU/peripheral timing overlay: measured around the actual translated
     # execution and the two board-support devices, aggregated across both
     # mw_m68k_run() slices that make up one System 18 frame.
-    cpu_globals_anchor = "static unsigned int timing_convert_us, timing_wait_us;\\n"
-    cpu_globals_new = cpu_globals_anchor + "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\\n"
+    cpu_globals_anchor = "static unsigned int timing_convert_us, timing_wait_us;\n"
+    cpu_globals_new = cpu_globals_anchor + "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\n"
     if "cpu_compiled_us" not in framebuffer_text:
         if framebuffer_text.count(cpu_globals_anchor) != 1:
             raise RuntimeError("Cannot install CPU phase display: framebuffer timing globals changed.")
         framebuffer_text = framebuffer_text.replace(cpu_globals_anchor, cpu_globals_new, 1)
-        cpu_callback_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\\n"
+        cpu_callback_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\n"
         cpu_callback = """void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us)
 {
     cpu_compiled_us = compiled_us;
@@ -1717,7 +1717,7 @@ static void vdp_render_line(s18_t *m, int y)
         if framebuffer_text.count(overlay_anchor) != 1:
             raise RuntimeError("Cannot install CPU phase overlay: renderer overlay anchor changed.")
         framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_new, 1)
-        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     elif not all(token in framebuffer_text for token in (
         "void naomi_cpu_phase_update", '"CPU:%lu MCU:%lu SND:%lu us"'
     )):
@@ -1780,7 +1780,7 @@ static void profile_report(void)
                       (unsigned)g_profile_last_miss_pc);
     fprintf(stderr,
             "LINDELANI PERF: compiled=%llu cycles (%u%%), interpreter=%llu cycles, "
-            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\\n",
+            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\n",
             (unsigned long long)g_profile_compiled_cycles, pct,
             (unsigned long long)g_profile_fallback_cycles,
             (unsigned long long)g_profile_compiled_calls,
@@ -1793,7 +1793,7 @@ static void profile_report(void)
         (
             '        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;\n',
             '''        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;
-        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\\n",
+        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\n",
                 g_use_recomp ? "enabled" : "disabled", (unsigned)mw_block_count);
         fflush(stderr);
         naomi_perf_update(g_use_recomp ? 1u : 0u, (unsigned)mw_block_count,
@@ -1860,11 +1860,11 @@ static void profile_report(void)
     # gettimeofday is sampled around each component; results are summed over
     # the two CPU slices in one frame and then reset.
     if "LINDELANI_CPU_PHASE_PROFILE_V1" not in glue_text:
-        include_anchor = '#include <string.h>\\n'
+        include_anchor = '#include <string.h>\n'
         if glue_text.count(include_anchor) != 1:
             raise RuntimeError("Cannot install CPU phase profiler: include anchor changed.")
-        glue_text = glue_text.replace(include_anchor, include_anchor + '#include <sys/time.h>\\n', 1)
-        state_anchor = "static int64_t g_cpu_time;\\n"
+        glue_text = glue_text.replace(include_anchor, include_anchor + '#include <sys/time.h>\n', 1)
+        state_anchor = "static int64_t g_cpu_time;\n"
         state_new = state_anchor + """/* LINDELANI_CPU_PHASE_PROFILE_V1 */
 static unsigned long long g_cpu_compiled_us, g_cpu_mcu_us, g_cpu_sound_us;
 static unsigned int g_cpu_phase_calls;
@@ -1912,7 +1912,7 @@ static unsigned long long cpu_profile_clock_us(void)
             raise RuntimeError("Cannot install CPU phase profiler: active peripheral call sites changed.")
         glue_text = glue_text.replace(normal_mcu, normal_mcu_repl, 1)
         glue_text = glue_text.replace(normal_audio, normal_audio_repl, 1)
-        finish_anchor = "    mw68k_to_musashi(&g_rec);\\n}\\n"
+        finish_anchor = "    mw68k_to_musashi(&g_rec);\n}\n"
         finish_repl = """    mw68k_to_musashi(&g_rec);
     if (++g_cpu_phase_calls >= 2u) {
         naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
