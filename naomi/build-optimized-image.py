@@ -494,11 +494,11 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
                 raise RuntimeError("Cannot mark existing packed framebuffer path: ambiguous anchor.")
             framebuffer_text = framebuffer_text.replace(
                 packed_anchor,
-                "            /* LINDELANI_FB_PACKED_2X_V1 */\\n" + packed_anchor,
+                "            /* LINDELANI_FB_PACKED_2X_V1 */\n" + packed_anchor,
                 1)
         else:
             raise RuntimeError("Cannot install packed framebuffer path: unrecognised 2x conversion loop.")
-        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     verified_framebuffer = framebuffer_source.read_text(encoding="utf-8")
     packed_store_ok = (
         "dst32[x] = pixel | (pixel << 16);" in verified_framebuffer
