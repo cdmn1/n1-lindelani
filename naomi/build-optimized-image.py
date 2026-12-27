@@ -1986,6 +1986,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             fm_active[chip] = true;
     }
     bool pcm_active = audio->rf_enable && audio->rf_active_mask != 0;
+    if (!pcm_active) audio->rf_l = audio->rf_r = 0;
     audio->ym_frac += cycles;
     int samples = (int)(audio->ym_frac / 144);
     audio->ym_frac %= 144;
