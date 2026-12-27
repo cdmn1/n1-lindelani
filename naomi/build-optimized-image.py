@@ -501,7 +501,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         if "renderer_map_us" not in framebuffer_text:
             framebuffer_text = framebuffer_text.replace(
                 globals_anchor,
-                "static unsigned int renderer_map_us, renderer_text_us;\\n\\n" + globals_anchor,
+                "static unsigned int renderer_map_us, renderer_text_us;" + chr(10) + chr(10) + globals_anchor,
                 1)
         old_callback = """void naomi_renderer_breakdown_update(unsigned int prep_us,
                                      unsigned int tile_us,
