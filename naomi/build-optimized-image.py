@@ -484,7 +484,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         if framebuffer_text.count(fb_loop) != 1:
             raise RuntimeError("Cannot install packed framebuffer path: 2x conversion loop changed.")
         framebuffer_text = framebuffer_text.replace(fb_loop, fb_fast, 1)
-        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+        framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     verified_framebuffer = framebuffer_source.read_text(encoding="utf-8")
     if "LINDELANI_FB_PACKED_2X_V1" not in verified_framebuffer or "dst32[x] = pixel | (pixel << 16);" not in verified_framebuffer:
         raise RuntimeError("Packed 2x framebuffer conversion verification failed.")
