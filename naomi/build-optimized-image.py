@@ -2324,7 +2324,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
 }"""
         wb_replacement = """static inline void wb(z80* const z, uint16_t addr, uint8_t val) {
   uint8_t *page = z->write_pages[addr >> 8];
-  if (page) page[addr & 0xFF];
+  if (page) page[addr & 0xFF] = val;
   else z->write_byte(z->userdata, addr, val);
 }"""
         if verified_z80.count(rb_anchor) != 1 or verified_z80.count(wb_anchor) != 1:
