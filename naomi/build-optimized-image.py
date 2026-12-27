@@ -1858,11 +1858,16 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     # diagnostic row in framebuffer.c. Migrate every remaining format-string
     # occurrence, rather than assuming there is exactly one legacy row.
     framebuffer_text = framebuffer_text.replace(
+        '"Z:%lu AF:%lu AP:%lu AS:%lu"',
         '"Z:%lu SL:%lu FM:%lu PC:%lu"',
+    ).replace(
+        '"Z:%lu S:%lu F:%lu P:%lu"',
         '"Z:%lu SL:%lu FM:%lu PC:%lu"',
     )
     if '"Z:%lu SL:%lu FM:%lu PC:%lu"' not in framebuffer_text:
         raise RuntimeError("Audio activity overlay migration failed: SL/FM/PC labels are missing.")
+    if '"Z:%lu AF:%lu AP:%lu AS:%lu"' in framebuffer_text or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text:
+        raise RuntimeError("Audio activity overlay migration failed: stale counter labels remain.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and silent/FM/PCM sample counters installed.")
 
