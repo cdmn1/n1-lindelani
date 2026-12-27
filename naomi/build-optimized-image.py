@@ -2374,7 +2374,7 @@ static inline uint16_t rw(z80* const z, uint16_t addr) {
             raise RuntimeError("Cannot install Z80 word page map: rw/ww anchors changed.")
         verified_z80 = verified_z80.replace(rw_anchor, rw_replacement, 1)
         verified_z80 = verified_z80.replace(ww_anchor, ww_replacement, 1)
-        z80_source.write_text(verified_z80, encoding="utf-8", newline="\\n")
+        z80_source.write_text(verified_z80, encoding="utf-8", newline="\n")
     verified_z80 = z80_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_WORD_PAGE_MAP_V1" not in verified_z80
             or "rb(z, (uint16_t)(addr + 1u))" not in verified_z80
