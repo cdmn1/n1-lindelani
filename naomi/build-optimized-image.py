@@ -486,7 +486,7 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
             }"""
         if framebuffer_text.count(fb_loop) == 1:
             framebuffer_text = framebuffer_text.replace(fb_loop, fb_fast, 1)
-            framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+            framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
             print("VERIFIED: aligned 32-bit packed stores installed for 2x RGB0555 output.")
         else:
             print("NOTICE: packed framebuffer optimisation skipped; source scaler differs from expected template.")
