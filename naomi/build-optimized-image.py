@@ -1787,8 +1787,18 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and Z80 timing overlay installed.")
 
-    # Profile Z80 instruction execution separately from optional FM/PCM synthesis.
+    # Always restore the exact pinned public sound implementation before
+    # applying instrumentation. This makes retries idempotent and upgrades
+    # older profiler-marked source trees instead of trusting stale patches.
     sound_source = source_dir / "src" / "sound.cpp"
+    sound_url = (
+        "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+        "edcb1d4a3da8756f5899f7050578bfe8d191c82d/src/sound.cpp"
+    )
+    print("Restoring the pinned public sound.cpp before installing the profiler...")
+    sound_request = urllib.request.Request(sound_url, headers={"User-Agent": "n1-lindelani-windows-builder"})
+    with urllib.request.urlopen(sound_request, timeout=30) as response:
+        sound_source.write_bytes(response.read())
     sound_text = sound_source.read_text(encoding="utf-8")
     if "LINDELANI_Z80_PHASE_PROFILE_V1" not in sound_text:
         include_anchor = '#include <string.h>\n'
