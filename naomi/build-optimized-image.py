@@ -1709,11 +1709,16 @@ static void vdp_render_line(s18_t *m, int y)
         overlay_anchor = """            (unsigned long)renderer_sprite_us);"""
         overlay_new = """            (unsigned long)renderer_sprite_us);
         video_draw_debug_text(
-            8, 48, rgb(255, 255, 0),
+            8, 56, rgb(255, 255, 0),
             "CPU:%lu MCU:%lu SND:%lu us",
             (unsigned long)cpu_compiled_us,
             (unsigned long)cpu_mcu_us,
-            (unsigned long)cpu_sound_us);"""
+            (unsigned long)cpu_sound_us);
+        video_draw_debug_text(
+            8, 64, rgb(255, 255, 255),
+            "Z80:%lu us STEPS:%lu",
+            (unsigned long)z80_profile_us,
+            (unsigned long)z80_profile_steps);"""
         if framebuffer_text.count(overlay_anchor) != 1:
             raise RuntimeError("Cannot install CPU phase overlay: renderer overlay anchor changed.")
         framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_new, 1)
@@ -1723,6 +1728,64 @@ static void vdp_render_line(s18_t *m, int y)
     )):
         raise RuntimeError("CPU phase display is only partially installed.")
     print("VERIFIED: CPU, MCU and sound-board timing overlay installed.")
+
+    # Profile Z80 instruction execution separately from optional FM/PCM synthesis.
+    sound_source = source_dir / "src" / "sound.cpp"
+    sound_text = sound_source.read_text(encoding="utf-8")
+    if "LINDELANI_Z80_PHASE_PROFILE_V1" not in sound_text:
+        include_anchor = '#include <string.h>\\n'
+        if sound_text.count(include_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 profiler: sound.cpp include anchor changed.")
+        sound_text = sound_text.replace(include_anchor, include_anchor + '#include <sys/time.h>\\n', 1)
+        global_anchor = "static s18_audio *g_audio;\\n"
+        global_new = global_anchor + """/* LINDELANI_Z80_PHASE_PROFILE_V1 */
+static unsigned long long g_z80_profile_us;
+static unsigned long long g_z80_profile_steps;
+static unsigned long long z80_profile_clock_us(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, 0);
+    return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec;
+}
+extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps)
+{
+    if (elapsed_us) *elapsed_us = (unsigned int)g_z80_profile_us;
+    if (steps) *steps = (unsigned int)g_z80_profile_steps;
+    g_z80_profile_us = 0;
+    g_z80_profile_steps = 0;
+}
+"""
+        if sound_text.count(global_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 profiler: sound state anchor changed.")
+        sound_text = sound_text.replace(global_anchor, global_new, 1)
+        loop_anchor = """    while ((long)(audio->cpu.cyc - start) < cycles) {
+        if (audio->i1.irq && audio->cpu.iff1) {"""
+        loop_new = """    unsigned long long z80_start_us = z80_profile_clock_us();
+    unsigned long long z80_steps = 0;
+    while ((long)(audio->cpu.cyc - start) < cycles) {
+        if (audio->i1.irq && audio->cpu.iff1) {"""
+        if sound_text.count(loop_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 profiler: instruction loop anchor changed.")
+        sound_text = sound_text.replace(loop_anchor, loop_new, 1)
+        step_anchor = """        z80_step(&audio->cpu);
+    }
+
+    /* Muted mode:"""
+        step_new = """        z80_step(&audio->cpu);
+        z80_steps++;
+    }
+    g_z80_profile_us += z80_profile_clock_us() - z80_start_us;
+    g_z80_profile_steps += z80_steps;
+
+    /* Muted mode:"""
+        if sound_text.count(step_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 profiler: instruction step anchor changed.")
+        sound_text = sound_text.replace(step_anchor, step_new, 1)
+        sound_source.write_text(sound_text, encoding="utf-8", newline="\\n")
+    verified_sound = sound_source.read_text(encoding="utf-8")
+    if "LINDELANI_Z80_PHASE_PROFILE_V1" not in verified_sound or "g_z80_profile_steps += z80_steps;" not in verified_sound:
+        raise RuntimeError("Z80 profiler verification failed after writing sound.cpp.")
+    print("VERIFIED: Z80 instruction time and step count are aggregated for the frame.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
@@ -1869,6 +1932,8 @@ static void profile_report(void)
 static unsigned long long g_cpu_compiled_us, g_cpu_mcu_us, g_cpu_sound_us;
 static unsigned int g_cpu_phase_calls;
 extern void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us);
+extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps);
+extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps);
 static unsigned long long cpu_profile_clock_us(void)
 {
     struct timeval tv;
@@ -1937,6 +2002,9 @@ static unsigned long long cpu_profile_clock_us(void)
         naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
                                (unsigned int)g_cpu_mcu_us,
                                (unsigned int)g_cpu_sound_us);
+        { unsigned int z80_us = 0, z80_steps = 0;
+          s18_audio_profile_take(&z80_us, &z80_steps);
+          naomi_z80_phase_update(z80_us, z80_steps); }
         g_cpu_compiled_us = g_cpu_mcu_us = g_cpu_sound_us = 0;
         g_cpu_phase_calls = 0;
     }
