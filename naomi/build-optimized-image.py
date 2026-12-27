@@ -1709,7 +1709,7 @@ static void vdp_render_line(s18_t *m, int y)
         overlay_anchor = """            (unsigned long)renderer_sprite_us);"""
         overlay_new = """            (unsigned long)renderer_sprite_us);
         video_draw_debug_text(
-            8, 40, rgb(255, 255, 0),
+            8, 48, rgb(255, 255, 0),
             "CPU:%lu MCU:%lu SND:%lu us",
             (unsigned long)cpu_compiled_us,
             (unsigned long)cpu_mcu_us,
