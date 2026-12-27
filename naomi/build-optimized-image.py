@@ -1799,7 +1799,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             (unsigned long)z80_profile_steps,
             (unsigned long)z80_total_us,
             (unsigned long)z80_profile_calls);"""
-    new_z80_overlay = """            "Z:%lu S:%lu F:%lu P:%lu",
+    new_z80_overlay = """            "Z:%lu AF:%lu AP:%lu AS:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
@@ -1879,6 +1879,7 @@ static unsigned long long z80_profile_clock_us(void)
 static unsigned long long g_audio_total_us;
 static unsigned long long g_audio_profile_calls;
 static unsigned int g_silent_sample_count, g_fm_sample_count, g_pcm_sample_count;
+static unsigned int g_audio_fast_returns, g_audio_sample_path_calls, g_audio_samples_total;
 extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps,
                                         unsigned int *total_us, unsigned int *calls,
                                         unsigned int *silent_samples, unsigned int *fm_samples,
@@ -1888,10 +1889,11 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     if (steps) *steps = (unsigned int)g_z80_profile_steps;
     if (total_us) *total_us = (unsigned int)g_audio_total_us;
     if (calls) *calls = (unsigned int)g_audio_profile_calls;
-    if (silent_samples) *silent_samples = g_silent_sample_count;
-    if (fm_samples) *fm_samples = g_fm_sample_count;
-    if (pcm_samples) *pcm_samples = g_pcm_sample_count;
+    if (silent_samples) *silent_samples = g_audio_fast_returns;
+    if (fm_samples) *fm_samples = g_audio_sample_path_calls;
+    if (pcm_samples) *pcm_samples = g_audio_samples_total;
     g_silent_sample_count = g_fm_sample_count = g_pcm_sample_count = 0;
+    g_audio_fast_returns = g_audio_sample_path_calls = g_audio_samples_total = 0;
     g_z80_profile_us = 0;
     g_z80_profile_steps = 0;
     g_audio_total_us = 0;
@@ -1935,7 +1937,8 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         fast_anchor = """        audio->i1.tick(cycles);
         audio->i2.tick(cycles);
         return;"""
-        fast_new = """        audio->i1.tick(cycles);
+        fast_new = """        g_audio_fast_returns++;
+        audio->i1.tick(cycles);
         audio->i2.tick(cycles);
         return;"""
         if sound_text.count(fast_anchor) != 1:
@@ -2031,7 +2034,8 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     int samples = (int)(audio->ym_frac / 144);
     audio->ym_frac %= 144;
     for (int i = 0; i < samples; i++) {"""
-        sample_new = """    /* One YM3438 sample every 144 input clocks (8 MHz / 144 = 55.6 kHz). */
+        sample_new = """    g_audio_sample_path_calls++;
+    /* One YM3438 sample every 144 input clocks (8 MHz / 144 = 55.6 kHz). */
     bool fm_active[2] = { audio->ym_dac[0] != 0, audio->ym_dac[1] != 0 };
     for (int chip = 0; chip < 2; chip++) {
         for (int channel = 0; channel < 6; channel++)
@@ -2044,6 +2048,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     audio->ym_frac += cycles;
     int samples = (int)(audio->ym_frac / 144);
     audio->ym_frac %= 144;
+    g_audio_samples_total += (unsigned int)samples;
     if (!fm_active[0] && !fm_active[1] && !pcm_active)
         g_silent_sample_count += (unsigned int)samples;
     else {
