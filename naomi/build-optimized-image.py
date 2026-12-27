@@ -1542,10 +1542,22 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
          * coordinate/flip arithmetic. Keep the general path for clipped,
          * flipped, window-edge and partial spans. */
         if (!xflip && tx == 0u && span == 8u) {
-            uint8_t p0 = tile_row[0];
-            uint8_t p1 = tile_row[1];
-            uint8_t p2 = tile_row[2];
-            uint8_t p3 = tile_row[3];
+            /* LINDELANI_VDP_PACKED_ROW_LOAD_V1: the row address is
+             * 4-byte aligned; copy it as one native word on little-endian
+             * SH-4, avoiding four independent byte loads. */
+            uint32_t packed_row;
+            memcpy(&packed_row, tile_row, sizeof(packed_row));
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+            uint8_t p0 = (uint8_t)(packed_row >> 24);
+            uint8_t p1 = (uint8_t)(packed_row >> 16);
+            uint8_t p2 = (uint8_t)(packed_row >> 8);
+            uint8_t p3 = (uint8_t)packed_row;
+#else
+            uint8_t p0 = (uint8_t)packed_row;
+            uint8_t p1 = (uint8_t)(packed_row >> 8);
+            uint8_t p2 = (uint8_t)(packed_row >> 16);
+            uint8_t p3 = (uint8_t)(packed_row >> 24);
+#endif
             unsigned pen;
             pen = p0 >> 4; if (pen) target[x + 0] = (uint16_t)(pal_base + pen);
             pen = p0 & 15u; if (pen) target[x + 1] = (uint16_t)(pal_base + pen);
@@ -1676,7 +1688,9 @@ static void vdp_render_line(s18_t *m, int y)
         raise RuntimeError("VDP phase timing installation verification failed.")
     if "LINDELANI_VDP_CLEAR_MEMSET_V1" not in verified_video or "memset(vdp_high, 0xFF, clear_bytes);" not in verified_video:
         raise RuntimeError("VDP sentinel-buffer clear optimisation verification failed.")
-    print("VERIFIED: VDP sentinel buffers use byte-fill initialisation; VDP phase timings remain installed.")
+    if "LINDELANI_VDP_PACKED_ROW_LOAD_V1" not in verified_video or "memcpy(&packed_row, tile_row, sizeof(packed_row));" not in verified_video:
+        raise RuntimeError("VDP packed 32-bit row-load verification failed.")
+    print("VERIFIED: full VDP tile spans fetch packed row bytes with one 32-bit copy.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
