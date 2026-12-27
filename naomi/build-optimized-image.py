@@ -1689,7 +1689,7 @@ static void vdp_render_line(s18_t *m, int y)
     # execution and the two board-support devices, aggregated across both
     # mw_m68k_run() slices that make up one System 18 frame.
     cpu_globals_anchor = "static unsigned int timing_convert_us, timing_wait_us;\n"
-    cpu_globals_new = cpu_globals_anchor + "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\nstatic unsigned int z80_profile_us, z80_profile_steps, z80_total_us, z80_profile_calls;\n"
+    cpu_globals_new = cpu_globals_anchor + "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\nstatic unsigned int z80_profile_us, z80_profile_steps, z80_total_us, z80_profile_calls;\nstatic unsigned int silent_sample_count, fm_sample_count, pcm_sample_count;\n"
     if "cpu_compiled_us" not in framebuffer_text:
         if framebuffer_text.count(cpu_globals_anchor) != 1:
             raise RuntimeError("Cannot install CPU phase display: framebuffer timing globals changed.")
@@ -1702,12 +1702,16 @@ static void vdp_render_line(s18_t *m, int y)
     cpu_sound_us = sound_us;
 }
 
-void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls)
+void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls,
+                            unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples)
 {
     z80_profile_us = elapsed_us;
     z80_profile_steps = steps;
     z80_total_us = total_us;
     z80_profile_calls = calls;
+    silent_sample_count = silent_samples;
+    fm_sample_count = fm_samples;
+    pcm_sample_count = pcm_samples;
 }
 
 """
@@ -1718,11 +1722,11 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         overlay_new = """            (unsigned long)renderer_sprite_us);
         video_draw_debug_text(
             8, 64, rgb(255, 255, 255),
-            "Z:%lu/%lu A:%lu C:%lu",
+            "Z:%lu S:%lu F:%lu P:%lu",
             (unsigned long)z80_profile_us,
-            (unsigned long)z80_profile_steps,
-            (unsigned long)z80_total_us,
-            (unsigned long)z80_profile_calls);"""
+            (unsigned long)silent_sample_count,
+            (unsigned long)fm_sample_count,
+            (unsigned long)pcm_sample_count);"""
         if framebuffer_text.count(overlay_anchor) != 1:
             raise RuntimeError("Cannot install CPU phase overlay: renderer overlay anchor changed.")
         framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_new, 1)
@@ -1762,7 +1766,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         field_anchor = "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\n"
         if framebuffer_text.count(field_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display fields: CPU timing globals changed.")
-        framebuffer_text = framebuffer_text.replace(field_anchor, field_anchor + "static unsigned int z80_profile_us, z80_profile_steps, z80_total_us, z80_profile_calls;\n", 1)
+        framebuffer_text = framebuffer_text.replace(field_anchor, field_anchor + "static unsigned int z80_profile_us, z80_profile_steps, z80_total_us, z80_profile_calls;\nstatic unsigned int silent_sample_count, fm_sample_count, pcm_sample_count;\n", 1)
     if "void naomi_z80_phase_update" not in framebuffer_text:
         callback_anchor = """void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us)
 {
@@ -1772,12 +1776,16 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
 }
 
 """
-        z80_callback = """void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls)
+        z80_callback = """void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls,
+                            unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples)
 {
     z80_profile_us = elapsed_us;
     z80_profile_steps = steps;
     z80_total_us = total_us;
     z80_profile_calls = calls;
+    silent_sample_count = silent_samples;
+    fm_sample_count = fm_samples;
+    pcm_sample_count = pcm_samples;
 }
 
 """
@@ -1790,11 +1798,11 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         z80_overlay = cpu_overlay_anchor + """
         video_draw_debug_text(
             8, 64, rgb(255, 255, 255),
-            "Z:%lu/%lu A:%lu C:%lu",
+            "Z:%lu S:%lu F:%lu P:%lu",
             (unsigned long)z80_profile_us,
-            (unsigned long)z80_profile_steps,
-            (unsigned long)z80_total_us,
-            (unsigned long)z80_profile_calls);"""
+            (unsigned long)silent_sample_count,
+            (unsigned long)fm_sample_count,
+            (unsigned long)pcm_sample_count);"""
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
@@ -1831,13 +1839,20 @@ static unsigned long long z80_profile_clock_us(void)
 }
 static unsigned long long g_audio_total_us;
 static unsigned long long g_audio_profile_calls;
+static unsigned int g_silent_sample_count, g_fm_sample_count, g_pcm_sample_count;
 extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps,
-                                        unsigned int *total_us, unsigned int *calls)
+                                        unsigned int *total_us, unsigned int *calls,
+                                        unsigned int *silent_samples, unsigned int *fm_samples,
+                                        unsigned int *pcm_samples)
 {
     if (elapsed_us) *elapsed_us = (unsigned int)g_z80_profile_us;
     if (steps) *steps = (unsigned int)g_z80_profile_steps;
     if (total_us) *total_us = (unsigned int)g_audio_total_us;
     if (calls) *calls = (unsigned int)g_audio_profile_calls;
+    if (silent_samples) *silent_samples = g_silent_sample_count;
+    if (fm_samples) *fm_samples = g_fm_sample_count;
+    if (pcm_samples) *pcm_samples = g_pcm_sample_count;
+    g_silent_sample_count = g_fm_sample_count = g_pcm_sample_count = 0;
     g_z80_profile_us = 0;
     g_z80_profile_steps = 0;
     g_audio_total_us = 0;
@@ -1990,8 +2005,14 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     audio->ym_frac += cycles;
     int samples = (int)(audio->ym_frac / 144);
     audio->ym_frac %= 144;
+    if (!fm_active[0] && !fm_active[1] && !pcm_active)
+        g_silent_sample_count += (unsigned int)samples;
+    else {
+        if (fm_active[0] || fm_active[1]) g_fm_sample_count += (unsigned int)samples;
+        if (pcm_active) g_pcm_sample_count += (unsigned int)samples;
+    }
 
-    /* No audible sources: preserve timer cadence and clock fractions, but do
+    /* No audible sources: preserve timer cadence and clock fractions, but
      * not run either FM operator bank or the PCM mixer for silent samples. */
     if (!fm_active[0] && !fm_active[1] && !pcm_active) {
         for (int i = 0; i < samples; i++) {
@@ -2188,8 +2209,8 @@ static void profile_report(void)
 static unsigned long long g_cpu_compiled_us, g_cpu_mcu_us, g_cpu_sound_us;
 static unsigned int g_cpu_phase_calls;
 extern void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us);
-extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls);
-extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls);
+extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls, unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples);
+extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples);
 static unsigned long long cpu_profile_clock_us(void)
 {
     struct timeval tv;
@@ -2259,8 +2280,11 @@ static unsigned long long cpu_profile_clock_us(void)
                                (unsigned int)g_cpu_mcu_us,
                                (unsigned int)g_cpu_sound_us);
         { unsigned int z80_us = 0, z80_steps = 0, audio_us = 0, audio_calls = 0;
-          s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, &audio_calls);
-          naomi_z80_phase_update(z80_us, z80_steps, audio_us, audio_calls); }
+          unsigned int silent_samples = 0, fm_samples = 0, pcm_samples = 0;
+          s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, &audio_calls,
+                                 &silent_samples, &fm_samples, &pcm_samples);
+          naomi_z80_phase_update(z80_us, z80_steps, audio_us, audio_calls,
+                                 silent_samples, fm_samples, pcm_samples); }
         g_cpu_compiled_us = g_cpu_mcu_us = g_cpu_sound_us = 0;
         g_cpu_phase_calls = 0;
     }
