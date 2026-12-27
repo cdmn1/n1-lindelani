@@ -2254,7 +2254,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         if sound_text.count(step_anchor) != 1:
             raise RuntimeError("Cannot install Z80 scheduler fast path: instruction-step anchor changed.")
         sound_text = sound_text.replace(step_anchor, step_replacement, 1)
-        sound_source.write_text(sound_text, encoding="utf-8", newline="\\n")
+        sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
         verified_sound = sound_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1" not in verified_sound
             or "(void)z80_step_no_interrupts(&audio->cpu);" not in verified_sound
