@@ -173,15 +173,28 @@ int naomi_present_argb8888(const uint32_t *source,
             uint16_t *first_row = destination +
                 output_y * screen_width + destination_x;
 
-            /* Write each converted row sequentially, then duplicate it
-             * vertically. This is friendlier to uncached VRAM than walking
-             * down the framebuffer once per source pixel. */
-            for (unsigned int x = 0; x < source_width; ++x)
+            /* The common NAOMI mode is exactly 2x. Pack the two identical
+             * RGB0555 pixels into one aligned 32-bit store, halving the
+             * number of uncached framebuffer write transactions. */
+            if (scale == 2 && (((uintptr_t)first_row & 3u) == 0))
             {
-                uint16_t pixel = argb8888_to_rgb0555(src[x]);
-                unsigned int output_x = x * scale;
-                for (unsigned int sx = 0; sx < scale; ++sx)
-                    first_row[output_x + sx] = pixel;
+                uint32_t *dst32 = (uint32_t *)first_row;
+                for (unsigned int x = 0; x < source_width; ++x)
+                {
+                    uint32_t pixel = argb8888_to_rgb0555(src[x]);
+                    uint32_t pair = pixel | (pixel << 16);
+                    dst32[x] = pair;
+                }
+            }
+            else
+            {
+                for (unsigned int x = 0; x < source_width; ++x)
+                {
+                    uint16_t pixel = argb8888_to_rgb0555(src[x]);
+                    unsigned int output_x = x * scale;
+                    for (unsigned int sx = 0; sx < scale; ++sx)
+                        first_row[output_x + sx] = pixel;
+                }
             }
 
             for (unsigned int sy = 1; sy < scale; ++sy)
