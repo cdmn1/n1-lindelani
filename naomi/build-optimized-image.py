@@ -2304,7 +2304,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         if header_text.count(header_anchor) != 1:
             raise RuntimeError("Cannot install Z80 page map: public struct anchor changed.")
         header_text = header_text.replace(header_anchor, header_replacement, 1)
-        z80_header.write_text(header_text, encoding="utf-8", newline="\\n")
+        z80_header.write_text(header_text, encoding="utf-8", newline="\n")
     verified_header = z80_header.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_PAGE_MAP_V1" not in verified_header
             or "uint8_t *read_pages[256];" not in verified_header
@@ -2343,7 +2343,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         if verified_z80.count(init_anchor) != 1:
             raise RuntimeError("Cannot install Z80 page map: initialisation anchor changed.")
         verified_z80 = verified_z80.replace(init_anchor, init_replacement, 1)
-        z80_source.write_text(verified_z80, encoding="utf-8", newline="\\n")
+        z80_source.write_text(verified_z80, encoding="utf-8", newline="\n")
     verified_z80 = z80_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_PAGE_MAP_V1" not in verified_z80
             or "z->read_pages[addr >> 8]" not in verified_z80
@@ -2393,7 +2393,7 @@ static void z80_map_memory(s18_audio *a)
         if verified_sound.count(setup_anchor) != 1:
             raise RuntimeError("Cannot install Z80 page map: CPU setup anchor changed.")
         verified_sound = verified_sound.replace(setup_anchor, setup_replacement, 1)
-        sound_source.write_text(verified_sound, encoding="utf-8", newline="\\n")
+        sound_source.write_text(verified_sound, encoding="utf-8", newline="\n")
     verified_sound = sound_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_PAGE_MAP_V1" not in verified_sound
             or "z80_map_memory(a);" not in verified_sound
