@@ -493,14 +493,16 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     else:
         print("VERIFIED: packed framebuffer optimisation already installed.")
     if "renderer_map_us" not in framebuffer_text:
-        old_globals = """static unsigned int renderer_prep_us, renderer_tile_us;
-static unsigned int renderer_vdp_us, renderer_sprite_us;"""
-        new_globals = """static unsigned int renderer_prep_us, renderer_tile_us;
-static unsigned int renderer_map_us, renderer_text_us;
-static unsigned int renderer_vdp_us, renderer_sprite_us;"""
-        if framebuffer_text.count(old_globals) != 1:
-            raise RuntimeError("Cannot install map/text timing display: framebuffer globals changed.")
-        framebuffer_text = framebuffer_text.replace(old_globals, new_globals, 1)
+        # Add the two counters at a stable file-scope anchor rather than
+        # assuming a particular grouping/format of the existing declarations.
+        globals_anchor = "static unsigned long long frame_clock_us(void)"
+        if framebuffer_text.count(globals_anchor) != 1:
+            raise RuntimeError("Cannot install map/text timing display: frame clock anchor changed.")
+        if "renderer_map_us" not in framebuffer_text:
+            framebuffer_text = framebuffer_text.replace(
+                globals_anchor,
+                "static unsigned int renderer_map_us, renderer_text_us;\\n\\n" + globals_anchor,
+                1)
         old_callback = """void naomi_renderer_breakdown_update(unsigned int prep_us,
                                      unsigned int tile_us,
                                      unsigned int vdp_us,
