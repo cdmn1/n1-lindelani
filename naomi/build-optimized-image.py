@@ -2285,6 +2285,122 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         raise RuntimeError("Neutral Z80 parity experiment was not removed.")
     print("VERIFIED: pinned public Z80 interpreter restored; parity experiment removed.")
 
+    # Fast-path ordinary Z80 memory reads/writes through page pointers. The
+    # sound ROM and RAM occupy stable direct-mapped ranges; the RF5C68 window
+    # remains on callbacks because it contains registers and banked PCM RAM.
+    z80_header = source_dir / "third_party" / "z80.h"
+    header_text = z80_header.read_text(encoding="utf-8")
+    if "LINDELANI_Z80_PAGE_MAP_V1" not in header_text:
+        header_anchor = """  void* userdata;
+
+  unsigned long cyc;"""
+        header_replacement = """  void* userdata;
+
+  /* LINDELANI_Z80_PAGE_MAP_V1 */
+  uint8_t *read_pages[256];
+  uint8_t *write_pages[256];
+
+  unsigned long cyc;"""
+        if header_text.count(header_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 page map: public struct anchor changed.")
+        header_text = header_text.replace(header_anchor, header_replacement, 1)
+        z80_header.write_text(header_text, encoding="utf-8", newline="\\n")
+    verified_header = z80_header.read_text(encoding="utf-8")
+    if ("LINDELANI_Z80_PAGE_MAP_V1" not in verified_header
+            or "uint8_t *read_pages[256];" not in verified_header
+            or "uint8_t *write_pages[256];" not in verified_header):
+        raise RuntimeError("Z80 page-map header verification failed.")
+
+    if "LINDELANI_Z80_PAGE_MAP_V1" not in verified_z80:
+        rb_anchor = """static inline uint8_t rb(z80* const z, uint16_t addr) {
+  return z->read_byte(z->userdata, addr);
+}"""
+        rb_replacement = """static inline uint8_t rb(z80* const z, uint16_t addr) {
+  uint8_t *page = z->read_pages[addr >> 8];
+  return page ? page[addr & 0xFF] : z->read_byte(z->userdata, addr);
+}"""
+        wb_anchor = """static inline void wb(z80* const z, uint16_t addr, uint8_t val) {
+  z->write_byte(z->userdata, addr, val);
+}"""
+        wb_replacement = """static inline void wb(z80* const z, uint16_t addr, uint8_t val) {
+  uint8_t *page = z->write_pages[addr >> 8];
+  if (page) page[addr & 0xFF];
+  else z->write_byte(z->userdata, addr, val);
+}"""
+        if verified_z80.count(rb_anchor) != 1 or verified_z80.count(wb_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 page map: memory helper anchors changed.")
+        verified_z80 = verified_z80.replace(rb_anchor, rb_replacement, 1)
+        verified_z80 = verified_z80.replace(wb_anchor, wb_replacement, 1)
+        init_anchor = """void z80_init(z80* const z) {
+  z->read_byte = NULL;"""
+        init_replacement = """void z80_init(z80* const z) {
+  /* LINDELANI_Z80_PAGE_MAP_V1 */
+  for (unsigned page = 0; page < 256; page++) {
+    z->read_pages[page] = NULL;
+    z->write_pages[page] = NULL;
+  }
+  z->read_byte = NULL;"""
+        if verified_z80.count(init_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 page map: initialisation anchor changed.")
+        verified_z80 = verified_z80.replace(init_anchor, init_replacement, 1)
+        z80_source.write_text(verified_z80, encoding="utf-8", newline="\\n")
+    verified_z80 = z80_source.read_text(encoding="utf-8")
+    if ("LINDELANI_Z80_PAGE_MAP_V1" not in verified_z80
+            or "z->read_pages[addr >> 8]" not in verified_z80
+            or "z->write_pages[addr >> 8]" not in verified_z80):
+        raise RuntimeError("Z80 page-map interpreter verification failed.")
+
+    if "LINDELANI_Z80_PAGE_MAP_V1" not in verified_sound:
+        map_anchor = """static void rf_reg_write(s18_audio *a, unsigned offset, uint8_t data);
+static uint8_t rf_mem_read(s18_audio *a, uint16_t addr);"""
+        map_replacement = """static void rf_reg_write(s18_audio *a, unsigned offset, uint8_t data);
+static uint8_t rf_mem_read(s18_audio *a, uint16_t addr);
+static void z80_map_bank(s18_audio *a)
+{
+    for (unsigned page = 0; page < 0x20; page++) {
+        unsigned offset = (((unsigned)a->bank * 0x2000u) + page * 0x100u)
+                          & (SOUND_ROM_SIZE - 1u);
+        a->cpu.read_pages[0xA0u + page] = a->rom + offset;
+    }
+}
+static void z80_map_memory(s18_audio *a)
+{
+    for (unsigned page = 0; page < 0xA0; page++)
+        a->cpu.read_pages[page] = a->rom + page * 0x100u;
+    z80_map_bank(a);
+    for (unsigned page = 0xE0; page < 0x100; page++) {
+        uint8_t *ram_page = a->ram + (page - 0xE0u) * 0x100u;
+        a->cpu.read_pages[page] = ram_page;
+        a->cpu.write_pages[page] = ram_page;
+    }
+}"""
+        if verified_sound.count(map_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 page map: sound memory-map anchor changed.")
+        verified_sound = verified_sound.replace(map_anchor, map_replacement, 1)
+        bank_anchor = """    case 0xA0: a->bank = data; break;"""
+        bank_replacement = """    case 0xA0:
+        a->bank = data;
+        z80_map_bank(a);
+        break;"""
+        if verified_sound.count(bank_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 page map: bank-switch anchor changed.")
+        verified_sound = verified_sound.replace(bank_anchor, bank_replacement, 1)
+        setup_anchor = """    a->cpu.userdata = a;
+    a->ym1.reset();"""
+        setup_replacement = """    a->cpu.userdata = a;
+    z80_map_memory(a);
+    a->ym1.reset();"""
+        if verified_sound.count(setup_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 page map: CPU setup anchor changed.")
+        verified_sound = verified_sound.replace(setup_anchor, setup_replacement, 1)
+        sound_source.write_text(verified_sound, encoding="utf-8", newline="\\n")
+    verified_sound = sound_source.read_text(encoding="utf-8")
+    if ("LINDELANI_Z80_PAGE_MAP_V1" not in verified_sound
+            or "z80_map_memory(a);" not in verified_sound
+            or "z80_map_bank(a);" not in verified_sound):
+        raise RuntimeError("Z80 page-map sound integration verification failed.")
+    print("VERIFIED: Z80 ROM/RAM reads and RAM writes use direct page pointers.")
+
     if ("g_audio_fast_returns++;" not in verified_sound
             or "g_audio_sample_path_calls++;" not in verified_sound
             or "g_audio_samples_total += (unsigned int)samples;" not in verified_sound):
