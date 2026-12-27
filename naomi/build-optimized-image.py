@@ -1858,22 +1858,26 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
-    # Migrate all historical overlay formats to the branch-level counters.
+    # Migrate all historical overlay formats to include audio call count.
     framebuffer_text = framebuffer_text.replace(
-        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
-        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
-    ).replace(
-        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
+        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
         '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
     ).replace(
+        '"Z:%lu AF:%lu AP:%lu AS:%lu"',
         '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
+    ).replace(
+        '"Z:%lu SL:%lu FM:%lu PC:%lu"',
+        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
+    ).replace(
+        '"Z:%lu S:%lu F:%lu P:%lu"',
         '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
     )
     if '"Z:%lu F:%lu P:%lu S:%lu C:%lu"' not in framebuffer_text:
-        raise RuntimeError("Audio branch overlay migration failed: FAST/PATH/SAMPLES labels are missing.")
-    if ('"Z:%lu F:%lu P:%lu S:%lu C:%lu"' in framebuffer_text
-            or '"Z:%lu F:%lu P:%lu S:%lu C:%lu"' in framebuffer_text
-            or '"Z:%lu F:%lu P:%lu S:%lu C:%lu"' in framebuffer_text):
+        raise RuntimeError("Audio branch overlay migration failed: expected counters are missing.")
+    if ('"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' in framebuffer_text
+            or '"Z:%lu AF:%lu AP:%lu AS:%lu"' in framebuffer_text
+            or '"Z:%lu SL:%lu FM:%lu PC:%lu"' in framebuffer_text
+            or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text):
         raise RuntimeError("Audio branch overlay migration failed: stale counter labels remain.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
