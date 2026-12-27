@@ -1898,6 +1898,150 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         raise RuntimeError("Z80/audio total profiler verification failed after writing sound.cpp.")
     print("VERIFIED: Z80 loop time, total audio routine time and call count are aggregated for the frame.")
 
+    # Skip expensive YM3438/RF5C68 sample generation when the sound board has
+    # no keyed FM operators, no DAC output and no enabled PCM channels. Keep
+    # Z80 execution, YM timer ticks, sample-clock fractions and audio draining.
+    if "LINDELANI_SILENT_AUDIO_SKIP_V1" not in verified_sound:
+        audio_state_anchor = """    int16_t rf_l = 0, rf_r = 0;
+
+    int16_t ring[RING_SAMPLES];"""
+        audio_state_new = """    int16_t rf_l = 0, rf_r = 0;
+
+    /* LINDELANI_SILENT_AUDIO_SKIP_V1 */
+    uint8_t ym_addr[2][2]{};
+    uint8_t ym_keys[2][6]{};
+    uint8_t ym_dac[2]{};
+    unsigned long long ym_release_until[2]{};
+    uint8_t rf_active_mask = 0;
+
+    int16_t ring[RING_SAMPLES];"""
+        if sound_text.count(audio_state_anchor) != 1:
+            raise RuntimeError("Cannot install silent-audio skip: sound state anchor changed.")
+        sound_text = sound_text.replace(audio_state_anchor, audio_state_new, 1)
+
+        ym_port_anchor = """    case 0x80: a->ym1.write(port & 3, data); break;
+    case 0x90: a->ym2.write(port & 3, data); break;"""
+        ym_port_new = """    case 0x80:
+    case 0x90: {
+        unsigned chip = ((port & 0xF0) == 0x90) ? 1u : 0u;
+        unsigned offset = port & 3u;
+        unsigned bank = (offset >> 1) & 1u;
+        if ((offset & 1u) == 0) {
+            a->ym_addr[chip][bank] = data;
+        } else {
+            uint8_t reg = a->ym_addr[chip][bank];
+            if (bank == 0 && reg == 0x28) {
+                unsigned channel = data & 3u;
+                if (channel < 3u) {
+                    channel += (data & 4u) ? 3u : 0u;
+                    uint8_t old_keys = a->ym_keys[chip][channel];
+                    uint8_t new_keys = (data >> 4) & 0x0Fu;
+                    a->ym_keys[chip][channel] = new_keys;
+                    if (new_keys)
+                        a->ym_release_until[chip] = 0;
+                    else if (old_keys)
+                        a->ym_release_until[chip] =
+                            (unsigned long long)a->cpu.cyc + 8000000ull;
+                }
+            } else if (bank == 0 && reg == 0x2B) {
+                a->ym_dac[chip] = data & 0x80u;
+            }
+        }
+        if (chip) a->ym2.write(offset, data);
+        else a->ym1.write(offset, data);
+        break;
+    }"""
+        if sound_text.count(ym_port_anchor) != 1:
+            raise RuntimeError("Cannot install silent-audio skip: YM port-write anchor changed.")
+        sound_text = sound_text.replace(ym_port_anchor, ym_port_new, 1)
+
+        rf_anchor = """    case 0x08:
+        for (int i = 0; i < 8; i++) {
+            a->rf[i].enable = (uint8_t)((~data >> i) & 1);
+            if (!a->rf[i].enable) a->rf[i].addr = (uint32_t)a->rf[i].start << (8 + 11);
+        }
+        break;"""
+        rf_new = """    case 0x08:
+        a->rf_active_mask = (uint8_t)(~data);
+        for (int i = 0; i < 8; i++) {
+            a->rf[i].enable = (uint8_t)((~data >> i) & 1);
+            if (!a->rf[i].enable) a->rf[i].addr = (uint32_t)a->rf[i].start << (8 + 11);
+        }
+        break;"""
+        if sound_text.count(rf_anchor) != 1:
+            raise RuntimeError("Cannot install silent-audio skip: RF5C68 enable anchor changed.")
+        sound_text = sound_text.replace(rf_anchor, rf_new, 1)
+
+        sample_anchor = """    /* One YM3438 sample every 144 input clocks (8 MHz / 144 = 55.6 kHz). */
+    audio->ym_frac += cycles;
+    int samples = (int)(audio->ym_frac / 144);
+    audio->ym_frac %= 144;
+    for (int i = 0; i < samples; i++) {"""
+        sample_new = """    /* One YM3438 sample every 144 input clocks (8 MHz / 144 = 55.6 kHz). */
+    bool fm_active[2] = { audio->ym_dac[0] != 0, audio->ym_dac[1] != 0 };
+    for (int chip = 0; chip < 2; chip++) {
+        for (int channel = 0; channel < 6; channel++)
+            if (audio->ym_keys[chip][channel]) fm_active[chip] = true;
+        if (audio->ym_release_until[chip] > (unsigned long long)audio->cpu.cyc)
+            fm_active[chip] = true;
+    }
+    bool pcm_active = audio->rf_enable && audio->rf_active_mask != 0;
+    audio->ym_frac += cycles;
+    int samples = (int)(audio->ym_frac / 144);
+    audio->ym_frac %= 144;
+
+    /* No audible sources: preserve timer cadence and clock fractions, but do
+     * not run either FM operator bank or the PCM mixer for silent samples. */
+    if (!fm_active[0] && !fm_active[1] && !pcm_active) {
+        for (int i = 0; i < samples; i++) {
+            audio->i1.tick(144);
+            audio->i2.tick(144);
+            audio->rf_frac += 180;
+            if (audio->rf_frac >= 384) audio->rf_frac -= 384;
+        }
+        return;
+    }
+
+    for (int i = 0; i < samples; i++) {"""
+        if sound_text.count(sample_anchor) != 1:
+            raise RuntimeError("Cannot install silent-audio skip: sample loop anchor changed.")
+        sound_text = sound_text.replace(sample_anchor, sample_new, 1)
+
+        gen_anchor = """        ymfm::ym3438::output_data o1{}, o2{};
+        audio->ym1.generate(&o1, 1);
+        audio->ym2.generate(&o2, 1);
+        int32_t ymv = (o1.data[0] + o1.data[1] + o2.data[0] + o2.data[1]);"""
+        gen_new = """        ymfm::ym3438::output_data o1{}, o2{};
+        if (fm_active[0]) audio->ym1.generate(&o1, 1);
+        if (fm_active[1]) audio->ym2.generate(&o2, 1);
+        int32_t ymv = (o1.data[0] + o1.data[1] + o2.data[0] + o2.data[1]);"""
+        if sound_text.count(gen_anchor) != 1:
+            raise RuntimeError("Cannot install silent-audio skip: YM sample generation anchor changed.")
+        sound_text = sound_text.replace(gen_anchor, gen_new, 1)
+
+        rf_gen_anchor = """        while (audio->rf_frac >= 384) {
+            audio->rf_frac -= 384;
+            rf_generate(audio);
+        }"""
+        rf_gen_new = """        while (audio->rf_frac >= 384) {
+            audio->rf_frac -= 384;
+            if (pcm_active) rf_generate(audio);
+            else audio->rf_l = audio->rf_r = 0;
+        }"""
+        if sound_text.count(rf_gen_anchor) != 1:
+            raise RuntimeError("Cannot install silent-audio skip: RF sample-generation anchor changed.")
+        sound_text = sound_text.replace(rf_gen_anchor, rf_gen_new, 1)
+
+        sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
+        verified_sound = sound_source.read_text(encoding="utf-8")
+    if ("LINDELANI_SILENT_AUDIO_SKIP_V1" not in verified_sound
+            or "audio->i1.tick(144);" not in verified_sound
+            or "!fm_active[0] && !fm_active[1] && !pcm_active" not in verified_sound
+            or "if (fm_active[0]) audio->ym1.generate" not in verified_sound
+            or "if (pcm_active) rf_generate(audio);" not in verified_sound):
+        raise RuntimeError("Silent-audio fast path verification failed after writing sound.cpp.")
+    print("VERIFIED: silent audio skips FM/PCM synthesis while preserving Z80 and YM timer progress.")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
