@@ -1731,6 +1731,32 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         "void naomi_cpu_phase_update", '"CPU:%lu MCU:%lu SND:%lu us"'
     )):
         raise RuntimeError("CPU phase display is only partially installed.")
+    # Keep the diagnostic overlay compact and inside the visible text area.
+    # Remove the older three-line CPU/Z80/AUDIO layout before installing the
+    # combined Z80/audio row below.
+    obsolete_overlay_rows = (
+        """        video_draw_debug_text(
+            8, 56, rgb(255, 255, 0),
+            "CPU:%lu MCU:%lu SND:%lu us",
+            (unsigned long)cpu_compiled_us,
+            (unsigned long)cpu_mcu_us,
+            (unsigned long)cpu_sound_us);
+""",
+        """        video_draw_debug_text(
+            8, 64, rgb(255, 255, 255),
+            "Z80:%lu us STEPS:%lu",
+            (unsigned long)z80_profile_us,
+            (unsigned long)z80_profile_steps);
+""",
+        """        video_draw_debug_text(
+            8, 72, rgb(255, 255, 255),
+            "AUDIO:%lu us CALLS:%lu",
+            (unsigned long)z80_total_us,
+            (unsigned long)z80_profile_calls);
+""",
+    )
+    for obsolete_row in obsolete_overlay_rows:
+        framebuffer_text = framebuffer_text.replace(obsolete_row, "", 1)
     # Install Z80 display state independently of the older CPU-profiler guard.
     if "static unsigned int z80_profile_us, z80_profile_steps, z80_total_us, z80_profile_calls;" not in framebuffer_text:
         field_anchor = "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\n"
