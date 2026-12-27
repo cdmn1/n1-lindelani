@@ -1889,10 +1889,26 @@ static unsigned long long cpu_profile_clock_us(void)
         audio_repl = """                { unsigned long long t = cpu_profile_clock_us();
                   s18_audio_run(m->audio, (slice * 8) / 10);
                   g_cpu_sound_us += cpu_profile_clock_us() - t; }"""
-        if glue_text.count(mcu_call) != 2 or glue_text.count(audio_call) != 2:
-            raise RuntimeError("Cannot install CPU phase profiler: idle peripheral call sites changed.")
+        if glue_text.count(mcu_call) != 3 or glue_text.count(audio_call) != 3:
+            raise RuntimeError("Cannot install CPU phase profiler: reset/stopped peripheral call sites changed.")
         glue_text = glue_text.replace(mcu_call, mcu_repl)
         glue_text = glue_text.replace(audio_call, audio_repl)
+
+        # The interpreter fallback also advances peripherals using the actual
+        # number of cycles executed (ran), so include it in the same totals.
+        ran_mcu = "            s18_mcu_run(m->mcu, ran);"
+        ran_audio = "            s18_audio_run(m->audio, (ran * 8) / 10);"
+        ran_mcu_repl = """            { unsigned long long t = cpu_profile_clock_us();
+              s18_mcu_run(m->mcu, ran);
+              g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
+        ran_audio_repl = """            { unsigned long long t = cpu_profile_clock_us();
+              s18_audio_run(m->audio, (ran * 8) / 10);
+              g_cpu_sound_us += cpu_profile_clock_us() - t; }"""
+        if glue_text.count(ran_mcu) != 1 or glue_text.count(ran_audio) != 1:
+            raise RuntimeError("Cannot install CPU phase profiler: interpreter peripheral call sites changed.")
+        glue_text = glue_text.replace(ran_mcu, ran_mcu_repl, 1)
+        glue_text = glue_text.replace(ran_audio, ran_audio_repl, 1)
+
         compiled_call = "        int ok = mw68k_run_compiled(m, &g_rec, chunk);"
         compiled_repl = """        unsigned long long cpu_t = cpu_profile_clock_us();
         int ok = mw68k_run_compiled(m, &g_rec, chunk);
