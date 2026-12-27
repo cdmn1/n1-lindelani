@@ -1369,7 +1369,7 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         video_text = video_text.replace(vdp_loop_anchor, vdp_loop_replacement, 1)
 
         window_anchor = """            entry = vram16(m, base_w + (vcol * win_hsize + hcol) * 2u);"""
-        window_replacement = """            unsigned entry_addr = base_w + (vcol * win_hsize + hcol) * 2u;
+        window_replacement = """            unsigned entry = vram16(m, base_w + (vcol * win_hsize + hcol) * 2u);
             if (entry_addr != cached_entry_addr) {
                 cached_entry_addr = entry_addr;
                 cached_entry = vram16(m, entry_addr);
@@ -1380,7 +1380,7 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         video_text = video_text.replace(window_anchor, window_replacement, 1)
 
         plane_anchor = """            entry = vram16(m, base + (vcol * hsize + hcol) * 2u);"""
-        plane_replacement = """            unsigned entry_addr = base + (vcol * hsize + hcol) * 2u;
+        plane_replacement = """            unsigned entry = vram16(m, base + (vcol * hsize + hcol) * 2u);
             if (entry_addr != cached_entry_addr) {
                 cached_entry_addr = entry_addr;
                 cached_entry = vram16(m, entry_addr);
@@ -1473,14 +1473,10 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         }
     }
 
-    /* LINDELANI_VDP_SPAN_STATE_CACHE_V1: cache name-table state for
-     * consecutive spans that remain in the same tile row/column. */
-    unsigned cached_addr = ~0u;
-    unsigned cached_entry = 0;
     for (int x = 0; x < m->view_w;) {
         int ox = x - m->view_left;
         int in_window = plane == 0 && ox >= win_first_x && ox < win_last_x;
-        unsigned entry, entry_addr, tx, ty, span;
+        unsigned entry, tx, ty, span;
 
         if (in_window) {
             unsigned uox = (unsigned)ox;
@@ -1518,12 +1514,6 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
                     span = (unsigned)(win_last_x - ox);
             }
         }
-        if (entry_addr != cached_addr) {
-            cached_addr = entry_addr;
-            cached_entry = vram16(m, entry_addr);
-        }
-        entry = cached_entry;
-
         unsigned code = entry & 0x7FFu;
         unsigned pal_base = ((entry >> 13) & 3u) * 16u;
         unsigned xflip = (entry & 0x0800u) ? 1u : 0u;
@@ -1575,9 +1565,9 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         raise RuntimeError("VDP packed-row fast path installation verification failed.")
     if "LINDELANI_VDP_PAIR_LUT_V1" in verified_video:
         raise RuntimeError("Rejected VDP paired-pixel lookup is still present.")
-    if "LINDELANI_VDP_SPAN_STATE_CACHE_V1" not in verified_video or "cached_entry = vram16(m, entry_addr)" not in verified_video:
-        raise RuntimeError("VDP span-state cache installation verification failed.")
-    print("VERIFIED: VDP spans reuse consecutive name-table entry state and original pixel stores.")
+    if "LINDELANI_VDP_SPAN_STATE_CACHE_V1" in verified_video:
+        raise RuntimeError("Rejected VDP span-state cache is still present.")
+    print("VERIFIED: VDP tile spans use pre-resolved rows and the original proven pixel stores.")
 
     # Split the VDP scanline routine into its actual hot stages. The renderer
     # order is unchanged; only gettimeofday measurements are added.
