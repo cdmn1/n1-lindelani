@@ -1432,8 +1432,6 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             raise RuntimeError("Cannot install VDP span renderer: plane function boundaries changed.")
         vdp_span_function = """static void vdp_draw_plane_line(s18_t *m, int plane, int y)
 {
-    static void vdp_draw_plane_line(s18_t *m, int plane, int y)
-{
     unsigned hsize, vsize;
     vdp_plane_size(m, &hsize, &vsize);
 
@@ -1482,7 +1480,7 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
     for (int x = 0; x < m->view_w;) {
         int ox = x - m->view_left;
         int in_window = plane == 0 && ox >= win_first_x && ox < win_last_x;
-        unsigned entry_addr, tx, ty, span;
+        unsigned entry, entry_addr, tx, ty, span;
 
         if (in_window) {
             unsigned uox = (unsigned)ox;
