@@ -1794,18 +1794,27 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
 }"""
     if old_z80_callback in framebuffer_text:
         framebuffer_text = framebuffer_text.replace(old_z80_callback, new_z80_callback, 1)
-    old_z80_overlay = """            "Z:%lu/%lu A:%lu C:%lu",
+    old_z80_overlay_variants = (
+        """            "Z:%lu S:%lu F:%lu P:%lu",
+            (unsigned long)z80_profile_us,
+            (unsigned long)silent_sample_count,
+            (unsigned long)fm_sample_count,
+            (unsigned long)pcm_sample_count);""",
+        """            "Z:%lu/%lu A:%lu C:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)z80_profile_steps,
             (unsigned long)z80_total_us,
-            (unsigned long)z80_profile_calls);"""
+            (unsigned long)z80_profile_calls);""",
+    )
     new_z80_overlay = """            "Z:%lu AF:%lu AP:%lu AS:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
             (unsigned long)pcm_sample_count);"""
-    if old_z80_overlay in framebuffer_text:
-        framebuffer_text = framebuffer_text.replace(old_z80_overlay, new_z80_overlay, 1)
+    for old_overlay in old_z80_overlay_variants:
+        if old_overlay in framebuffer_text:
+            framebuffer_text = framebuffer_text.replace(old_overlay, new_z80_overlay, 1)
+            break
     if "void naomi_z80_phase_update" not in framebuffer_text:
         callback_anchor = """void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us)
 {
@@ -1831,7 +1840,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(callback_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display callback: CPU callback changed.")
         framebuffer_text = framebuffer_text.replace(callback_anchor, callback_anchor + z80_callback, 1)
-    if '"Z:%lu/%lu A:%lu C:%lu"' not in framebuffer_text:
+    if '"Z:%lu AF:%lu AP:%lu AS:%lu"' not in framebuffer_text:
         cpu_overlay_anchor = """            (unsigned long)cpu_mcu_us,
             (unsigned long)cpu_sound_us);"""
         z80_overlay = cpu_overlay_anchor + """
@@ -1845,8 +1854,12 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
+    if '"Z:%lu AF:%lu AP:%lu AS:%lu"' not in framebuffer_text:
+        raise RuntimeError("Audio path overlay migration failed: AF/AP/AS labels are missing.")
+    if '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text:
+        raise RuntimeError("Audio path overlay migration failed: stale S/F/P overlay remains.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: CPU, MCU, sound-board and Z80 timing overlay installed.")
+    print("VERIFIED: CPU, MCU, sound-board and AF/AP/AS audio-path overlay installed.")
 
     # Always restore the exact pinned public sound implementation before
     # applying instrumentation. This makes retries idempotent and upgrades
