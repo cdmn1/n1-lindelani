@@ -2279,7 +2279,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             or "void z80_step(z80* const z)" not in z80_text
             or "bool z80_step_no_interrupts(z80* const z)" not in z80_text):
         raise RuntimeError("Pinned public Z80 interpreter failed its required-symbol check.")
-    z80_source.write_text(z80_text, encoding="utf-8", newline="\\n")
+    z80_source.write_text(z80_text, encoding="utf-8", newline="\n")
     verified_z80 = z80_source.read_text(encoding="utf-8")
     if "LINDELANI_Z80_PARITY_LUT_V1" in verified_z80:
         raise RuntimeError("Neutral Z80 parity experiment was not removed.")
