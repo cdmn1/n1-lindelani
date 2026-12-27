@@ -2236,6 +2236,32 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         raise RuntimeError("Silent-audio fast path verification failed after writing sound.cpp.")
     print("VERIFIED: silent audio skips FM/PCM synthesis while preserving Z80 and YM timer progress.")
 
+    # The sound scheduler owns YM IRQ delivery. Avoid running the full Z80
+    # interrupt arbiter after every instruction when no interrupt is pending:
+    # z80_step_no_interrupts() still applies the EI one-instruction delay, while
+    # the full step is retained for pending NMI/accepted maskable interrupts.
+    if "LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1" not in verified_sound:
+        step_anchor = """        z80_step(&audio->cpu);
+        z80_steps++;"""
+        step_replacement = """        /* LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1 */
+        if (audio->cpu.nmi_pending ||
+            (audio->cpu.int_pending && audio->cpu.iff1)) {
+            z80_step(&audio->cpu);
+        } else {
+            (void)z80_step_no_interrupts(&audio->cpu);
+        }
+        z80_steps++;"""
+        if sound_text.count(step_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 scheduler fast path: instruction-step anchor changed.")
+        sound_text = sound_text.replace(step_anchor, step_replacement, 1)
+        sound_source.write_text(sound_text, encoding="utf-8", newline="\\n")
+        verified_sound = sound_source.read_text(encoding="utf-8")
+    if ("LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1" not in verified_sound
+            or "(void)z80_step_no_interrupts(&audio->cpu);" not in verified_sound
+            or "audio->cpu.nmi_pending ||" not in verified_sound):
+        raise RuntimeError("Z80 scheduler fast-path verification failed.")
+    print("VERIFIED: Z80 interrupt arbitration is skipped on ordinary instructions.")
+
     # Z80 parity is queried by many arithmetic, logic and bit-test opcodes.
     # The upstream helper counts all eight bits on every call; replace that
     # loop with a 16-entry nibble lookup while preserving even-parity meaning.
