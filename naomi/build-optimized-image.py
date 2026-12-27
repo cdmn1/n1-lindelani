@@ -2290,7 +2290,7 @@ static void profile_report(void)
         state_anchor = "static int64_t g_cpu_time;\n"
         state_new = state_anchor + """/* LINDELANI_CPU_PHASE_PROFILE_V1 */
 static unsigned long long g_cpu_compiled_us, g_cpu_mcu_us, g_cpu_sound_us;
-static unsigned int g_cpu_phase_calls;
+static unsigned int g_cpu_phase_calls, g_cpu_sound_calls;
 extern void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us);
 extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls, unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples);
 extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples);
@@ -2313,7 +2313,7 @@ static unsigned long long cpu_profile_clock_us(void)
         audio_call = "                s18_audio_run(m->audio, (slice * 8) / 10);"
         audio_repl = """                { unsigned long long t = cpu_profile_clock_us();
                   s18_audio_run(m->audio, (slice * 8) / 10);
-                  g_cpu_sound_us += cpu_profile_clock_us() - t; }"""
+                  g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
         if glue_text.count(mcu_call) != 3 or glue_text.count(audio_call) != 3:
             raise RuntimeError("Cannot install CPU phase profiler: reset/stopped peripheral call sites changed.")
         glue_text = glue_text.replace(mcu_call, mcu_repl)
@@ -2328,7 +2328,7 @@ static unsigned long long cpu_profile_clock_us(void)
               g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
         ran_audio_repl = """            { unsigned long long t = cpu_profile_clock_us();
               s18_audio_run(m->audio, (ran * 8) / 10);
-              g_cpu_sound_us += cpu_profile_clock_us() - t; }"""
+              g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
         if glue_text.count(ran_mcu) != 1 or glue_text.count(ran_audio) != 1:
             raise RuntimeError("Cannot install CPU phase profiler: interpreter peripheral call sites changed.")
         glue_text = glue_text.replace(ran_mcu, ran_mcu_repl, 1)
@@ -2348,7 +2348,7 @@ static unsigned long long cpu_profile_clock_us(void)
                   g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
         normal_audio_repl = """                { unsigned long long t = cpu_profile_clock_us();
                   s18_audio_run(m->audio, (spent * 8) / 10);
-                  g_cpu_sound_us += cpu_profile_clock_us() - t; }"""
+                  g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
         if glue_text.count(normal_mcu) != 1 or glue_text.count(normal_audio) != 1:
             raise RuntimeError("Cannot install CPU phase profiler: active peripheral call sites changed.")
         glue_text = glue_text.replace(normal_mcu, normal_mcu_repl, 1)
@@ -2364,11 +2364,13 @@ static unsigned long long cpu_profile_clock_us(void)
                                (unsigned int)g_cpu_sound_us);
         { unsigned int z80_us = 0, z80_steps = 0, audio_us = 0, audio_calls = 0;
           unsigned int silent_samples = 0, fm_samples = 0, pcm_samples = 0;
-          s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, &audio_calls,
+          s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, 0,
                                  &silent_samples, &fm_samples, &pcm_samples);
+          audio_calls = g_cpu_sound_calls;
           naomi_z80_phase_update(z80_us, z80_steps, audio_us, audio_calls,
                                  silent_samples, fm_samples, pcm_samples); }
         g_cpu_compiled_us = g_cpu_mcu_us = g_cpu_sound_us = 0;
+        g_cpu_sound_calls = 0;
         g_cpu_phase_calls = 0;
     }
 }
