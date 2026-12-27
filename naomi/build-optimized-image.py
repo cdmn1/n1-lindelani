@@ -1722,11 +1722,12 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         overlay_new = """            (unsigned long)renderer_sprite_us);
         video_draw_debug_text(
             8, 64, rgb(255, 255, 255),
-            "Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu",
+            "Z:%lu F:%lu P:%lu S:%lu C:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
-            (unsigned long)pcm_sample_count);"""
+            (unsigned long)pcm_sample_count,
+            (unsigned long)z80_profile_calls);"""
         if framebuffer_text.count(overlay_anchor) != 1:
             raise RuntimeError("Cannot install CPU phase overlay: renderer overlay anchor changed.")
         framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_new, 1)
@@ -1795,22 +1796,24 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     if old_z80_callback in framebuffer_text:
         framebuffer_text = framebuffer_text.replace(old_z80_callback, new_z80_callback, 1)
     old_z80_overlay_variants = (
-        """            "Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu",
+        """            "Z:%lu F:%lu P:%lu S:%lu C:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
-            (unsigned long)pcm_sample_count);""",
+            (unsigned long)pcm_sample_count,
+            (unsigned long)z80_profile_calls);""",
         """            "Z:%lu/%lu A:%lu C:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)z80_profile_steps,
             (unsigned long)z80_total_us,
             (unsigned long)z80_profile_calls);""",
     )
-    new_z80_overlay = """            "Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu",
+    new_z80_overlay = """            "Z:%lu F:%lu P:%lu S:%lu C:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
-            (unsigned long)pcm_sample_count);"""
+            (unsigned long)pcm_sample_count,
+            (unsigned long)z80_profile_calls);"""
     for old_overlay in old_z80_overlay_variants:
         if old_overlay in framebuffer_text:
             framebuffer_text = framebuffer_text.replace(old_overlay, new_z80_overlay, 1)
@@ -1840,36 +1843,37 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(callback_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display callback: CPU callback changed.")
         framebuffer_text = framebuffer_text.replace(callback_anchor, callback_anchor + z80_callback, 1)
-    if '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' not in framebuffer_text:
+    if '"Z:%lu F:%lu P:%lu S:%lu C:%lu"' not in framebuffer_text:
         cpu_overlay_anchor = """            (unsigned long)cpu_mcu_us,
             (unsigned long)cpu_sound_us);"""
         z80_overlay = cpu_overlay_anchor + """
         video_draw_debug_text(
             8, 64, rgb(255, 255, 255),
-            "Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu",
+            "Z:%lu F:%lu P:%lu S:%lu C:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
-            (unsigned long)pcm_sample_count);"""
+            (unsigned long)pcm_sample_count,
+            (unsigned long)z80_profile_calls);"""
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
     # Migrate all historical overlay formats to the branch-level counters.
     framebuffer_text = framebuffer_text.replace(
-        '"Z:%lu AF:%lu AP:%lu AS:%lu"',
-        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
+        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
+        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
     ).replace(
-        '"Z:%lu SL:%lu FM:%lu PC:%lu"',
-        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
+        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
+        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
     ).replace(
-        '"Z:%lu S:%lu F:%lu P:%lu"',
-        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
+        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
+        '"Z:%lu F:%lu P:%lu S:%lu C:%lu"',
     )
-    if '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' not in framebuffer_text:
+    if '"Z:%lu F:%lu P:%lu S:%lu C:%lu"' not in framebuffer_text:
         raise RuntimeError("Audio branch overlay migration failed: FAST/PATH/SAMPLES labels are missing.")
-    if ('"Z:%lu AF:%lu AP:%lu AS:%lu"' in framebuffer_text
-            or '"Z:%lu SL:%lu FM:%lu PC:%lu"' in framebuffer_text
-            or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text):
+    if ('"Z:%lu F:%lu P:%lu S:%lu C:%lu"' in framebuffer_text
+            or '"Z:%lu F:%lu P:%lu S:%lu C:%lu"' in framebuffer_text
+            or '"Z:%lu F:%lu P:%lu S:%lu C:%lu"' in framebuffer_text):
         raise RuntimeError("Audio branch overlay migration failed: stale counter labels remain.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
