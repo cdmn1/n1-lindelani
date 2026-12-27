@@ -2350,6 +2350,38 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             or "z->write_pages[addr >> 8]" not in verified_z80):
         raise RuntimeError("Z80 page-map interpreter verification failed.")
 
+    # Route 16-bit memory operations through the same page-map helpers.
+    # Upstream rw/ww bypass rb/wb and were still using callbacks twice per word.
+    if "LINDELANI_Z80_WORD_PAGE_MAP_V1" not in verified_z80:
+        rw_anchor = """static inline uint16_t rw(z80* const z, uint16_t addr) {
+  return (z->read_byte(z->userdata, addr + 1) << 8) |
+         z->read_byte(z->userdata, addr);
+}"""
+        rw_replacement = """/* LINDELANI_Z80_WORD_PAGE_MAP_V1 */
+static inline uint16_t rw(z80* const z, uint16_t addr) {
+  return ((uint16_t)rb(z, (uint16_t)(addr + 1u)) << 8) |
+         rb(z, addr);
+}"""
+        ww_anchor = """static inline void ww(z80* const z, uint16_t addr, uint16_t val) {
+  z->write_byte(z->userdata, addr, val & 0xFF);
+  z->write_byte(z->userdata, addr + 1, val >> 8);
+}"""
+        ww_replacement = """static inline void ww(z80* const z, uint16_t addr, uint16_t val) {
+  wb(z, addr, val & 0xFF);
+  wb(z, (uint16_t)(addr + 1u), val >> 8);
+}"""
+        if verified_z80.count(rw_anchor) != 1 or verified_z80.count(ww_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 word page map: rw/ww anchors changed.")
+        verified_z80 = verified_z80.replace(rw_anchor, rw_replacement, 1)
+        verified_z80 = verified_z80.replace(ww_anchor, ww_replacement, 1)
+        z80_source.write_text(verified_z80, encoding="utf-8", newline="\\n")
+    verified_z80 = z80_source.read_text(encoding="utf-8")
+    if ("LINDELANI_Z80_WORD_PAGE_MAP_V1" not in verified_z80
+            or "rb(z, (uint16_t)(addr + 1u))" not in verified_z80
+            or "wb(z, (uint16_t)(addr + 1u)" not in verified_z80):
+        raise RuntimeError("Z80 word page-map verification failed.")
+    print("VERIFIED: 16-bit Z80 memory reads and writes also use direct page pointers.")
+
     if "LINDELANI_Z80_PAGE_MAP_V1" not in verified_sound:
         map_anchor = """static void rf_reg_write(s18_audio *a, unsigned offset, uint8_t data);
 static uint8_t rf_mem_read(s18_audio *a, uint16_t addr);"""
