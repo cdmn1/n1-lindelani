@@ -450,7 +450,29 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
     # framebuffer overlay locally so users only need to replace this builder;
     # accept the already-updated form as well for repeat builds.
     framebuffer_source = root / "framebuffer.c"
+    # Some Windows ZIP extraction paths have left this public source file
+    # empty. Never attempt text instrumentation on a missing/truncated file:
+    # restore the audited, ROM-free project copy first.
+    if not framebuffer_source.is_file() or framebuffer_source.stat().st_size == 0:
+        print("Restoring empty/missing public framebuffer.c from the pinned Lindelani source...")
+        framebuffer_url = (
+            "https://raw.githubusercontent.com/cdmn1/n1-lindelani/"
+            "be87694e280bc989cd7cb61514bc4ded8eb89309/naomi/framebuffer.c"
+        )
+        framebuffer_request = urllib.request.Request(
+            framebuffer_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+        )
+        with urllib.request.urlopen(framebuffer_request, timeout=30) as response:
+            framebuffer_bytes = response.read()
+        if (len(framebuffer_bytes) < 4000
+                or b"int naomi_present_argb8888(" not in framebuffer_bytes
+                or b"naomi_renderer_breakdown_update(" not in framebuffer_bytes):
+            raise RuntimeError("Pinned public framebuffer.c failed its integrity check.")
+        framebuffer_source.write_bytes(framebuffer_bytes)
+        print(f"VERIFIED: restored framebuffer.c ({len(framebuffer_bytes)} bytes).")
     framebuffer_text = framebuffer_source.read_text(encoding="utf-8")
+    if len(framebuffer_text) < 4000 or "int naomi_present_argb8888(" not in framebuffer_text:
+        raise RuntimeError("framebuffer.c is empty, truncated, or not the expected public source.")
     # LINDELANI_FB_PACKED_2X_V1: optionally install the aligned packed
     # store when the source has the expected generic scaler loop. Source
     # bundles may already carry an equivalent implementation with different
