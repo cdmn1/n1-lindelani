@@ -1854,6 +1854,13 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
+    # A previous build may have left more than one copy of the old
+    # diagnostic row in framebuffer.c. Migrate every remaining format-string
+    # occurrence, rather than assuming there is exactly one legacy row.
+    framebuffer_text = framebuffer_text.replace(
+        '"Z:%lu S:%lu F:%lu P:%lu"',
+        '"Z:%lu AF:%lu AP:%lu AS:%lu"',
+    )
     if '"Z:%lu AF:%lu AP:%lu AS:%lu"' not in framebuffer_text:
         raise RuntimeError("Audio path overlay migration failed: AF/AP/AS labels are missing.")
     if '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text:
