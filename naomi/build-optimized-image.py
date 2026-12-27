@@ -1717,19 +1717,10 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         overlay_anchor = """            (unsigned long)renderer_sprite_us);"""
         overlay_new = """            (unsigned long)renderer_sprite_us);
         video_draw_debug_text(
-            8, 56, rgb(255, 255, 0),
-            "CPU:%lu MCU:%lu SND:%lu us",
-            (unsigned long)cpu_compiled_us,
-            (unsigned long)cpu_mcu_us,
-            (unsigned long)cpu_sound_us);
-        video_draw_debug_text(
             8, 64, rgb(255, 255, 255),
-            "Z80:%lu us STEPS:%lu",
+            "Z:%lu/%lu A:%lu C:%lu",
             (unsigned long)z80_profile_us,
-            (unsigned long)z80_profile_steps);
-        video_draw_debug_text(
-            8, 72, rgb(255, 255, 255),
-            "AUDIO:%lu us CALLS:%lu",
+            (unsigned long)z80_profile_steps,
             (unsigned long)z80_total_us,
             (unsigned long)z80_profile_calls);"""
         if framebuffer_text.count(overlay_anchor) != 1:
@@ -1767,18 +1758,15 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(callback_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display callback: CPU callback changed.")
         framebuffer_text = framebuffer_text.replace(callback_anchor, callback_anchor + z80_callback, 1)
-    if '"Z80:%lu us STEPS:%lu"' not in framebuffer_text:
+    if '"Z:%lu/%lu A:%lu C:%lu"' not in framebuffer_text:
         cpu_overlay_anchor = """            (unsigned long)cpu_mcu_us,
             (unsigned long)cpu_sound_us);"""
         z80_overlay = cpu_overlay_anchor + """
         video_draw_debug_text(
             8, 64, rgb(255, 255, 255),
-            "Z80:%lu us STEPS:%lu",
+            "Z:%lu/%lu A:%lu C:%lu",
             (unsigned long)z80_profile_us,
-            (unsigned long)z80_profile_steps);
-        video_draw_debug_text(
-            8, 72, rgb(255, 255, 255),
-            "AUDIO:%lu us CALLS:%lu",
+            (unsigned long)z80_profile_steps,
             (unsigned long)z80_total_us,
             (unsigned long)z80_profile_calls);"""
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
