@@ -2262,37 +2262,29 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         raise RuntimeError("Z80 scheduler fast-path verification failed.")
     print("VERIFIED: Z80 interrupt arbitration is skipped on ordinary instructions.")
 
-    # Z80 parity is queried by many arithmetic, logic and bit-test opcodes.
-    # The upstream helper counts all eight bits on every call; replace that
-    # loop with a 16-entry nibble lookup while preserving even-parity meaning.
+    # The parity LUT was benchmarked and did not materially reduce Z80 time.
+    # Restore the pinned public interpreter so the next test isolates the
+    # scheduler-owned interrupt fast path rather than stacking a neutral patch.
     z80_source = source_dir / "third_party" / "z80.c"
-    z80_text = z80_source.read_text(encoding="utf-8")
-    parity_old = """static inline bool parity(uint8_t val) {
-  uint8_t nb_one_bits = 0;
-  for (int i = 0; i < 8; i++) {
-    nb_one_bits += ((val >> i) & 1);
-  }
-
-  return (nb_one_bits & 1) == 0;
-}"""
-    parity_new = """/* LINDELANI_Z80_PARITY_LUT_V1 */
-static inline bool parity(uint8_t val) {
-  static const uint8_t even_parity[16] = {
-      1, 0, 0, 1, 0, 1, 1, 0,
-      0, 1, 1, 0, 1, 0, 0, 1
-  };
-  return even_parity[(val ^ (val >> 4)) & 0x0F] != 0;
-}"""
-    if "LINDELANI_Z80_PARITY_LUT_V1" not in z80_text:
-        if z80_text.count(parity_old) != 1:
-            raise RuntimeError("Cannot install Z80 parity lookup: upstream parity helper changed.")
-        z80_text = z80_text.replace(parity_old, parity_new, 1)
-        z80_source.write_text(z80_text, encoding="utf-8", newline="\n")
+    z80_url = (
+        "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+        "edcb1d4a3da8756f5899f7050578bfe8d191c82d/third_party/z80.c"
+    )
+    z80_request = urllib.request.Request(
+        z80_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+    )
+    with urllib.request.urlopen(z80_request, timeout=30) as response:
+        z80_text = response.read().decode("utf-8")
+    if ("static void execute_next(z80* const z)" not in z80_text
+            or "void z80_step(z80* const z)" not in z80_text
+            or "bool z80_step_no_interrupts(z80* const z)" not in z80_text):
+        raise RuntimeError("Pinned public Z80 interpreter failed its required-symbol check.")
+    z80_source.write_text(z80_text, encoding="utf-8", newline="\\n")
     verified_z80 = z80_source.read_text(encoding="utf-8")
-    if ("LINDELANI_Z80_PARITY_LUT_V1" not in verified_z80
-            or "return even_parity[(val ^ (val >> 4)) & 0x0F] != 0;" not in verified_z80):
-        raise RuntimeError("Z80 parity lookup verification failed.")
-    print("VERIFIED: Z80 even parity uses a constant-time nibble lookup.")
+    if "LINDELANI_Z80_PARITY_LUT_V1" in verified_z80:
+        raise RuntimeError("Neutral Z80 parity experiment was not removed.")
+    print("VERIFIED: pinned public Z80 interpreter restored; parity experiment removed.")
+
     if ("g_audio_fast_returns++;" not in verified_sound
             or "g_audio_sample_path_calls++;" not in verified_sound
             or "g_audio_samples_total += (unsigned int)samples;" not in verified_sound):
