@@ -1558,15 +1558,19 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             uint8_t p2 = (uint8_t)(packed_row >> 16);
             uint8_t p3 = (uint8_t)(packed_row >> 24);
 #endif
-            unsigned pen;
-            pen = p0 >> 4; if (pen) target[x + 0] = (uint16_t)(pal_base + pen);
-            pen = p0 & 15u; if (pen) target[x + 1] = (uint16_t)(pal_base + pen);
-            pen = p1 >> 4; if (pen) target[x + 2] = (uint16_t)(pal_base + pen);
-            pen = p1 & 15u; if (pen) target[x + 3] = (uint16_t)(pal_base + pen);
-            pen = p2 >> 4; if (pen) target[x + 4] = (uint16_t)(pal_base + pen);
-            pen = p2 & 15u; if (pen) target[x + 5] = (uint16_t)(pal_base + pen);
-            pen = p3 >> 4; if (pen) target[x + 6] = (uint16_t)(pal_base + pen);
-            pen = p3 & 15u; if (pen) target[x + 7] = (uint16_t)(pal_base + pen);
+            /* LINDELANI_VDP_EMPTY_ROW_SKIP_V1: transparent tile rows
+             * leave the sentinel buffer untouched, so skip all pixel tests. */
+            if ((p0 | p1 | p2 | p3) != 0) {
+                unsigned pen;
+                pen = p0 >> 4; if (pen) target[x + 0] = (uint16_t)(pal_base + pen);
+                pen = p0 & 15u; if (pen) target[x + 1] = (uint16_t)(pal_base + pen);
+                pen = p1 >> 4; if (pen) target[x + 2] = (uint16_t)(pal_base + pen);
+                pen = p1 & 15u; if (pen) target[x + 3] = (uint16_t)(pal_base + pen);
+                pen = p2 >> 4; if (pen) target[x + 4] = (uint16_t)(pal_base + pen);
+                pen = p2 & 15u; if (pen) target[x + 5] = (uint16_t)(pal_base + pen);
+                pen = p3 >> 4; if (pen) target[x + 6] = (uint16_t)(pal_base + pen);
+                pen = p3 & 15u; if (pen) target[x + 7] = (uint16_t)(pal_base + pen);
+            }
         } else {
             for (unsigned run = 0; run < span; run++) {
                 unsigned cell_tx = xflip ? 7u - (tx + run) : tx + run;
@@ -1688,6 +1692,8 @@ static void vdp_render_line(s18_t *m, int y)
         raise RuntimeError("VDP phase timing installation verification failed.")
     if "LINDELANI_VDP_CLEAR_MEMSET_V1" not in verified_video or "memset(vdp_high, 0xFF, clear_bytes);" not in verified_video:
         raise RuntimeError("VDP sentinel-buffer clear optimisation verification failed.")
+    if "LINDELANI_VDP_EMPTY_ROW_SKIP_V1" not in verified_video or "if ((p0 | p1 | p2 | p3) != 0)" not in verified_video:
+        raise RuntimeError("VDP transparent-row fast-path verification failed.")
     if "LINDELANI_VDP_PACKED_ROW_LOAD_V1" not in verified_video or "memcpy(&packed_row, tile_row, sizeof(packed_row));" not in verified_video:
         raise RuntimeError("VDP packed 32-bit row-load verification failed.")
     print("VERIFIED: full VDP tile spans fetch packed row bytes with one 32-bit copy.")
