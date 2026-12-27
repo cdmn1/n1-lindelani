@@ -53,6 +53,10 @@ def main():
     with zipfile.ZipFile(output, "r") as verification:
         assert verification.read("moondancer/.lindelani-upstream-revision").decode().strip() == expected_revision
         assert verification.read("moondancer/.lindelani-patchset").decode().strip() == "19"
+        framebuffer_entry = "moondancer/naomi/framebuffer.c"
+        assert framebuffer_entry in verification.namelist(), "NAOMI framebuffer source is missing from source bundle."
+        framebuffer_data = verification.read(framebuffer_entry)
+        assert len(framebuffer_data) >= 4000 and b"int naomi_present_argb8888(" in framebuffer_data, "NAOMI framebuffer source is empty or truncated."
         assert "moondancer/third_party/ymfm/ymfm_fm.ipp" in verification.namelist(), "YMFM implementation header is missing from source bundle."
         assert "moondancer/third_party/musashi/softfloat/softfloat-macros" in verification.namelist(), "Musashi SoftFloat macros are missing from source bundle."
         assert "moondancer/third_party/musashi/softfloat/softfloat-specialize" in verification.namelist(), "Musashi SoftFloat specialization is missing from source bundle."
