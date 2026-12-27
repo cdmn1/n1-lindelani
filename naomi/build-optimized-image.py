@@ -1449,6 +1449,10 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
 
     int vscroll_2cell = (m->vdp_regs[0x0B] & 0x04) != 0;
     unsigned vscroll_full = m->vdp_vsram[plane == 0 ? 0 : 1] & 0x3FFu;
+    /* LINDELANI_VDP_VSCROLL_CACHE_V1: two adjacent 8px tile spans share
+     * the same 16px column-scroll entry. */
+    unsigned cached_vscroll_index = 0xFFFFFFFFu;
+    unsigned cached_vscroll_value = vscroll_full;
     int h40 = (m->vdp_regs[0x0C] & 0x01) != 0;
     int screen_w = h40 ? 320 : 256;
     unsigned base_w = h40 ? ((unsigned)(m->vdp_regs[0x03] & 0x3C) << 10)
@@ -1493,7 +1497,13 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             if (vscroll_2cell) {
                 int col = ox >> 4;
                 if (col < 0) col = 0;
-                vscroll = m->vdp_vsram[((unsigned)(col * 2 + (plane == 0 ? 0 : 1))) & 0x3Fu] & 0x3FFu;
+                unsigned vscroll_index =
+                    ((unsigned)(col * 2 + (plane == 0 ? 0 : 1))) & 0x3Fu;
+                if (vscroll_index != cached_vscroll_index) {
+                    cached_vscroll_index = vscroll_index;
+                    cached_vscroll_value = m->vdp_vsram[vscroll_index] & 0x3FFu;
+                }
+                vscroll = cached_vscroll_value;
             }
             unsigned py = (unsigned)(y + (int)vscroll);
             unsigned vcol = (py >> 3) & (vsize - 1u);
@@ -1567,7 +1577,9 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         raise RuntimeError("VDP tile-span renderer installation verification failed.")
     if "LINDELANI_VDP_ROW_BYTES_V1" not in verified_video or "const uint8_t *tile_row = m->vdp_vram + tile_row_addr;" not in verified_video:
         raise RuntimeError("VDP packed-row fast path installation verification failed.")
-    print("VERIFIED: VDP plane sampling uses tile spans and a pre-resolved packed tile-row pointer.")
+    if "LINDELANI_VDP_VSCROLL_CACHE_V1" not in verified_video or "cached_vscroll_value = m->vdp_vsram[vscroll_index]" not in verified_video:
+        raise RuntimeError("VDP two-cell vertical-scroll cache verification failed.")
+    print("VERIFIED: VDP plane spans cache repeated two-cell vertical-scroll reads.")
 
     # Split the VDP scanline routine into its actual hot stages. The renderer
     # order is unchanged; only gettimeofday measurements are added.
