@@ -1928,8 +1928,11 @@ static unsigned long long cpu_profile_clock_us(void)
             raise RuntimeError("Cannot install CPU phase profiler: active peripheral call sites changed.")
         glue_text = glue_text.replace(normal_mcu, normal_mcu_repl, 1)
         glue_text = glue_text.replace(normal_audio, normal_audio_repl, 1)
-        finish_anchor = "    mw68k_to_musashi(&g_rec);\n}\n"
+        # The earlier runtime-profiler patch inserts profile_report() at
+        # this exact function exit, so anchor against that already-patched form.
+        finish_anchor = "    mw68k_to_musashi(&g_rec);\n    profile_report();\n}\n"
         finish_repl = """    mw68k_to_musashi(&g_rec);
+    profile_report();
     if (++g_cpu_phase_calls >= 2u) {
         naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
                                (unsigned int)g_cpu_mcu_us,
