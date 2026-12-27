@@ -1990,9 +1990,11 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     if (steps) *steps = (unsigned int)g_z80_profile_steps;
     if (total_us) *total_us = (unsigned int)g_audio_total_us;
     if (calls) *calls = (unsigned int)g_audio_profile_calls;
-    if (silent_samples) *silent_samples = g_audio_fast_returns;
-    if (fm_samples) *fm_samples = g_audio_sample_path_calls;
-    if (pcm_samples) *pcm_samples = g_audio_samples_total;
+    /* Report actual sample activity, not the muted-return/path-call
+     * bookkeeping counters. These values distinguish silence from FM/PCM. */
+    if (silent_samples) *silent_samples = g_silent_sample_count;
+    if (fm_samples) *fm_samples = g_fm_sample_count;
+    if (pcm_samples) *pcm_samples = g_pcm_sample_count;
     g_silent_sample_count = g_fm_sample_count = g_pcm_sample_count = 0;
     g_audio_fast_returns = g_audio_sample_path_calls = g_audio_samples_total = 0;
     g_z80_profile_us = 0;
