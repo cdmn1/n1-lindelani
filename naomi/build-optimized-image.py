@@ -1689,7 +1689,7 @@ static void vdp_render_line(s18_t *m, int y)
     # execution and the two board-support devices, aggregated across both
     # mw_m68k_run() slices that make up one System 18 frame.
     cpu_globals_anchor = "static unsigned int timing_convert_us, timing_wait_us;\n"
-    cpu_globals_new = cpu_globals_anchor + "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\n"
+    cpu_globals_new = cpu_globals_anchor + "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\nstatic unsigned int z80_profile_us, z80_profile_steps;\n"
     if "cpu_compiled_us" not in framebuffer_text:
         if framebuffer_text.count(cpu_globals_anchor) != 1:
             raise RuntimeError("Cannot install CPU phase display: framebuffer timing globals changed.")
@@ -1700,6 +1700,12 @@ static void vdp_render_line(s18_t *m, int y)
     cpu_compiled_us = compiled_us;
     cpu_mcu_us = mcu_us;
     cpu_sound_us = sound_us;
+}
+
+void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps)
+{
+    z80_profile_us = elapsed_us;
+    z80_profile_steps = steps;
 }
 
 """
@@ -1733,11 +1739,11 @@ static void vdp_render_line(s18_t *m, int y)
     sound_source = source_dir / "src" / "sound.cpp"
     sound_text = sound_source.read_text(encoding="utf-8")
     if "LINDELANI_Z80_PHASE_PROFILE_V1" not in sound_text:
-        include_anchor = '#include <string.h>\\n'
+        include_anchor = '#include <string.h>\n'
         if sound_text.count(include_anchor) != 1:
             raise RuntimeError("Cannot install Z80 profiler: sound.cpp include anchor changed.")
-        sound_text = sound_text.replace(include_anchor, include_anchor + '#include <sys/time.h>\\n', 1)
-        global_anchor = "static s18_audio *g_audio;\\n"
+        sound_text = sound_text.replace(include_anchor, include_anchor + '#include <sys/time.h>\n', 1)
+        global_anchor = "static s18_audio *g_audio;\n"
         global_new = global_anchor + """/* LINDELANI_Z80_PHASE_PROFILE_V1 */
 static unsigned long long g_z80_profile_us;
 static unsigned long long g_z80_profile_steps;
@@ -1781,7 +1787,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         if sound_text.count(step_anchor) != 1:
             raise RuntimeError("Cannot install Z80 profiler: instruction step anchor changed.")
         sound_text = sound_text.replace(step_anchor, step_new, 1)
-        sound_source.write_text(sound_text, encoding="utf-8", newline="\\n")
+        sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
     verified_sound = sound_source.read_text(encoding="utf-8")
     if "LINDELANI_Z80_PHASE_PROFILE_V1" not in verified_sound or "g_z80_profile_steps += z80_steps;" not in verified_sound:
         raise RuntimeError("Z80 profiler verification failed after writing sound.cpp.")
