@@ -1475,10 +1475,14 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         }
     }
 
+    /* LINDELANI_VDP_SPAN_STATE_CACHE_V1: cache name-table state for
+     * consecutive spans that remain in the same tile row/column. */
+    unsigned cached_addr = ~0u;
+    unsigned cached_entry = 0;
     for (int x = 0; x < m->view_w;) {
         int ox = x - m->view_left;
         int in_window = plane == 0 && ox >= win_first_x && ox < win_last_x;
-        unsigned entry, tx, ty, span;
+        unsigned entry_addr, tx, ty, span;
 
         if (in_window) {
             unsigned uox = (unsigned)ox;
@@ -1486,16 +1490,15 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             unsigned hcol = (uox >> 3) & (win_hsize - 1u);
             tx = uox & 7u;
             ty = (unsigned)y & 7u;
-            entry = vram16(m, base_w + (vcol * win_hsize + hcol) * 2u);
+            entry_addr = base_w + (vcol * win_hsize + hcol) * 2u;
             span = 8u - tx;
             if (span > (unsigned)(win_last_x - ox))
                 span = (unsigned)(win_last_x - ox);
         } else {
             unsigned vscroll = vscroll_full;
             if (vscroll_2cell) {
-                int col = ox >> 4;
-                if (col < 0) col = 0;
-                vscroll = m->vdp_vsram[((unsigned)(col * 2 + (plane == 0 ? 0 : 1))) & 0x3Fu] & 0x3FFu;
+                unsigned col = (unsigned)ox >> 4;
+                vscroll = m->vdp_vsram[((col * 2u + (plane == 0 ? 0u : 1u))) & 0x3Fu] & 0x3FFu;
             }
             unsigned py = (unsigned)(y + (int)vscroll);
             unsigned vcol = (py >> 3) & (vsize - 1u);
@@ -1503,7 +1506,7 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             unsigned px = (unsigned)(ox - (int)hscroll);
             unsigned hcol = (px >> 3) & (hsize - 1u);
             tx = px & 7u;
-            entry = vram16(m, base + (vcol * hsize + hcol) * 2u);
+            entry_addr = base + (vcol * hsize + hcol) * 2u;
             span = 8u - tx;
             if (vscroll_2cell) {
                 unsigned to_column = 16u - ((unsigned)ox & 15u);
@@ -1513,12 +1516,15 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             if (plane == 0) {
                 if (ox < win_first_x && ox + (int)span > win_first_x)
                     span = (unsigned)(win_first_x - ox);
-                else if (ox >= win_last_x) {
-                    /* Already outside the window; no boundary ahead. */
-                } else if (ox < win_last_x && ox + (int)span > win_last_x)
+                else if (ox < win_last_x && ox + (int)span > win_last_x)
                     span = (unsigned)(win_last_x - ox);
             }
         }
+        if (entry_addr != cached_addr) {
+            cached_addr = entry_addr;
+            cached_entry = vram16(m, entry_addr);
+        }
+        entry = cached_entry;
 
         unsigned code = entry & 0x7FFu;
         unsigned pal_base = ((entry >> 13) & 3u) * 16u;
@@ -1571,7 +1577,9 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         raise RuntimeError("VDP packed-row fast path installation verification failed.")
     if "LINDELANI_VDP_PAIR_LUT_V1" in verified_video:
         raise RuntimeError("Rejected VDP paired-pixel lookup is still present.")
-    print("VERIFIED: VDP tile spans use pre-resolved rows and the original proven pixel stores.")
+    if "LINDELANI_VDP_SPAN_STATE_CACHE_V1" not in verified_video or "cached_entry = vram16(m, entry_addr)" not in verified_video:
+        raise RuntimeError("VDP span-state cache installation verification failed.")
+    print("VERIFIED: VDP spans reuse consecutive name-table entry state and original pixel stores.")
 
     # Split the VDP scanline routine into its actual hot stages. The renderer
     # order is unchanged; only gettimeofday measurements are added.
