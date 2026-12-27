@@ -2107,6 +2107,11 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             or "if (pcm_active) rf_generate(audio);" not in verified_sound):
         raise RuntimeError("Silent-audio fast path verification failed after writing sound.cpp.")
     print("VERIFIED: silent audio skips FM/PCM synthesis while preserving Z80 and YM timer progress.")
+    if ("g_audio_fast_returns++;" not in verified_sound
+            or "g_audio_sample_path_calls++;" not in verified_sound
+            or "g_audio_samples_total += (unsigned int)samples;" not in verified_sound):
+        raise RuntimeError("Audio path diagnostic counters are missing from sound.cpp.")
+    print("VERIFIED: audio fast-return, sample-path and generated-sample counters installed.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
