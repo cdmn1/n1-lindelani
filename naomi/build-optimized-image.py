@@ -2261,7 +2261,7 @@ static inline bool parity(uint8_t val) {
         if z80_text.count(parity_old) != 1:
             raise RuntimeError("Cannot install Z80 parity lookup: upstream parity helper changed.")
         z80_text = z80_text.replace(parity_old, parity_new, 1)
-        z80_source.write_text(z80_text, encoding="utf-8", newline="\\n")
+        z80_source.write_text(z80_text, encoding="utf-8", newline="\n")
     verified_z80 = z80_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_PARITY_LUT_V1" not in verified_z80
             or "return even_parity[(val ^ (val >> 4)) & 0x0F] != 0;" not in verified_z80):
