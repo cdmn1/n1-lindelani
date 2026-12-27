@@ -1432,22 +1432,8 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             raise RuntimeError("Cannot install VDP span renderer: plane function boundaries changed.")
         vdp_span_function = """static void vdp_draw_plane_line(s18_t *m, int plane, int y)
 {
-    /* LINDELANI_VDP_PAIR_LUT_V1: map each packed source byte to two
-     * destination pixels, retaining 0xFFFF for transparent pens. */
-    static uint32_t pair_lut[4][256];
-    static int pair_lut_ready;
-    if (!pair_lut_ready) {
-        for (unsigned pal = 0; pal < 4u; pal++) {
-            for (unsigned value = 0; value < 256u; value++) {
-                unsigned p0 = value >> 4;
-                unsigned p1 = value & 15u;
-                uint16_t pixel0 = p0 ? (uint16_t)(pal * 16u + p0) : 0xFFFFu;
-                uint16_t pixel1 = p1 ? (uint16_t)(pal * 16u + p1) : 0xFFFFu;
-                pair_lut[pal][value] = (uint32_t)pixel0 | ((uint32_t)pixel1 << 16);
-            }
-        }
-        pair_lut_ready = 1;
-    }
+    static void vdp_draw_plane_line(s18_t *m, int plane, int y)
+{
     unsigned hsize, vsize;
     vdp_plane_size(m, &hsize, &vsize);
 
@@ -1552,16 +1538,15 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             uint8_t p1 = tile_row[1];
             uint8_t p2 = tile_row[2];
             uint8_t p3 = tile_row[3];
-            /* Four table lookups replace eight nibble tests/branches.
-             * memcpy keeps stores safe even when the visible origin is odd. */
-            uint32_t pair0 = pair_lut[pal_base >> 4][p0];
-            uint32_t pair1 = pair_lut[pal_base >> 4][p1];
-            uint32_t pair2 = pair_lut[pal_base >> 4][p2];
-            uint32_t pair3 = pair_lut[pal_base >> 4][p3];
-            memcpy(target + x + 0, &pair0, sizeof(pair0));
-            memcpy(target + x + 2, &pair1, sizeof(pair1));
-            memcpy(target + x + 4, &pair2, sizeof(pair2));
-            memcpy(target + x + 6, &pair3, sizeof(pair3));
+            unsigned pen;
+            pen = p0 >> 4; if (pen) target[x + 0] = (uint16_t)(pal_base + pen);
+            pen = p0 & 15u; if (pen) target[x + 1] = (uint16_t)(pal_base + pen);
+            pen = p1 >> 4; if (pen) target[x + 2] = (uint16_t)(pal_base + pen);
+            pen = p1 & 15u; if (pen) target[x + 3] = (uint16_t)(pal_base + pen);
+            pen = p2 >> 4; if (pen) target[x + 4] = (uint16_t)(pal_base + pen);
+            pen = p2 & 15u; if (pen) target[x + 5] = (uint16_t)(pal_base + pen);
+            pen = p3 >> 4; if (pen) target[x + 6] = (uint16_t)(pal_base + pen);
+            pen = p3 & 15u; if (pen) target[x + 7] = (uint16_t)(pal_base + pen);
         } else {
             for (unsigned run = 0; run < span; run++) {
                 unsigned cell_tx = xflip ? 7u - (tx + run) : tx + run;
@@ -1584,9 +1569,9 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         raise RuntimeError("VDP tile-span renderer installation verification failed.")
     if "LINDELANI_VDP_ROW_BYTES_V1" not in verified_video or "const uint8_t *tile_row = m->vdp_vram + tile_row_addr;" not in verified_video:
         raise RuntimeError("VDP packed-row fast path installation verification failed.")
-    if "LINDELANI_VDP_PAIR_LUT_V1" not in verified_video or "pair_lut[pal_base >> 4][p0]" not in verified_video:
-        raise RuntimeError("VDP paired-pixel lookup installation verification failed.")
-    print("VERIFIED: VDP tile spans use pre-resolved rows and paired-pixel lookup stores.")
+    if "LINDELANI_VDP_PAIR_LUT_V1" in verified_video:
+        raise RuntimeError("Rejected VDP paired-pixel lookup is still present.")
+    print("VERIFIED: VDP tile spans use pre-resolved rows and the original proven pixel stores.")
 
     # Split the VDP scanline routine into its actual hot stages. The renderer
     # order is unchanged; only gettimeofday measurements are added.
