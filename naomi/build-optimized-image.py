@@ -1722,7 +1722,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         overlay_new = """            (unsigned long)renderer_sprite_us);
         video_draw_debug_text(
             8, 64, rgb(255, 255, 255),
-            "Z:%lu SL:%lu FM:%lu PC:%lu",
+            "Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
@@ -1795,7 +1795,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     if old_z80_callback in framebuffer_text:
         framebuffer_text = framebuffer_text.replace(old_z80_callback, new_z80_callback, 1)
     old_z80_overlay_variants = (
-        """            "Z:%lu SL:%lu FM:%lu PC:%lu",
+        """            "Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
@@ -1806,7 +1806,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             (unsigned long)z80_total_us,
             (unsigned long)z80_profile_calls);""",
     )
-    new_z80_overlay = """            "Z:%lu SL:%lu FM:%lu PC:%lu",
+    new_z80_overlay = """            "Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
@@ -1840,13 +1840,13 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(callback_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display callback: CPU callback changed.")
         framebuffer_text = framebuffer_text.replace(callback_anchor, callback_anchor + z80_callback, 1)
-    if '"Z:%lu SL:%lu FM:%lu PC:%lu"' not in framebuffer_text:
+    if '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' not in framebuffer_text:
         cpu_overlay_anchor = """            (unsigned long)cpu_mcu_us,
             (unsigned long)cpu_sound_us);"""
         z80_overlay = cpu_overlay_anchor + """
         video_draw_debug_text(
             8, 64, rgb(255, 255, 255),
-            "Z:%lu SL:%lu FM:%lu PC:%lu",
+            "Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu",
             (unsigned long)z80_profile_us,
             (unsigned long)silent_sample_count,
             (unsigned long)fm_sample_count,
@@ -1858,18 +1858,18 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     # diagnostic row in framebuffer.c. Migrate every remaining format-string
     # occurrence, rather than assuming there is exactly one legacy row.
     framebuffer_text = framebuffer_text.replace(
-        '"Z:%lu AF:%lu AP:%lu AS:%lu"',
-        '"Z:%lu SL:%lu FM:%lu PC:%lu"',
+        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
+        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
     ).replace(
-        '"Z:%lu S:%lu F:%lu P:%lu"',
-        '"Z:%lu SL:%lu FM:%lu PC:%lu"',
+        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
+        '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
     )
-    if '"Z:%lu SL:%lu FM:%lu PC:%lu"' not in framebuffer_text:
-        raise RuntimeError("Audio activity overlay migration failed: SL/FM/PC labels are missing.")
-    if '"Z:%lu AF:%lu AP:%lu AS:%lu"' in framebuffer_text or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text:
+    if '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' not in framebuffer_text:
+        raise RuntimeError("Audio branch overlay migration failed: FAST/PATH/SAMPLES labels are missing.")
+    if '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' in framebuffer_text or '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"' in framebuffer_text:
         raise RuntimeError("Audio activity overlay migration failed: stale counter labels remain.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: CPU, MCU, sound-board and silent/FM/PCM sample counters installed.")
+    print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
 
     # Always restore the exact pinned public sound implementation before
     # applying instrumentation. This makes retries idempotent and upgrades
@@ -1912,9 +1912,9 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     if (steps) *steps = (unsigned int)g_z80_profile_steps;
     if (total_us) *total_us = (unsigned int)g_audio_total_us;
     if (calls) *calls = (unsigned int)g_audio_profile_calls;
-    if (silent_samples) *silent_samples = g_silent_sample_count;
-    if (fm_samples) *fm_samples = g_fm_sample_count;
-    if (pcm_samples) *pcm_samples = g_pcm_sample_count;
+    if (silent_samples) *silent_samples = g_audio_fast_returns;
+    if (fm_samples) *fm_samples = g_audio_sample_path_calls;
+    if (pcm_samples) *pcm_samples = g_audio_samples_total;
     g_silent_sample_count = g_fm_sample_count = g_pcm_sample_count = 0;
     g_audio_fast_returns = g_audio_sample_path_calls = g_audio_samples_total = 0;
     g_z80_profile_us = 0;
