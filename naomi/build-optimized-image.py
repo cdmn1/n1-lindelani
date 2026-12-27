@@ -1849,7 +1849,14 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         sound_text = sound_text.replace(global_anchor, global_new, 1)
         loop_anchor = """    while ((long)(audio->cpu.cyc - start) < cycles) {
         if (audio->i1.irq && audio->cpu.iff1) {"""
-        loop_new = """    unsigned long long audio_total_start_us = z80_profile_clock_us();
+        loop_new = """    struct audio_profile_scope {
+        unsigned long long start;
+        audio_profile_scope() : start(z80_profile_clock_us()) {}
+        ~audio_profile_scope() {
+            g_audio_total_us += z80_profile_clock_us() - start;
+            g_audio_profile_calls++;
+        }
+    } audio_profile;
     unsigned long long z80_start_us = z80_profile_clock_us();
     unsigned long long z80_steps = 0;
     while ((long)(audio->cpu.cyc - start) < cycles) {
@@ -1876,35 +1883,18 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         return;"""
         fast_new = """        audio->i1.tick(cycles);
         audio->i2.tick(cycles);
-        g_audio_total_us += z80_profile_clock_us() - audio_total_start_us;
-        g_audio_profile_calls++;
         return;"""
         if sound_text.count(fast_anchor) != 1:
             raise RuntimeError("Cannot install audio total profiler: muted return anchor changed.")
         sound_text = sound_text.replace(fast_anchor, fast_new, 1)
-        normal_end_anchor = """        }
-    }
-}
-
-extern "C" int s18_audio_read"""
-        normal_end_new = """        }
-    }
-    /* Include the normal synthesis path as well as muted mode. */
-    g_audio_total_us += z80_profile_clock_us() - audio_total_start_us;
-    g_audio_profile_calls++;
-}
-
-extern "C" int s18_audio_read"""
-        if sound_text.count(normal_end_anchor) != 1:
-            raise RuntimeError("Cannot install audio total profiler: normal audio return anchor changed.")
-        sound_text = sound_text.replace(normal_end_anchor, normal_end_new, 1)
         sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
     verified_sound = sound_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_PHASE_PROFILE_V1" not in verified_sound
             or "g_z80_profile_steps += z80_steps;" not in verified_sound
             or "g_audio_total_us += z80_profile_clock_us() - audio_total_start_us;" not in verified_sound
             or "g_audio_profile_calls++;" not in verified_sound
-            or "Include the normal synthesis path" not in verified_sound):
+            or "struct audio_profile_scope" not in verified_sound
+            or "~audio_profile_scope()" not in verified_sound):
         raise RuntimeError("Z80/audio total profiler verification failed after writing sound.cpp.")
     print("VERIFIED: Z80 loop time, total audio routine time and call count are aggregated for the frame.")
 
