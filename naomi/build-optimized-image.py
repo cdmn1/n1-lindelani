@@ -2346,6 +2346,25 @@ static unsigned long long cpu_profile_clock_us(void)
     print("VERIFIED: runtime profiler V2 installed in m68k_glue.c.")
     print("VERIFIED: recompiler state and compiled/interpreter counters will be emitted to stderr.")
 
+    # The source tree is restored and instrumented above on every run. Do not
+    # trust an existing sound.o: stale objects would silently omit the current
+    # profiler/activity counters while leaving the rest of the image up to date.
+    if ("LINDELANI_Z80_PHASE_PROFILE_V1" not in verified_sound
+            or "LINDELANI_SILENT_AUDIO_SKIP_V1" not in verified_sound
+            or "g_silent_sample_count += (unsigned int)samples;" not in verified_sound
+            or "g_fm_sample_count += (unsigned int)samples;" not in verified_sound
+            or "g_pcm_sample_count += (unsigned int)samples;" not in verified_sound):
+        raise RuntimeError("Refusing to build: sound.cpp activity instrumentation is incomplete.")
+    build_tree = root / "build"
+    sound_objects = list(build_tree.rglob("sound.o")) if build_tree.is_dir() else []
+    for sound_object in sound_objects:
+        sound_object.unlink()
+        print(f"Removed stale sound object to force recompilation: {sound_object.relative_to(root)}")
+    if sound_objects:
+        print(f"VERIFIED: removed {len(sound_objects)} existing sound.o object(s).")
+    else:
+        print("VERIFIED: no existing sound.o object; sound.cpp will compile on first build.")
+
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
     run_msys2(
         shell,
@@ -2364,6 +2383,14 @@ static unsigned long long cpu_profile_clock_us(void)
     core = root / "build" / "naomi.bin"
     if not core.is_file() or core.stat().st_size == 0:
         raise SystemExit("The native optimized NAOMI executable was not produced.")
+
+    rebuilt_sound_objects = list((root / "build").rglob("sound.o"))
+    if not rebuilt_sound_objects:
+        raise SystemExit("Build completed without producing sound.o; audio instrumentation was not compiled.")
+    newest_sound_object = max(rebuilt_sound_objects, key=lambda path: path.stat().st_mtime_ns)
+    if newest_sound_object.stat().st_mtime_ns < sound_source.stat().st_mtime_ns:
+        raise SystemExit("sound.o is older than the instrumented sound.cpp; refusing to package an unverified image.")
+    print(f"VERIFIED: freshly compiled audio object: {newest_sound_object.relative_to(root)}")
 
     packager = root / "naomi_packager.exe"
     if not packager.is_file():
