@@ -1735,10 +1735,10 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps)
         raise RuntimeError("CPU phase display is only partially installed.")
     # Install Z80 display state independently of the older CPU-profiler guard.
     if "static unsigned int z80_profile_us, z80_profile_steps;" not in framebuffer_text:
-        field_anchor = "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\\n"
+        field_anchor = "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\n"
         if framebuffer_text.count(field_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display fields: CPU timing globals changed.")
-        framebuffer_text = framebuffer_text.replace(field_anchor, field_anchor + "static unsigned int z80_profile_us, z80_profile_steps;\\n", 1)
+        framebuffer_text = framebuffer_text.replace(field_anchor, field_anchor + "static unsigned int z80_profile_us, z80_profile_steps;\n", 1)
     if "void naomi_z80_phase_update" not in framebuffer_text:
         callback_anchor = """void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us)
 {
@@ -1770,7 +1770,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps)
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
-    framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\\n")
+    framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and Z80 timing overlay installed.")
 
     # Profile Z80 instruction execution separately from optional FM/PCM synthesis.
