@@ -2355,6 +2355,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
 static uint8_t rf_mem_read(s18_audio *a, uint16_t addr);"""
         map_replacement = """static void rf_reg_write(s18_audio *a, unsigned offset, uint8_t data);
 static uint8_t rf_mem_read(s18_audio *a, uint16_t addr);
+/* LINDELANI_Z80_PAGE_MAP_V1 */
 static void z80_map_bank(s18_audio *a)
 {
     for (unsigned page = 0; page < 0x20; page++) {
