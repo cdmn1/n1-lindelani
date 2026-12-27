@@ -497,13 +497,13 @@ extern void naomi_renderer_breakdown_update(unsigned int prep_us,
         # assuming a particular grouping/format of the existing declarations.
         # The source bundle may have a different clock helper signature or
         # no clock helper yet. Insert file-scope counters after a stable include.
-        globals_anchor = '#include <naomi/timer.h>'
+        globals_anchor = "static int framebuffer_cleared;"
         if framebuffer_text.count(globals_anchor) != 1:
-            raise RuntimeError("Cannot install map/text timing display: framebuffer include anchor changed.")
+            raise RuntimeError("Cannot install map/text timing display: framebuffer state anchor changed.")
         framebuffer_text = framebuffer_text.replace(
             globals_anchor,
-            globals_anchor + chr(10) + chr(10) +
-            "static unsigned int renderer_map_us, renderer_text_us;",
+            "static unsigned int renderer_map_us, renderer_text_us;" + chr(10) +
+            globals_anchor,
             1)
         old_callback = """void naomi_renderer_breakdown_update(unsigned int prep_us,
                                      unsigned int tile_us,
