@@ -1799,10 +1799,35 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             raise RuntimeError("Cannot install CPU phase overlay: renderer overlay anchor changed.")
         framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_new, 1)
         framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
-    elif not all(token in framebuffer_text for token in (
-        "void naomi_cpu_phase_update", '"CPU:%lu MCU:%lu SND:%lu us"'
-    )):
-        raise RuntimeError("CPU phase display is only partially installed.")
+    else:
+        # Migrate partially instrumented framebuffer.c files independently:
+        # a prior run may have installed the fields but not the callback or
+        # visible CPU row. Repair missing pieces instead of aborting.
+        if "void naomi_cpu_phase_update" not in framebuffer_text:
+            cpu_callback_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\\n"
+            cpu_callback = """void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us)
+{
+    cpu_compiled_us = compiled_us;
+    cpu_mcu_us = mcu_us;
+    cpu_sound_us = sound_us;
+}
+
+"""
+            if framebuffer_text.count(cpu_callback_anchor) != 1:
+                raise RuntimeError("Cannot repair CPU phase callback: frame timing callback anchor changed.")
+            framebuffer_text = framebuffer_text.replace(cpu_callback_anchor, cpu_callback + cpu_callback_anchor, 1)
+        if '"CPU:%lu MCU:%lu SND:%lu us"' not in framebuffer_text:
+            cpu_overlay_anchor = """            (unsigned long)renderer_sprite_us);"""
+            cpu_overlay = cpu_overlay_anchor + """
+        video_draw_debug_text(
+            8, 56, rgb(255, 255, 0),
+            "CPU:%lu MCU:%lu SND:%lu us",
+            (unsigned long)cpu_compiled_us,
+            (unsigned long)cpu_mcu_us,
+            (unsigned long)cpu_sound_us);"""
+            if framebuffer_text.count(cpu_overlay_anchor) != 1:
+                raise RuntimeError("Cannot repair CPU phase display: renderer overlay anchor changed.")
+            framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, cpu_overlay, 1)
     # Keep the diagnostic overlay compact and inside the visible text area.
     # Remove the older three-line CPU/Z80/AUDIO layout before installing the
     # combined Z80/audio row below.
