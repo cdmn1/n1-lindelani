@@ -2075,7 +2075,9 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
                                      unsigned int *ops, unsigned int *op_counts,
                                      unsigned int *hot_bit_address, unsigned int *hot_relative,
                                      unsigned int *flag_change_pc, unsigned int *flag_before,
-                                     unsigned int *flag_after, unsigned int *flag_change_count);
+                                     unsigned int *flag_after, unsigned int *flag_change_count,
+                                     unsigned int *flag_set_pc, unsigned int *flag_set_count,
+                                     unsigned int *flag_clear_pc, unsigned int *flag_clear_count);
 
 """
     if framebuffer_text.count(hotspot_decl_anchor) != 1:
@@ -2087,10 +2089,12 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
             unsigned int hot_bit_address, hot_relative;
             unsigned int flag_change_pc, flag_before, flag_after, flag_change_count;
+            unsigned int flag_set_pc, flag_set_count, flag_clear_pc, flag_clear_count;
             em8051_profile_snapshot(pcs, pc_counts, ops, op_counts,
                                     &hot_bit_address, &hot_relative,
                                     &flag_change_pc, &flag_before, &flag_after,
-                                    &flag_change_count);
+                                    &flag_change_count, &flag_set_pc, &flag_set_count,
+                                    &flag_clear_pc, &flag_clear_count);
             video_draw_debug_text(
                 8, 72, rgb(255, 255, 255),
                 "MPC:%03X=%u %03X=%u %03X=%u",
@@ -2107,6 +2111,10 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
                 8, 96, rgb(255, 255, 255),
                 "MFLG:%03X %02X>%02X N:%u",
                 flag_change_pc, flag_before, flag_after, flag_change_count);
+            video_draw_debug_text(
+                8, 104, rgb(255, 255, 255),
+                "MSET:%03X=%u MCLR:%03X=%u",
+                flag_set_pc, flag_set_count, flag_clear_pc, flag_clear_count);
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
         raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
@@ -2114,7 +2122,8 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     if ("em8051_profile_snapshot(" not in framebuffer_text
             or '"MPC:%03X=%u %03X=%u %03X=%u"' not in framebuffer_text
             or '"MOP:%02X=%u %02X=%u %02X=%u"' not in framebuffer_text
-            or '"MFLG:%03X %02X>%02X N:%u"' not in framebuffer_text):
+            or '"MFLG:%03X %02X>%02X N:%u"' not in framebuffer_text
+            or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text):
         raise RuntimeError("8051 hotspot overlay verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
@@ -2612,12 +2621,16 @@ static void z80_map_memory(s18_audio *a)
     static uint16_t g_8051_flag_change_pc;
     static uint8_t g_8051_flag_before, g_8051_flag_after;
     static uint32_t g_8051_flag_change_count;
+    static uint16_t g_8051_flag_set_pc, g_8051_flag_clear_pc;
+    static uint32_t g_8051_flag_set_count, g_8051_flag_clear_count;
 
     void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                  unsigned int *ops, unsigned int *op_counts,
                                  unsigned int *hot_bit_address, unsigned int *hot_relative,
                                  unsigned int *flag_change_pc, unsigned int *flag_before,
-                                 unsigned int *flag_after, unsigned int *flag_change_count)
+                                 unsigned int *flag_after, unsigned int *flag_change_count,
+                                 unsigned int *flag_set_pc, unsigned int *flag_set_count,
+                                 unsigned int *flag_clear_pc, unsigned int *flag_clear_count)
     {
         unsigned int i, j;
         for (i = 0; i < 3; ++i) {
@@ -2630,6 +2643,10 @@ static void z80_map_memory(s18_audio *a)
         if (flag_before) *flag_before = g_8051_flag_before;
         if (flag_after) *flag_after = g_8051_flag_after;
         if (flag_change_count) *flag_change_count = g_8051_flag_change_count;
+        if (flag_set_pc) *flag_set_pc = g_8051_flag_set_pc;
+        if (flag_set_count) *flag_set_count = g_8051_flag_set_count;
+        if (flag_clear_pc) *flag_clear_pc = g_8051_flag_clear_pc;
+        if (flag_clear_count) *flag_clear_count = g_8051_flag_clear_count;
         for (i = 0; i < 4096; ++i) {
             uint32_t count = g_8051_pc_samples[i];
             for (j = 0; j < 3; ++j) {
@@ -2694,10 +2711,18 @@ static void z80_map_memory(s18_audio *a)
                         uint8_t flag_before = aCPU->mLowerData[0x20];
                         aCPU->mTickDelay = aCPU->op[profile_opcode](aCPU);
                         if (aCPU->mLowerData[0x20] != flag_before) {
+                            uint8_t flag_after = aCPU->mLowerData[0x20];
                             g_8051_flag_change_pc = profile_pc;
                             g_8051_flag_before = flag_before;
-                            g_8051_flag_after = aCPU->mLowerData[0x20];
+                            g_8051_flag_after = flag_after;
                             g_8051_flag_change_count++;
+                            if (!(flag_before & 0x01u) && (flag_after & 0x01u)) {
+                                g_8051_flag_set_pc = profile_pc;
+                                g_8051_flag_set_count++;
+                            } else if ((flag_before & 0x01u) && !(flag_after & 0x01u)) {
+                                g_8051_flag_clear_pc = profile_pc;
+                                g_8051_flag_clear_count++;
+                            }
                         }
                     }
                     if ((++g_8051_profile_divider & 31u) == 0) {
