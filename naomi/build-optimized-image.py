@@ -1854,6 +1854,23 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     )
     for obsolete_row in obsolete_overlay_rows:
         framebuffer_text = framebuffer_text.replace(obsolete_row, "", 1)
+    # Keep the MCU timing visible alongside the Z80 counters. The earlier
+    # compact-overlay migration removed this row, which hid the result of
+    # MCU optimisation experiments even though the profiler still collected it.
+    if '"CPU:%lu MCU:%lu SND:%lu us"' not in framebuffer_text:
+        mcu_overlay_anchor = """        video_draw_debug_text(
+            8, 64, rgb(255, 255, 255),"""
+        mcu_overlay = """        video_draw_debug_text(
+            8, 56, rgb(255, 255, 0),
+            "CPU:%lu MCU:%lu SND:%lu us",
+            (unsigned long)cpu_compiled_us,
+            (unsigned long)cpu_mcu_us,
+            (unsigned long)cpu_sound_us);
+        video_draw_debug_text(
+            8, 64, rgb(255, 255, 255),"""
+        if framebuffer_text.count(mcu_overlay_anchor) != 1:
+            raise RuntimeError("Cannot restore MCU timing row: Z80 overlay anchor changed.")
+        framebuffer_text = framebuffer_text.replace(mcu_overlay_anchor, mcu_overlay, 1)
     # Install Z80 display state independently of the older CPU-profiler guard.
     if "static unsigned int z80_profile_us, z80_profile_steps, z80_total_us, z80_profile_calls;" not in framebuffer_text:
         field_anchor = "static unsigned int cpu_compiled_us, cpu_mcu_us, cpu_sound_us;\n"
