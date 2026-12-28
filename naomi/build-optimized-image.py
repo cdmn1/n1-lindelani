@@ -2440,6 +2440,39 @@ static void z80_map_memory(s18_audio *a)
         raise RuntimeError("Audio path diagnostic counters are missing from sound.cpp.")
     print("VERIFIED: audio fast-return, sample-path and generated-sample counters installed.")
 
+    # Restore the pinned public 8051 core and skip timer bookkeeping when both
+    # hardware timers are stopped. In that state timer_tick() has no observable
+    # effects: counter mode and external gating are not implemented by this core,
+    # and serial_tx() is reached only from a running Timer 1 overflow.
+    mcu_core_source = source_dir / "third_party" / "emu8051" / "core.c"
+    mcu_core_url = (
+        "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+        "edcb1d4a3da8756f5899f7050578bfe8d191c82/third_party/emu8051/core.c"
+    )
+    print("Restoring pinned public 8051 core before applying the timer idle fast path...")
+    mcu_core_request = urllib.request.Request(
+        mcu_core_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+    )
+    with urllib.request.urlopen(mcu_core_request, timeout=30) as response:
+        mcu_core_text = response.read().decode("utf-8")
+    timer_anchor = "static void timer_tick(struct em8051 *aCPU)\\n{\\n"
+    timer_replacement = timer_anchor + """    /* LINDELANI_8051_TIMER_IDLE_FASTPATH_V1 */
+    if (!(aCPU->mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)))
+        return;
+
+"""
+    if mcu_core_text.count(timer_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 timer fast path: timer_tick anchor changed.")
+    mcu_core_text = mcu_core_text.replace(timer_anchor, timer_replacement, 1)
+    if ("LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in mcu_core_text
+            or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_core_text):
+        raise RuntimeError("8051 timer idle fast-path verification failed.")
+    mcu_core_source.write_text(mcu_core_text, encoding="utf-8", newline="\\n")
+    verified_mcu_core = mcu_core_source.read_text(encoding="utf-8")
+    if "LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in verified_mcu_core:
+        raise RuntimeError("8051 timer fast path was not written successfully.")
+    print("VERIFIED: stopped 8051 timers bypass per-tick timer bookkeeping.")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
@@ -2697,7 +2730,8 @@ static unsigned long long cpu_profile_clock_us(void)
     build_tree = root / "build"
     sound_objects = list(build_tree.rglob("sound.o")) if build_tree.is_dir() else []
     z80_objects = list(build_tree.rglob("z80.o")) if build_tree.is_dir() else []
-    for stale_object in sound_objects + z80_objects:
+    mcu_core_objects = list(build_tree.rglob("core.o")) if build_tree.is_dir() else []
+    for stale_object in sound_objects + z80_objects + mcu_core_objects:
         stale_object.unlink()
         print(f"Removed stale object to force recompilation: {stale_object.relative_to(root)}")
     if sound_objects:
@@ -2743,6 +2777,14 @@ static unsigned long long cpu_profile_clock_us(void)
     if newest_z80_object.stat().st_mtime_ns < z80_source.stat().st_mtime_ns:
         raise SystemExit("z80.o is older than the restored/verified z80.c; refusing to package an unverified image.")
     print(f"VERIFIED: freshly compiled Z80 object: {newest_z80_object.relative_to(root)}")
+
+    rebuilt_mcu_core_objects = list((root / "build").rglob("core.o"))
+    if not rebuilt_mcu_core_objects:
+        raise SystemExit("Build completed without producing the 8051 core.o object; timer fast path was not compiled.")
+    newest_mcu_core_object = max(rebuilt_mcu_core_objects, key=lambda path: path.stat().st_mtime_ns)
+    if newest_mcu_core_object.stat().st_mtime_ns < mcu_core_source.stat().st_mtime_ns:
+        raise SystemExit("8051 core.o is older than the instrumented core.c; refusing to package an unverified image.")
+    print(f"VERIFIED: freshly compiled 8051 object: {newest_mcu_core_object.relative_to(root)}")
 
     packager = root / "naomi_packager.exe"
     if not packager.is_file():
