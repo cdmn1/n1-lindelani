@@ -2552,24 +2552,26 @@ static void z80_map_memory(s18_audio *a)
     if ("LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in mcu_core_text
             or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_core_text):
         raise RuntimeError("8051 timer idle fast-path verification failed.")
-    # Avoid calling the full 8051 interrupt-priority dispatcher when EA is
-    # clear. In that state handle_interrupts() is guaranteed to return without
-    # changing CPU state; preserve the original dispatcher whenever enabled.
-    interrupt_anchor = """    if (aCPU->mTickDelay == 0)
+    # On intermediate machine-cycle ticks, no instruction, interrupt, parity
+    # update, power-state transition or timer event can occur while mTickDelay
+    # remains nonzero and both timers are stopped. Return before the general
+    # per-tick dispatcher. The final cycle still executes the untouched upstream
+    # path, including interrupt handling and the instruction itself.
+    delay_anchor = """    if (aCPU->mTickDelay)
     {
-        handle_interrupts(aCPU);
-    }"""
-    interrupt_fast = """    /* LINDELANI_8051_EA_INTERRUPT_FASTPATH_V1 */
-    if (aCPU->mTickDelay == 0 &&
-        (aCPU->mSFR[REG_IE] & IEMASK_EA))
-    {
-        handle_interrupts(aCPU);
-    }"""
-    if mcu_core_text.count(interrupt_anchor) != 1:
-        raise RuntimeError("Cannot install 8051 EA fast path: tick interrupt anchor changed.")
-    mcu_core_text = mcu_core_text.replace(interrupt_anchor, interrupt_fast, 1)
-    if "LINDELANI_8051_EA_INTERRUPT_FASTPATH_V1" not in mcu_core_text:
-        raise RuntimeError("8051 EA interrupt fast-path verification failed.")
+        aCPU->mTickDelay--;
+    }
+"""
+    delay_fast = delay_anchor + """    /* LINDELANI_8051_DELAY_TICK_FASTPATH_V1 */
+    if (aCPU->mTickDelay &&
+        !(aCPU->mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)))
+        return 0;
+"""
+    if mcu_core_text.count(delay_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 delay fast path: tick countdown anchor changed.")
+    mcu_core_text = mcu_core_text.replace(delay_anchor, delay_fast, 1)
+    if "LINDELANI_8051_DELAY_TICK_FASTPATH_V1" not in mcu_core_text:
+        raise RuntimeError("8051 delay fast-path verification failed.")
     mcu_core_source.write_text(mcu_core_text, encoding="utf-8", newline="\n")
     verified_mcu_core = mcu_core_source.read_text(encoding="utf-8")
     if "LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in verified_mcu_core:
