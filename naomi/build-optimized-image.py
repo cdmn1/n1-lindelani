@@ -2065,7 +2065,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     # Remove any previously injected overlay block before adding the current
     # version; this also makes retries after a compiler failure safe.
     framebuffer_text = re.sub(
-        r"\\n        \\{\\n            unsigned int pcs\\[3\\], pc_counts\\[3\\], ops\\[3\\], op_counts\\[3\\];.*?\\n        \\}",
+        r"\n        \{\n            unsigned int pcs\[3\], pc_counts\[3\], ops\[3\], op_counts\[3\];.*?\n        \}",
         "",
         framebuffer_text,
         flags=re.S,
