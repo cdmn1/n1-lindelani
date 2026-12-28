@@ -2550,10 +2550,44 @@ static void z80_map_memory(s18_audio *a)
     if mcu_text.count(mcu_loop_anchor) != 1:
         raise RuntimeError("Cannot install 8051 wait-state batcher: mcu_run loop anchor changed.")
     mcu_text = mcu_text.replace(mcu_loop_anchor, mcu_loop_replacement, 1)
+    mcu_idle_anchor = "    if (ticks <= 0) return;\\n\\n"
+    mcu_idle_fastpath = """    if (ticks <= 0) return;
+
+    /* LINDELANI_8051_IDLE_BATCH_V1 */
+    if ((mcu->cpu.mSFR[REG_PCON] & 0x01) &&
+        mcu->cpu.mTickDelay <= 1 &&
+        !(mcu->cpu.mSFR[REG_PCON] & 0x02) &&
+        !(mcu->cpu.mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1))) {
+        if (mcu->int0_pending) {
+            mcu->int0_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
+        }
+        if (mcu->int1_pending) {
+            mcu->int1_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
+        }
+        uint8_t ie = mcu->cpu.mSFR[REG_IE];
+        uint8_t tcon = mcu->cpu.mSFR[REG_TCON];
+        int wake_pending = (ie & IEMASK_EA) &&
+            (((ie & IEMASK_EX0) && (tcon & TCONMASK_IE0)) ||
+             ((ie & IEMASK_ET0) && (tcon & TCONMASK_TF0)) ||
+             ((ie & IEMASK_EX1) && (tcon & TCONMASK_IE1)) ||
+             ((ie & IEMASK_ET1) && (tcon & TCONMASK_TF1)) ||
+             ((ie & IEMASK_ES) && mcu->cpu.serial_interrupt_trigger));
+        if (!wake_pending)
+            return;
+    }
+
+"""
+    if mcu_text.count(mcu_idle_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 idle fast path: tick-count anchor changed.")
+    mcu_text = mcu_text.replace(mcu_idle_anchor, mcu_idle_fastpath, 1)
     if ("LINDELANI_8051_DELAY_BATCH_V1" not in mcu_text
             or "mTickDelay > 1" not in mcu_text
             or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_text
-            or "REG_PCON] & 0x02" not in mcu_text):
+            or "REG_PCON] & 0x02" not in mcu_text
+            or "LINDELANI_8051_IDLE_BATCH_V1" not in mcu_text
+            or "if (!wake_pending)" not in mcu_text):
         raise RuntimeError("8051 wait-state batcher verification failed.")
     mcu_source.write_text(mcu_text, encoding="utf-8", newline="\\n")
     verified_mcu = mcu_source.read_text(encoding="utf-8")
