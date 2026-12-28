@@ -2055,7 +2055,8 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     # Expose sampled 8051 hotspots in the same on-screen diagnostic overlay.
     hotspot_decl_anchor = "int naomi_present_argb8888("
     hotspot_decl = """extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
-                                     unsigned int *ops, unsigned int *op_counts);
+                                     unsigned int *ops, unsigned int *op_counts,
+                                     unsigned int *hot_bit_address, unsigned int *hot_relative);
 
 """
     if framebuffer_text.count(hotspot_decl_anchor) != 1:
@@ -2065,7 +2066,9 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     hotspot_overlay = hotspot_overlay_anchor + """
         {
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
-            em8051_profile_snapshot(pcs, pc_counts, ops, op_counts);
+            unsigned int hot_bit_address, hot_relative;
+            em8051_profile_snapshot(pcs, pc_counts, ops, op_counts,
+                                    &hot_bit_address, &hot_relative);
             video_draw_debug_text(
                 8, 72, rgb(255, 255, 255),
                 "MPC:%03X=%u %03X=%u %03X=%u",
@@ -2074,6 +2077,10 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
                 8, 80, rgb(255, 255, 255),
                 "MOP:%02X=%u %02X=%u %02X=%u",
                 ops[0], op_counts[0], ops[1], op_counts[1], ops[2], op_counts[2]);
+            video_draw_debug_text(
+                8, 88, rgb(255, 255, 255),
+                "MARG:%02X REL:%02X",
+                hot_bit_address, hot_relative);
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
         raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
@@ -2573,15 +2580,20 @@ static void z80_map_memory(s18_audio *a)
     static uint32_t g_8051_profile_divider;
     static uint32_t g_8051_pc_samples[4096];
     static uint32_t g_8051_opcode_samples[256];
+    static uint8_t g_8051_hot_bit_address;
+    static uint8_t g_8051_hot_relative;
 
     void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
-                                 unsigned int *ops, unsigned int *op_counts)
+                                 unsigned int *ops, unsigned int *op_counts,
+                                 unsigned int *hot_bit_address, unsigned int *hot_relative)
     {
         unsigned int i, j;
         for (i = 0; i < 3; ++i) {
             pcs[i] = pc_counts[i] = 0;
             ops[i] = op_counts[i] = 0;
         }
+        if (hot_bit_address) *hot_bit_address = g_8051_hot_bit_address;
+        if (hot_relative) *hot_relative = g_8051_hot_relative;
         for (i = 0; i < 4096; ++i) {
             uint32_t count = g_8051_pc_samples[i];
             for (j = 0; j < 3; ++j) {
@@ -2638,6 +2650,10 @@ static void z80_map_memory(s18_audio *a)
                 {
                     uint16_t profile_pc = aCPU->mPC & aCPU->mCodeMemMaxIdx;
                     uint8_t profile_opcode = aCPU->mCodeMem[profile_pc];
+                    if (profile_pc == 0x016Au && profile_opcode == 0x20u) {
+                        g_8051_hot_bit_address = aCPU->mCodeMem[(profile_pc + 1u) & aCPU->mCodeMemMaxIdx];
+                        g_8051_hot_relative = aCPU->mCodeMem[(profile_pc + 2u) & aCPU->mCodeMemMaxIdx];
+                    }
                     if ((++g_8051_profile_divider & 31u) == 0) {
                         if (profile_pc < 4096u)
                             g_8051_pc_samples[profile_pc]++;
