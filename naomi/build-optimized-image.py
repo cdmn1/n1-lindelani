@@ -2053,6 +2053,19 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text):
         raise RuntimeError("Audio branch overlay migration failed: stale counter labels remain.")
     # Expose sampled 8051 hotspots in the same on-screen diagnostic overlay.
+    # framebuffer.c may already contain the previous profiler declaration/call
+    # after a failed build; normalise those first so retries remain idempotent.
+    import re
+    framebuffer_text = re.sub(
+        r"extern void em8051_profile_snapshot\(unsigned int \*pcs, unsigned int \*pc_counts,.*?\);\s*",
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
+    framebuffer_text = framebuffer_text.replace(
+        "em8051_profile_snapshot(pcs, pc_counts, ops, op_counts);",
+        "em8051_profile_snapshot(pcs, pc_counts, ops, op_counts, &hot_bit_address, &hot_relative);",
+    )
     hotspot_decl_anchor = "int naomi_present_argb8888("
     hotspot_decl = """extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                      unsigned int *ops, unsigned int *op_counts,
