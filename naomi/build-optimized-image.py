@@ -2455,7 +2455,7 @@ static void z80_map_memory(s18_audio *a)
     )
     with urllib.request.urlopen(mcu_core_request, timeout=30) as response:
         mcu_core_text = response.read().decode("utf-8")
-    timer_anchor = "static void timer_tick(struct em8051 *aCPU)\\n{\\n"
+    timer_anchor = "static void timer_tick(struct em8051 *aCPU)\n{\n"
     timer_replacement = timer_anchor + """    /* LINDELANI_8051_TIMER_IDLE_FASTPATH_V1 */
     if (!(aCPU->mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)))
         return;
@@ -2467,7 +2467,7 @@ static void z80_map_memory(s18_audio *a)
     if ("LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in mcu_core_text
             or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_core_text):
         raise RuntimeError("8051 timer idle fast-path verification failed.")
-    mcu_core_source.write_text(mcu_core_text, encoding="utf-8", newline="\\n")
+    mcu_core_source.write_text(mcu_core_text, encoding="utf-8", newline="\n")
     verified_mcu_core = mcu_core_source.read_text(encoding="utf-8")
     if "LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in verified_mcu_core:
         raise RuntimeError("8051 timer fast path was not written successfully.")
