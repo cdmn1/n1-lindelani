@@ -2062,9 +2062,13 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         framebuffer_text,
         flags=re.S,
     )
-    framebuffer_text = framebuffer_text.replace(
-        "em8051_profile_snapshot(pcs, pc_counts, ops, op_counts);",
-        "em8051_profile_snapshot(pcs, pc_counts, ops, op_counts, &hot_bit_address, &hot_relative);",
+    # Remove any previously injected overlay block before adding the current
+    # version; this also makes retries after a compiler failure safe.
+    framebuffer_text = re.sub(
+        r"\\n        \\{\\n            unsigned int pcs\\[3\\], pc_counts\\[3\\], ops\\[3\\], op_counts\\[3\\];.*?\\n        \\}",
+        "",
+        framebuffer_text,
+        flags=re.S,
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
     hotspot_decl = """extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
