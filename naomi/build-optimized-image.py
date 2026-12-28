@@ -2552,6 +2552,25 @@ static void z80_map_memory(s18_audio *a)
     if ("LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in mcu_core_text
             or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_core_text):
         raise RuntimeError("8051 timer idle fast-path verification failed.")
+    timer_end_anchor = """    // TODO: serial port, timer2, other stuff
+}
+
+void handle_interrupts(struct em8051 *aCPU)
+"""
+    timer_export = """    // TODO: serial port, timer2, other stuff
+}
+
+/* LINDELANI_8051_TIMER_TICK_EXPORT_V1 */
+void em8051_timer_tick(struct em8051 *aCPU)
+{
+    timer_tick(aCPU);
+}
+
+void handle_interrupts(struct em8051 *aCPU)
+"""
+    if mcu_core_text.count(timer_end_anchor) != 1:
+        raise RuntimeError("Cannot export the 8051 timer tick for the fast runner.")
+    mcu_core_text = mcu_core_text.replace(timer_end_anchor, timer_export, 1)
     # On intermediate machine-cycle ticks, no instruction, interrupt, parity
     # update, power-state transition or timer event can occur while mTickDelay
     # remains nonzero and both timers are stopped. Return before the general
@@ -2582,28 +2601,46 @@ static void z80_map_memory(s18_audio *a)
 
     # Keep the pinned upstream MCU scheduler. The previous wait-state/IDL
     # batching did not improve the measured first-text frame, so do not apply it.
+    # Restore the pinned MCU source and install an instruction-level runner
+    # for the common state where both hardware timers and global interrupts
+    # are disabled.
     mcu_source = source_dir / "src" / "mcu.c"
     mcu_url = (
         "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
         "edcb1d4a3da8756f5899f7050578bfe8d191c82/src/mcu.c"
     )
-    print("Restoring pinned public mcu.c without experimental scheduling changes...")
+    print("Restoring pinned public mcu.c before installing the fast instruction runner...")
     mcu_request = urllib.request.Request(
         mcu_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
     )
     with urllib.request.urlopen(mcu_request, timeout=30) as response:
         mcu_text = response.read().decode("utf-8")
-    /* LINDELANI_8051_INSTRUCTION_RUNNER_V1 */
-    /*
-     * Fast instruction runner for the common protection-MCU state where
-     * both timers are stopped and global interrupts are disabled. It executes
-     * the same instruction handler and parity update as tick(), but avoids
-     * one tick() call plus the interrupt/timer dispatch on every machine
-     * cycle. If firmware enables interrupts or starts a timer, execution
-     * falls back to the canonical tick() path on the very next cycle.
-     */
+
+    include_anchor = '#include "emu8051.h"\\n'
+    if mcu_text.count(include_anchor) != 1:
+        raise RuntimeError("Cannot declare the exported 8051 timer helper.")
+    mcu_text = mcu_text.replace(
+        include_anchor,
+        include_anchor + "extern void em8051_timer_tick(struct em8051 *aCPU);\\n",
+        1,
+    )
+
+    mcu_loop_anchor = """    for (int i = 0; i < ticks; i++) {
+        if (mcu->int0_pending) {
+            mcu->int0_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
+        }
+        if (mcu->int1_pending) {
+            mcu->int1_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
+        }
+
+        tick(&mcu->cpu);
+"""
+    mcu_loop_replacement = """    /* LINDELANI_8051_INSTRUCTION_RUNNER_V2 */
     const uint8_t timer_mask = TCONMASK_TR0 | TCONMASK_TR1;
     int i = 0;
+
     if (!(mcu->cpu.mSFR[REG_TCON] & timer_mask) &&
         !(mcu->cpu.mSFR[REG_IE] & IEMASK_EA) &&
         !(mcu->cpu.mSFR[REG_PCON] & 0x02)) {
@@ -2645,9 +2682,13 @@ static void z80_map_memory(s18_audio *a)
             else if (cpu->mPC == ISR_INT1)
                 cpu->mSFR[REG_TCON] &= (uint8_t)~TCONMASK_IE1;
 
-            if ((cpu->mSFR[REG_TCON] & timer_mask) ||
-                (cpu->mSFR[REG_IE] & IEMASK_EA))
-            {
+            if (cpu->mSFR[REG_TCON] & timer_mask) {
+                /* The instruction that starts a timer consumes this tick. */
+                em8051_timer_tick(cpu);
+                i++;
+                break;
+            }
+            if (cpu->mSFR[REG_IE] & IEMASK_EA) {
                 i++;
                 break;
             }
@@ -2669,13 +2710,14 @@ static void z80_map_memory(s18_audio *a)
 """
     if mcu_text.count(mcu_loop_anchor) != 1:
         raise RuntimeError("Pinned upstream 8051 scheduler failed its loop-anchor check.")
-    if "LINDELANI_8051_DELAY_BATCH_V1" in mcu_text or "LINDELANI_8051_IDLE_BATCH_V1" in mcu_text:
-        raise RuntimeError("Unexpected experimental 8051 scheduling code in restored upstream source.")
-    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\n")
+    mcu_text = mcu_text.replace(mcu_loop_anchor, mcu_loop_replacement, 1)
+    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\\n")
     verified_mcu = mcu_source.read_text(encoding="utf-8")
-    if "tick(&mcu->cpu);" not in verified_mcu or "LINDELANI_8051_DELAY_BATCH_V1" in verified_mcu:
-        raise RuntimeError("Pinned upstream 8051 scheduler restoration failed.")
-    print("VERIFIED: upstream 8051 instruction and idle scheduling restored; stopped-timer fast path retained in core.c.")
+    if ("LINDELANI_8051_INSTRUCTION_RUNNER_V2" not in verified_mcu
+            or "em8051_timer_tick(cpu);" not in verified_mcu
+            or "tick(&mcu->cpu);" not in verified_mcu):
+        raise RuntimeError("8051 instruction runner installation failed.")
+    print("VERIFIED: no-timer/interrupt-disabled MCU cycles use the direct runner; peripheral states retain upstream tick().")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
