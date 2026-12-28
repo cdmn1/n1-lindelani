@@ -2576,9 +2576,9 @@ static void z80_map_memory(s18_audio *a)
     verified_mcu_core = mcu_core_source.read_text(encoding="utf-8")
     if "LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in verified_mcu_core:
         raise RuntimeError("8051 timer fast path was not written successfully.")
-    if "LINDELANI_8051_EA_INTERRUPT_FASTPATH_V1" not in verified_mcu_core:
-        raise RuntimeError("8051 EA interrupt fast path was not written successfully.")
-    print("VERIFIED: stopped 8051 timers bypass per-tick timer bookkeeping.")
+    if "LINDELANI_8051_DELAY_TICK_FASTPATH_V1" not in verified_mcu_core:
+        raise RuntimeError("8051 delay fast path was not written successfully.")
+    print("VERIFIED: stopped timers and intermediate 8051 instruction cycles bypass the general tick dispatcher.")
 
     # Keep the pinned upstream MCU scheduler. The previous wait-state/IDL
     # batching did not improve the measured first-text frame, so do not apply it.
