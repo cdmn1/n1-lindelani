@@ -2550,7 +2550,7 @@ static void z80_map_memory(s18_audio *a)
     if mcu_text.count(mcu_loop_anchor) != 1:
         raise RuntimeError("Cannot install 8051 wait-state batcher: mcu_run loop anchor changed.")
     mcu_text = mcu_text.replace(mcu_loop_anchor, mcu_loop_replacement, 1)
-    mcu_idle_anchor = "    if (ticks <= 0) return;\\n\\n"
+    mcu_idle_anchor = "    if (ticks <= 0) return;\n\n"
     mcu_idle_fastpath = """    if (ticks <= 0) return;
 
     /* LINDELANI_8051_IDLE_BATCH_V1 */
@@ -2589,7 +2589,7 @@ static void z80_map_memory(s18_audio *a)
             or "LINDELANI_8051_IDLE_BATCH_V1" not in mcu_text
             or "if (!wake_pending)" not in mcu_text):
         raise RuntimeError("8051 wait-state batcher verification failed.")
-    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\\n")
+    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\n")
     verified_mcu = mcu_source.read_text(encoding="utf-8")
     if "LINDELANI_8051_DELAY_BATCH_V1" not in verified_mcu:
         raise RuntimeError("8051 wait-state batcher was not written successfully.")
