@@ -2593,7 +2593,69 @@ static void z80_map_memory(s18_audio *a)
     )
     with urllib.request.urlopen(mcu_request, timeout=30) as response:
         mcu_text = response.read().decode("utf-8")
-    mcu_loop_anchor = """    for (int i = 0; i < ticks; i++) {
+    /* LINDELANI_8051_INSTRUCTION_RUNNER_V1 */
+    /*
+     * Fast instruction runner for the common protection-MCU state where
+     * both timers are stopped and global interrupts are disabled. It executes
+     * the same instruction handler and parity update as tick(), but avoids
+     * one tick() call plus the interrupt/timer dispatch on every machine
+     * cycle. If firmware enables interrupts or starts a timer, execution
+     * falls back to the canonical tick() path on the very next cycle.
+     */
+    const uint8_t timer_mask = TCONMASK_TR0 | TCONMASK_TR1;
+    int i = 0;
+    if (!(mcu->cpu.mSFR[REG_TCON] & timer_mask) &&
+        !(mcu->cpu.mSFR[REG_IE] & IEMASK_EA) &&
+        !(mcu->cpu.mSFR[REG_PCON] & 0x02)) {
+        if (mcu->int0_pending) {
+            mcu->int0_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
+        }
+        if (mcu->int1_pending) {
+            mcu->int1_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
+        }
+
+        for (; i < ticks; i++) {
+            struct em8051 *cpu = &mcu->cpu;
+            if (cpu->mTickDelay)
+                cpu->mTickDelay--;
+
+            if (cpu->mTickDelay == 0) {
+                if (cpu->mSFR[REG_PCON] & 0x02) {
+                    cpu->mTickDelay = 1;
+                } else if (cpu->mSFR[REG_PCON] & 0x01) {
+                    cpu->mTickDelay = 1;
+                } else {
+                    cpu->mTickDelay = cpu->op[
+                        cpu->mCodeMem[cpu->mPC & cpu->mCodeMemMaxIdx]
+                    ](cpu);
+                    uint8_t parity = cpu->mSFR[REG_ACC];
+                    parity ^= parity >> 4;
+                    parity &= 0x0F;
+                    parity = (0x6996 >> parity) & 1;
+                    cpu->mSFR[REG_PSW] =
+                        (cpu->mSFR[REG_PSW] & ~PSWMASK_P) |
+                        (parity * PSWMASK_P);
+                }
+            }
+
+            if (cpu->mPC == ISR_INT0)
+                cpu->mSFR[REG_TCON] &= (uint8_t)~TCONMASK_IE0;
+            else if (cpu->mPC == ISR_INT1)
+                cpu->mSFR[REG_TCON] &= (uint8_t)~TCONMASK_IE1;
+
+            if ((cpu->mSFR[REG_TCON] & timer_mask) ||
+                (cpu->mSFR[REG_IE] & IEMASK_EA))
+            {
+                i++;
+                break;
+            }
+        }
+    }
+
+    /* Canonical timing/interrupt path for states requiring peripherals. */
+    for (; i < ticks; i++) {
         if (mcu->int0_pending) {
             mcu->int0_pending = 0;
             mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
