@@ -2052,6 +2052,36 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             or '"Z:%lu SL:%lu FM:%lu PC:%lu"' in framebuffer_text
             or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text):
         raise RuntimeError("Audio branch overlay migration failed: stale counter labels remain.")
+    # Expose sampled 8051 hotspots in the same on-screen diagnostic overlay.
+    hotspot_decl_anchor = "int naomi_present_argb8888("
+    hotspot_decl = """extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
+                                     unsigned int *ops, unsigned int *op_counts);
+
+"""
+    if framebuffer_text.count(hotspot_decl_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 hotspot display: framebuffer function anchor changed.")
+    framebuffer_text = framebuffer_text.replace(hotspot_decl_anchor, hotspot_decl + hotspot_decl_anchor, 1)
+    hotspot_overlay_anchor = """            (unsigned long)z80_profile_calls);"""
+    hotspot_overlay = hotspot_overlay_anchor + """
+        {
+            unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
+            em8051_profile_snapshot(pcs, pc_counts, ops, op_counts);
+            video_draw_debug_text(
+                8, 72, rgb(255, 255, 255),
+                "MPC:%03X=%u %03X=%u %03X=%u",
+                pcs[0], pc_counts[0], pcs[1], pc_counts[1], pcs[2], pc_counts[2]);
+            video_draw_debug_text(
+                8, 80, rgb(255, 255, 255),
+                "MOP:%02X=%u %02X=%u %02X=%u",
+                ops[0], op_counts[0], ops[1], op_counts[1], ops[2], op_counts[2]);
+        }"""
+    if framebuffer_text.count(hotspot_overlay_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
+    framebuffer_text = framebuffer_text.replace(hotspot_overlay_anchor, hotspot_overlay, 1)
+    if ("em8051_profile_snapshot(" not in framebuffer_text
+            or '"MPC:%03X=%u %03X=%u %03X=%u"' not in framebuffer_text
+            or '"MOP:%02X=%u %02X=%u %02X=%u"' not in framebuffer_text):
+        raise RuntimeError("8051 hotspot overlay verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
 
@@ -2521,203 +2551,133 @@ static void z80_map_memory(s18_audio *a)
         raise RuntimeError("Audio path diagnostic counters are missing from sound.cpp.")
     print("VERIFIED: audio fast-return, sample-path and generated-sample counters installed.")
 
-    # Restore the pinned public 8051 core and skip timer bookkeeping when both
-    # hardware timers are stopped. In that state timer_tick() has no observable
-    # effects: counter mode and external gating are not implemented by this core,
-    # and serial_tx() is reached only from a running Timer 1 overflow.
+    # Restore the pinned public 8051 core, retain the low-risk stopped-timer
+    # fast path, and sample actual instruction dispatches. Sampling one in 32
+    # executed instructions keeps diagnostic overhead low while exposing hot PCs.
     mcu_core_source = source_dir / "third_party" / "emu8051" / "core.c"
     mcu_core_url = (
         "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
         "edcb1d4a3da8756f5899f7050578bfe8d191c82/third_party/emu8051/core.c"
     )
-    print("Restoring pinned public 8051 core before applying the timer idle fast path...")
+    print("Restoring pinned public 8051 core before installing instruction hotspot sampling...")
     mcu_core_request = urllib.request.Request(
         mcu_core_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
     )
     with urllib.request.urlopen(mcu_core_request, timeout=30) as response:
         mcu_core_text = response.read().decode("utf-8")
-    # Keep the pinned upstream interrupt dispatcher unchanged. The attempted
-    # eligibility fast path added per-tick tests but did not improve the user's
-    # measured MCU time; retain only the independently verified stopped-timer
-    # fast path below.
+
+    include_anchor = '#include "emu8051.h"\n'
+    profile_globals = """#include <stdint.h>
+
+    /* LINDELANI_8051_HOTSPOT_PROFILE_V1: sampled instruction PCs/opcodes. */
+    static uint32_t g_8051_profile_divider;
+    static uint32_t g_8051_pc_samples[4096];
+    static uint32_t g_8051_opcode_samples[256];
+
+    void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
+                                 unsigned int *ops, unsigned int *op_counts)
+    {
+        unsigned int i, j;
+        for (i = 0; i < 3; ++i) {
+            pcs[i] = pc_counts[i] = 0;
+            ops[i] = op_counts[i] = 0;
+        }
+        for (i = 0; i < 4096; ++i) {
+            uint32_t count = g_8051_pc_samples[i];
+            for (j = 0; j < 3; ++j) {
+                if (count > pc_counts[j]) {
+                    unsigned int k;
+                    for (k = 2; k > j; --k) {
+                        pcs[k] = pcs[k - 1];
+                        pc_counts[k] = pc_counts[k - 1];
+                    }
+                    pcs[j] = i;
+                    pc_counts[j] = count;
+                    break;
+                }
+            }
+        }
+        for (i = 0; i < 256; ++i) {
+            uint32_t count = g_8051_opcode_samples[i];
+            for (j = 0; j < 3; ++j) {
+                if (count > op_counts[j]) {
+                    unsigned int k;
+                    for (k = 2; k > j; --k) {
+                        ops[k] = ops[k - 1];
+                        op_counts[k] = op_counts[k - 1];
+                    }
+                    ops[j] = i;
+                    op_counts[j] = count;
+                    break;
+                }
+            }
+        }
+        memset(g_8051_pc_samples, 0, sizeof(g_8051_pc_samples));
+        memset(g_8051_opcode_samples, 0, sizeof(g_8051_opcode_samples));
+    }
+
+    """
+    if mcu_core_text.count(include_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 hotspot profiler: include anchor changed.")
+    mcu_core_text = mcu_core_text.replace(
+        include_anchor, include_anchor + profile_globals, 1
+    )
+
     timer_anchor = "static void timer_tick(struct em8051 *aCPU)\n{\n"
     timer_replacement = timer_anchor + """    /* LINDELANI_8051_TIMER_IDLE_FASTPATH_V1 */
-    if (!(aCPU->mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)))
-        return;
+        if (!(aCPU->mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)))
+            return;
 
-"""
+    """
     if mcu_core_text.count(timer_anchor) != 1:
         raise RuntimeError("Cannot install 8051 timer fast path: timer_tick anchor changed.")
     mcu_core_text = mcu_core_text.replace(timer_anchor, timer_replacement, 1)
-    if ("LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in mcu_core_text
-            or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_core_text):
-        raise RuntimeError("8051 timer idle fast-path verification failed.")
-    timer_end_anchor = """    // TODO: serial port, timer2, other stuff
-}
 
-void handle_interrupts(struct em8051 *aCPU)
-"""
-    timer_export = """    // TODO: serial port, timer2, other stuff
-}
-
-/* LINDELANI_8051_TIMER_TICK_EXPORT_V1 */
-void em8051_timer_tick(struct em8051 *aCPU)
-{
-    timer_tick(aCPU);
-}
-
-void handle_interrupts(struct em8051 *aCPU)
-"""
-    if mcu_core_text.count(timer_end_anchor) != 1:
-        raise RuntimeError("Cannot export the 8051 timer tick for the fast runner.")
-    mcu_core_text = mcu_core_text.replace(timer_end_anchor, timer_export, 1)
-    # On intermediate machine-cycle ticks, no instruction, interrupt, parity
-    # update, power-state transition or timer event can occur while mTickDelay
-    # remains nonzero and both timers are stopped. Return before the general
-    # per-tick dispatcher. The final cycle still executes the untouched upstream
-    # path, including interrupt handling and the instruction itself.
-    delay_anchor = """    if (aCPU->mTickDelay)
-    {
-        aCPU->mTickDelay--;
-    }
-"""
-    delay_fast = delay_anchor + """    /* LINDELANI_8051_DELAY_TICK_FASTPATH_V1 */
-    if (aCPU->mTickDelay &&
-        !(aCPU->mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)))
-        return 0;
-"""
-    if mcu_core_text.count(delay_anchor) != 1:
-        raise RuntimeError("Cannot install 8051 delay fast path: tick countdown anchor changed.")
-    mcu_core_text = mcu_core_text.replace(delay_anchor, delay_fast, 1)
-    if "LINDELANI_8051_DELAY_TICK_FASTPATH_V1" not in mcu_core_text:
-        raise RuntimeError("8051 delay fast-path verification failed.")
+    instruction_anchor = """            aCPU->mTickDelay = aCPU->op[aCPU->mCodeMem[aCPU->mPC & (aCPU->mCodeMemMaxIdx)]](aCPU);"""
+    instruction_replacement = """            /* LINDELANI_8051_HOTSPOT_SAMPLE_V1 */
+                {
+                    uint16_t profile_pc = aCPU->mPC & aCPU->mCodeMemMaxIdx;
+                    uint8_t profile_opcode = aCPU->mCodeMem[profile_pc];
+                    if ((++g_8051_profile_divider & 31u) == 0) {
+                        if (profile_pc < 4096u)
+                            g_8051_pc_samples[profile_pc]++;
+                        g_8051_opcode_samples[profile_opcode]++;
+                    }
+                    aCPU->mTickDelay = aCPU->op[profile_opcode](aCPU);
+                }"""
+    if mcu_core_text.count(instruction_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 hotspot sampling: instruction dispatch anchor changed.")
+    mcu_core_text = mcu_core_text.replace(instruction_anchor, instruction_replacement, 1)
+    if ("LINDELANI_8051_HOTSPOT_PROFILE_V1" not in mcu_core_text
+            or "LINDELANI_8051_HOTSPOT_SAMPLE_V1" not in mcu_core_text
+            or "LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in mcu_core_text
+            or "em8051_profile_snapshot(" not in mcu_core_text):
+        raise RuntimeError("8051 hotspot profiler verification failed.")
     mcu_core_source.write_text(mcu_core_text, encoding="utf-8", newline="\n")
     verified_mcu_core = mcu_core_source.read_text(encoding="utf-8")
-    if "LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in verified_mcu_core:
-        raise RuntimeError("8051 timer fast path was not written successfully.")
-    if "LINDELANI_8051_DELAY_TICK_FASTPATH_V1" not in verified_mcu_core:
-        raise RuntimeError("8051 delay fast path was not written successfully.")
-    print("VERIFIED: stopped timers and intermediate 8051 instruction cycles bypass the general tick dispatcher.")
+    if ("LINDELANI_8051_HOTSPOT_SAMPLE_V1" not in verified_mcu_core
+            or "g_8051_opcode_samples[profile_opcode]++;" not in verified_mcu_core):
+        raise RuntimeError("8051 instruction sample hook was not written successfully.")
+    print("VERIFIED: sampled 8051 instruction PCs and opcodes are available for the on-screen profiler.")
 
-    # Keep the pinned upstream MCU scheduler. The previous wait-state/IDL
-    # batching did not improve the measured first-text frame, so do not apply it.
-    # Restore the pinned MCU source and install an instruction-level runner
-    # for the common state where both hardware timers and global interrupts
-    # are disabled.
+    # Restore the exact pinned public MCU scheduler. The previous custom
+    # instruction runner was neutral/slightly slower in the user's benchmark;
+    # keep the canonical per-machine-cycle scheduling for this diagnostic build.
     mcu_source = source_dir / "src" / "mcu.c"
     mcu_url = (
         "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
         "edcb1d4a3da8756f5899f7050578bfe8d191c82/src/mcu.c"
     )
-    print("Restoring pinned public mcu.c before installing the fast instruction runner...")
+    print("Restoring the pinned upstream 8051 MCU scheduler...")
     mcu_request = urllib.request.Request(
         mcu_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
     )
     with urllib.request.urlopen(mcu_request, timeout=30) as response:
         mcu_text = response.read().decode("utf-8")
-
-    include_anchor = '#include "emu8051.h"\n'
-    if mcu_text.count(include_anchor) != 1:
-        raise RuntimeError("Cannot declare the exported 8051 timer helper.")
-    mcu_text = mcu_text.replace(
-        include_anchor,
-        include_anchor + "extern void em8051_timer_tick(struct em8051 *aCPU);\n",
-        1,
-    )
-
-    mcu_loop_anchor = """    for (int i = 0; i < ticks; i++) {
-        if (mcu->int0_pending) {
-            mcu->int0_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
-        }
-        if (mcu->int1_pending) {
-            mcu->int1_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
-        }
-
-        tick(&mcu->cpu);
-"""
-    mcu_loop_replacement = """    /* LINDELANI_8051_INSTRUCTION_RUNNER_V2 */
-    const uint8_t timer_mask = TCONMASK_TR0 | TCONMASK_TR1;
-    int i = 0;
-
-    if (!(mcu->cpu.mSFR[REG_TCON] & timer_mask) &&
-        !(mcu->cpu.mSFR[REG_IE] & IEMASK_EA) &&
-        !(mcu->cpu.mSFR[REG_PCON] & 0x02)) {
-        if (mcu->int0_pending) {
-            mcu->int0_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
-        }
-        if (mcu->int1_pending) {
-            mcu->int1_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
-        }
-
-        for (; i < ticks; i++) {
-            struct em8051 *cpu = &mcu->cpu;
-            if (cpu->mTickDelay)
-                cpu->mTickDelay--;
-
-            if (cpu->mTickDelay == 0) {
-                if (cpu->mSFR[REG_PCON] & 0x02) {
-                    cpu->mTickDelay = 1;
-                } else if (cpu->mSFR[REG_PCON] & 0x01) {
-                    cpu->mTickDelay = 1;
-                } else {
-                    cpu->mTickDelay = cpu->op[
-                        cpu->mCodeMem[cpu->mPC & cpu->mCodeMemMaxIdx]
-                    ](cpu);
-                    uint8_t parity = cpu->mSFR[REG_ACC];
-                    parity ^= parity >> 4;
-                    parity &= 0x0F;
-                    parity = (0x6996 >> parity) & 1;
-                    cpu->mSFR[REG_PSW] =
-                        (cpu->mSFR[REG_PSW] & ~PSWMASK_P) |
-                        (parity * PSWMASK_P);
-                }
-            }
-
-            if (cpu->mPC == ISR_INT0)
-                cpu->mSFR[REG_TCON] &= (uint8_t)~TCONMASK_IE0;
-            else if (cpu->mPC == ISR_INT1)
-                cpu->mSFR[REG_TCON] &= (uint8_t)~TCONMASK_IE1;
-
-            if (cpu->mSFR[REG_TCON] & timer_mask) {
-                /* The instruction that starts a timer consumes this tick. */
-                em8051_timer_tick(cpu);
-                i++;
-                break;
-            }
-            if (cpu->mSFR[REG_IE] & IEMASK_EA) {
-                i++;
-                break;
-            }
-        }
-    }
-
-    /* Canonical timing/interrupt path for states requiring peripherals. */
-    for (; i < ticks; i++) {
-        if (mcu->int0_pending) {
-            mcu->int0_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
-        }
-        if (mcu->int1_pending) {
-            mcu->int1_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
-        }
-
-        tick(&mcu->cpu);
-"""
-    if mcu_text.count(mcu_loop_anchor) != 1:
-        raise RuntimeError("Pinned upstream 8051 scheduler failed its loop-anchor check.")
-    mcu_text = mcu_text.replace(mcu_loop_anchor, mcu_loop_replacement, 1)
+    if "tick(&mcu->cpu);" not in mcu_text or "for (int i = 0; i < ticks; i++)" not in mcu_text:
+        raise RuntimeError("Pinned upstream 8051 MCU scheduler failed verification.")
     mcu_source.write_text(mcu_text, encoding="utf-8", newline="\n")
-    verified_mcu = mcu_source.read_text(encoding="utf-8")
-    if ("LINDELANI_8051_INSTRUCTION_RUNNER_V2" not in verified_mcu
-            or "em8051_timer_tick(cpu);" not in verified_mcu
-            or "tick(&mcu->cpu);" not in verified_mcu):
-        raise RuntimeError("8051 instruction runner installation failed.")
-    print("VERIFIED: no-timer/interrupt-disabled MCU cycles use the direct runner; peripheral states retain upstream tick().")
+    print("VERIFIED: canonical upstream MCU scheduler restored; no experimental instruction runner remains.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
