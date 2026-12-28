@@ -2524,18 +2524,14 @@ static void z80_map_memory(s18_audio *a)
         raise RuntimeError("8051 timer fast path was not written successfully.")
     print("VERIFIED: stopped 8051 timers bypass per-tick timer bookkeeping.")
 
-    # Fast-forward 8051 instruction wait states when both hardware timers are
-    # stopped. During mTickDelay > 1, tick() only decrements the delay; it cannot
-    # execute an opcode or accept an interrupt until the final tick. With timers
-    # stopped there are no timer/serial events to process either. Apply external
-    # interrupt latches once, then skip directly to the final tick while retaining
-    # the exact instruction/interrupt boundary.
+    # Keep the pinned upstream MCU scheduler. The previous wait-state/IDL
+    # batching did not improve the measured first-text frame, so do not apply it.
     mcu_source = source_dir / "src" / "mcu.c"
     mcu_url = (
         "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
         "edcb1d4a3da8756f5899f7050578bfe8d191c82/src/mcu.c"
     )
-    print("Restoring pinned public mcu.c before installing the stopped-timer wait-state fast path...")
+    print("Restoring pinned public mcu.c without experimental scheduling changes...")
     mcu_request = urllib.request.Request(
         mcu_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
     )
@@ -2553,16 +2549,15 @@ static void z80_map_memory(s18_audio *a)
 
         tick(&mcu->cpu);
 """
-    mcu_loop_replacement = mcu_loop_anchor
-    mcu_text.count(mcu_loop_anchor) != 1:
-        raise RuntimeError("Cannot install 8051 wait-state batcher: mcu_run loop anchor changed.")
-    mcu_text = mcu_text.replace(mcu_loop_anchor, mcu_loop_replacement, 1)
-        print("VERIFIED: pinned upstream 8051 instruction and idle scheduling restored; stopped-timer fast path retained.")
-    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\n")
+    if mcu_text.count(mcu_loop_anchor) != 1:
+        raise RuntimeError("Pinned upstream 8051 scheduler failed its loop-anchor check.")
+    if "LINDELANI_8051_DELAY_BATCH_V1" in mcu_text or "LINDELANI_8051_IDLE_BATCH_V1" in mcu_text:
+        raise RuntimeError("Unexpected experimental 8051 scheduling code in restored upstream source.")
+    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\\n")
     verified_mcu = mcu_source.read_text(encoding="utf-8")
-    if "LINDELANI_8051_DELAY_BATCH_V1" not in verified_mcu:
-        raise RuntimeError("8051 wait-state batcher was not written successfully.")
-    print("VERIFIED: stopped-timer 8051 instruction delays are batched without crossing instruction boundaries.")
+    if "tick(&mcu->cpu);" not in verified_mcu or "LINDELANI_8051_DELAY_BATCH_V1" in verified_mcu:
+        raise RuntimeError("Pinned upstream 8051 scheduler restoration failed.")
+    print("VERIFIED: upstream 8051 instruction and idle scheduling restored; stopped-timer fast path retained in core.c.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
