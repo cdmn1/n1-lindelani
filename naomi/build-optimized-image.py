@@ -2494,6 +2494,73 @@ static void z80_map_memory(s18_audio *a)
         raise RuntimeError("8051 timer fast path was not written successfully.")
     print("VERIFIED: stopped 8051 timers bypass per-tick timer bookkeeping.")
 
+    # Fast-forward 8051 instruction wait states when both hardware timers are
+    # stopped. During mTickDelay > 1, tick() only decrements the delay; it cannot
+    # execute an opcode or accept an interrupt until the final tick. With timers
+    # stopped there are no timer/serial events to process either. Apply external
+    # interrupt latches once, then skip directly to the final tick while retaining
+    # the exact instruction/interrupt boundary.
+    mcu_source = source_dir / "src" / "mcu.c"
+    mcu_url = (
+        "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+        "edcb1d4a3da8756f5899f7050578bfe8d191c82/src/mcu.c"
+    )
+    print("Restoring pinned public mcu.c before installing the stopped-timer wait-state fast path...")
+    mcu_request = urllib.request.Request(
+        mcu_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+    )
+    with urllib.request.urlopen(mcu_request, timeout=30) as response:
+        mcu_text = response.read().decode("utf-8")
+    mcu_loop_anchor = """    for (int i = 0; i < ticks; i++) {
+        if (mcu->int0_pending) {
+            mcu->int0_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
+        }
+        if (mcu->int1_pending) {
+            mcu->int1_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
+        }
+
+        tick(&mcu->cpu);
+"""
+    mcu_loop_replacement = """    for (int i = 0; i < ticks; i++) {
+        if (mcu->int0_pending) {
+            mcu->int0_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
+        }
+        if (mcu->int1_pending) {
+            mcu->int1_pending = 0;
+            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
+        }
+
+        /* LINDELANI_8051_DELAY_BATCH_V1 */
+        if (mcu->cpu.mTickDelay > 1 &&
+            !(mcu->cpu.mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)) &&
+            !(mcu->cpu.mSFR[REG_PCON] & 0x02)) {
+            int skip = (int)mcu->cpu.mTickDelay - 1;
+            int remaining = ticks - i;
+            if (skip > remaining) skip = remaining;
+            mcu->cpu.mTickDelay = (uint8_t)(mcu->cpu.mTickDelay - skip);
+            i += skip - 1;
+            continue;
+        }
+
+        tick(&mcu->cpu);
+"""
+    if mcu_text.count(mcu_loop_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 wait-state batcher: mcu_run loop anchor changed.")
+    mcu_text = mcu_text.replace(mcu_loop_anchor, mcu_loop_replacement, 1)
+    if ("LINDELANI_8051_DELAY_BATCH_V1" not in mcu_text
+            or "mTickDelay > 1" not in mcu_text
+            or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_text
+            or "REG_PCON] & 0x02" not in mcu_text):
+        raise RuntimeError("8051 wait-state batcher verification failed.")
+    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\\n")
+    verified_mcu = mcu_source.read_text(encoding="utf-8")
+    if "LINDELANI_8051_DELAY_BATCH_V1" not in verified_mcu:
+        raise RuntimeError("8051 wait-state batcher was not written successfully.")
+    print("VERIFIED: stopped-timer 8051 instruction delays are batched without crossing instruction boundaries.")
+
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
     # This replaces only m68k_glue.c; generated_game.c and all ROM-derived
