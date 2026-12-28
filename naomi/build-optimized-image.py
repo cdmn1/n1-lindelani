@@ -2484,12 +2484,20 @@ static void z80_map_memory(s18_audio *a)
     {
         uint8_t ie = aCPU->mSFR[REG_IE];
         uint8_t tcon = aCPU->mSFR[REG_TCON];
-        if ((ie & IEMASK_EA) &&
-            (((ie & IEMASK_EX0) && (tcon & TCONMASK_IE0)) ||
-             ((ie & IEMASK_ET0) && (tcon & TCONMASK_TF0)) ||
-             ((ie & IEMASK_EX1) && (tcon & TCONMASK_IE1)) ||
-             ((ie & IEMASK_ET1) && (tcon & TCONMASK_TF1)) ||
-             ((ie & IEMASK_ES) && aCPU->serial_interrupt_trigger)))
+        uint8_t ip = aCPU->mSFR[REG_IP];
+        int pending = (((ie & IEMASK_EX0) && (tcon & TCONMASK_IE0)) ||
+                       ((ie & IEMASK_ET0) && (tcon & TCONMASK_TF0)) ||
+                       ((ie & IEMASK_EX1) && (tcon & TCONMASK_IE1)) ||
+                       ((ie & IEMASK_ET1) && (tcon & TCONMASK_TF1)) ||
+                       ((ie & IEMASK_ES) && aCPU->serial_interrupt_trigger));
+        int high_pending = (((ie & IEMASK_EX0) && (tcon & TCONMASK_IE0) && (ip & IPMASK_PX0)) ||
+                            ((ie & IEMASK_ET0) && (tcon & TCONMASK_TF0) && (ip & IPMASK_PT0)) ||
+                            ((ie & IEMASK_EX1) && (tcon & TCONMASK_IE1) && (ip & IPMASK_PX1)) ||
+                            ((ie & IEMASK_ET1) && (tcon & TCONMASK_TF1) && (ip & IPMASK_PT1)) ||
+                            ((ie & IEMASK_ES) && aCPU->serial_interrupt_trigger && (ip & IPMASK_PS));
+        if ((ie & IEMASK_EA) && pending &&
+            (aCPU->mInterruptActive == 0 ||
+             (aCPU->mInterruptActive == 1 && high_pending)))
             handle_interrupts(aCPU);
     }"""
     if mcu_core_text.count(irq_anchor) != 1:
@@ -2497,7 +2505,9 @@ static void z80_map_memory(s18_audio *a)
     mcu_core_text = mcu_core_text.replace(irq_anchor, irq_replacement, 1)
     if ("handle_interrupts(aCPU);" not in mcu_core_text
             or "IEMASK_EA" not in mcu_core_text
-            or "serial_interrupt_trigger" not in mcu_core_text):
+            or "serial_interrupt_trigger" not in mcu_core_text
+            or "mInterruptActive == 1 && high_pending" not in mcu_core_text
+            or "IPMASK_PS" not in mcu_core_text):
         raise RuntimeError("8051 interrupt eligibility fast-path verification failed.")
     print("VERIFIED: 8051 interrupt dispatcher is skipped when no enabled source is pending.")
 
