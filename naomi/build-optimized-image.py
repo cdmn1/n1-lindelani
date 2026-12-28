@@ -1654,6 +1654,50 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         raise RuntimeError("VDP scanline row-geometry hoist verification failed.")
     print("VERIFIED: scanline-invariant VDP row geometry is hoisted; pixel rendering is unchanged.")
 
+    # Track whether the VDP scanline contains any non-transparent plane
+    # or sprite pixels. If it is entirely transparent, the final 320-pixel
+    # priority merge is redundant and can be skipped without changing output.
+    vdp_presence_global = """static uint8_t  vdp_spr[S18_MAX_SCREEN_W];"""
+    vdp_presence_global_new = vdp_presence_global + """
+/* LINDELANI_VDP_EMPTY_LINE_FASTPATH_V1 */
+static int vdp_line_has_pixels;
+"""
+    if "LINDELANI_VDP_EMPTY_LINE_FASTPATH_V1" not in video_text:
+        if video_text.count(vdp_presence_global) != 1:
+            raise RuntimeError("Cannot install VDP empty-line fast path: VDP line globals changed.")
+        video_text = video_text.replace(vdp_presence_global, vdp_presence_global_new, 1)
+
+        plane_full_anchor = """            uint8_t p3 = tile_row[3];
+            unsigned pen;"""
+        plane_full_new = """            uint8_t p3 = tile_row[3];
+            if ((p0 | p1 | p2 | p3) != 0)
+                vdp_line_has_pixels = 1;
+            unsigned pen;"""
+        if video_text.count(plane_full_anchor) != 1:
+            raise RuntimeError("Cannot track VDP full-tile pixel presence: packed-row anchor changed.")
+        video_text = video_text.replace(plane_full_anchor, plane_full_new, 1)
+
+        plane_general_anchor = """                if (pen != 0)
+                    target[x + (int)run] = (uint16_t)(pal_base + pen);"""
+        plane_general_new = """                if (pen != 0) {
+                    vdp_line_has_pixels = 1;
+                    target[x + (int)run] = (uint16_t)(pal_base + pen);
+                }"""
+        if video_text.count(plane_general_anchor) != 1:
+            raise RuntimeError("Cannot track VDP general-span pixel presence: pen anchor changed.")
+        video_text = video_text.replace(plane_general_anchor, plane_general_new, 1)
+
+        sprite_anchor = """                        if (pen != 0)
+                            vdp_spr[dst_x] = (uint8_t)((pal << 4) | (unsigned)pen | pri);"""
+        sprite_new = """                        if (pen != 0) {
+                            vdp_line_has_pixels = 1;
+                            vdp_spr[dst_x] = (uint8_t)((pal << 4) | (unsigned)pen | pri);
+                        }"""
+        if video_text.count(sprite_anchor) != 1:
+            raise RuntimeError("Cannot track VDP sprite pixel presence: sprite write anchor changed.")
+        video_text = video_text.replace(sprite_anchor, sprite_new, 1)
+        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+
     # Split the VDP scanline routine into its actual hot stages. The renderer
     # order is unchanged; only gettimeofday measurements are added.
     if "LINDELANI_VDP_PHASE_TIMING_V1" not in video_text:
@@ -1675,6 +1719,7 @@ static void vdp_render_line(s18_t *m, int y)
     }
     /* LINDELANI_VDP_CLEAR_MEMSET_V1: 0xFF bytes initialise uint16_t
      * sentinel buffers to 0xFFFF, preserving the original per-pixel values. */
+    vdp_line_has_pixels = 0;
     size_t clear_bytes = (size_t)m->view_w * sizeof(vdp_line[0]);
     memset(vdp_line, 0xFF, clear_bytes);
     memset(vdp_low, 0xFF, clear_bytes);
@@ -1701,6 +1746,18 @@ static void vdp_render_line(s18_t *m, int y)
     sprites_us = (unsigned int)(renderer_clock_us() - phase_start);
 
     phase_start = renderer_clock_us();
+    /* An entirely transparent VDP line has nothing to merge into vdp_line.
+     * Plane and sprite drawing set the presence flag only for nonzero pens. */
+    if (!vdp_line_has_pixels) {
+        frame_clear_us += clear_us;
+        frame_plane_b_us += plane_b_us;
+        frame_plane_a_us += plane_a_us;
+        frame_sprites_us += sprites_us;
+        frame_merge_us += (unsigned int)(renderer_clock_us() - phase_start);
+        naomi_vdp_phase_update(frame_clear_us, frame_plane_b_us, frame_plane_a_us,
+                               frame_sprites_us, frame_merge_us);
+        return;
+    }
     /* Composite in 315-5313 priority order:
      *   Plane B low -> Plane A/W low -> Sprites low
      *   -> Plane B high -> Plane A/W high -> Sprites high. */
@@ -1747,6 +1804,14 @@ static void vdp_render_line(s18_t *m, int y)
     verified_video = video_source.read_text(encoding="utf-8")
     if "LINDELANI_VDP_PHASE_TIMING_V1" not in verified_video or "naomi_vdp_phase_update(frame_clear_us, frame_plane_b_us, frame_plane_a_us," not in verified_video or "frame_sprites_us, frame_merge_us);" not in verified_video:
         raise RuntimeError("VDP phase timing installation verification failed.")
+    required_empty_line_fastpath = (
+        "LINDELANI_VDP_EMPTY_LINE_FASTPATH_V1",
+        "vdp_line_has_pixels = 0;",
+        "if (!vdp_line_has_pixels)",
+        "vdp_line_has_pixels = 1;",
+    )
+    if any(token not in verified_video for token in required_empty_line_fastpath):
+        raise RuntimeError("VDP empty-line merge fast path verification failed.")
     if "LINDELANI_VDP_CLEAR_MEMSET_V1" not in verified_video or "memset(vdp_high, 0xFF, clear_bytes);" not in verified_video:
         raise RuntimeError("VDP sentinel-buffer clear optimisation verification failed.")
     print("VERIFIED: VDP sentinel buffers use byte-fill initialisation; VDP phase timings remain installed.")
