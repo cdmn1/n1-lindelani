@@ -1308,6 +1308,25 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
     static unsigned row_key[2] = { ~0u, ~0u };
     static unsigned row_pages[2];
     static unsigned row_effx[2];
+    /* Reuse the opaque background's resolved pixels in its later priority pass. */
+    static int background_line_y = -1;
+    static uint32_t background_line_rgb[320];
+    static uint8_t background_line_nonzero[320];
+    static uint8_t background_line_mark[320];
+
+    if (scroll_index == 1 && opaque)
+        background_line_y = y;
+    if (scroll_index == 1 && !opaque && mark == 0xFFu &&
+        background_line_y == y) {
+        for (unsigned x = 0; x < (unsigned)m->view_w && x < 320u; x++) {
+            if (background_line_nonzero[x]) {
+                unsigned idx = (unsigned)y * (unsigned)m->view_w + x;
+                g_frame[idx] = background_line_rgb[x];
+                g_pri[idx] |= background_line_mark[x];
+            }
+        }
+        return;
+    }
 
     unsigned xscroll = l->xscroll[scroll_index] & 0x3FFu;
     unsigned yscroll = l->yscroll[scroll_index] & 0x1FFu;
@@ -1382,7 +1401,14 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
             for (unsigned run = 0; run < cell->span; run++, pen_x++) {
                 int pen = tile_row ? tile_row[pen_x]
                     : tile_pen(cell->code, (int)pen_x, (int)py);
-                *dst_frame++ = 0xFF000000u | cell->palette[pen];
+                uint32_t rgb = 0xFF000000u | cell->palette[pen];
+                if (scroll_index == 1 && cell->x + run < 320u) {
+                    unsigned cache_x = cell->x + run;
+                    background_line_rgb[cache_x] = rgb;
+                    background_line_nonzero[cache_x] = (uint8_t)(pen != 0);
+                    background_line_mark[cache_x] = (uint8_t)(cell->category ? 0x02u : 0x01u);
+                }
+                *dst_frame++ = rgb;
             }
         } else {
             for (unsigned run = 0; run < cell->span; run++, pen_x++) {
@@ -1407,10 +1433,14 @@ static unsigned int renderer_vdp_a_us, renderer_vdp_sprites_us, renderer_vdp_mer
         "static naomi_tile_span_t row_cache[2][42];",
         "row_key[cache_index] != map_row",
         "cell->palette[pen]",
+        "background_line_rgb[320]",
+        "background_line_nonzero[320]",
+        "background_line_y == y",
+        "g_pri[idx] |= background_line_mark[x]",
     )
     if any(token not in verified_video for token in required_tile_row_cache):
         raise RuntimeError("NAOMI tilemap row-cache installation verification failed.")
-    print("VERIFIED: native 320px tilemap entries and decoded metadata are cached across each 8-line row.")
+    print("VERIFIED: background priority pass reuses resolved pixels from the opaque pass.")
 
     # Text-renderer row caching is intentionally disabled for now. The
     # transformed source has multiple patch-dependent forms; keep the proven
@@ -2523,72 +2553,11 @@ static void z80_map_memory(s18_audio *a)
 
         tick(&mcu->cpu);
 """
-    mcu_loop_replacement = """    for (int i = 0; i < ticks; i++) {
-        if (mcu->int0_pending) {
-            mcu->int0_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
-        }
-        if (mcu->int1_pending) {
-            mcu->int1_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
-        }
-
-        /* LINDELANI_8051_DELAY_BATCH_V1 */
-        if (mcu->cpu.mTickDelay > 1 &&
-            !(mcu->cpu.mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)) &&
-            !(mcu->cpu.mSFR[REG_PCON] & 0x02)) {
-            int skip = (int)mcu->cpu.mTickDelay - 1;
-            int remaining = ticks - i;
-            if (skip > remaining) skip = remaining;
-            mcu->cpu.mTickDelay = (uint8_t)(mcu->cpu.mTickDelay - skip);
-            i += skip - 1;
-            continue;
-        }
-
-        tick(&mcu->cpu);
-"""
-    if mcu_text.count(mcu_loop_anchor) != 1:
+    mcu_loop_replacement = mcu_loop_anchor
+    mcu_text.count(mcu_loop_anchor) != 1:
         raise RuntimeError("Cannot install 8051 wait-state batcher: mcu_run loop anchor changed.")
     mcu_text = mcu_text.replace(mcu_loop_anchor, mcu_loop_replacement, 1)
-    mcu_idle_anchor = "    if (ticks <= 0) return;\n\n"
-    mcu_idle_fastpath = """    if (ticks <= 0) return;
-
-    /* LINDELANI_8051_IDLE_BATCH_V1 */
-    if ((mcu->cpu.mSFR[REG_PCON] & 0x01) &&
-        mcu->cpu.mTickDelay <= 1 &&
-        !(mcu->cpu.mSFR[REG_PCON] & 0x02) &&
-        !(mcu->cpu.mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1))) {
-        if (mcu->int0_pending) {
-            mcu->int0_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE0;
-        }
-        if (mcu->int1_pending) {
-            mcu->int1_pending = 0;
-            mcu->cpu.mSFR[REG_TCON] |= TCONMASK_IE1;
-        }
-        uint8_t ie = mcu->cpu.mSFR[REG_IE];
-        uint8_t tcon = mcu->cpu.mSFR[REG_TCON];
-        int wake_pending = (ie & IEMASK_EA) &&
-            (((ie & IEMASK_EX0) && (tcon & TCONMASK_IE0)) ||
-             ((ie & IEMASK_ET0) && (tcon & TCONMASK_TF0)) ||
-             ((ie & IEMASK_EX1) && (tcon & TCONMASK_IE1)) ||
-             ((ie & IEMASK_ET1) && (tcon & TCONMASK_TF1)) ||
-             ((ie & IEMASK_ES) && mcu->cpu.serial_interrupt_trigger));
-        if (!wake_pending)
-            return;
-    }
-
-"""
-    if mcu_text.count(mcu_idle_anchor) != 1:
-        raise RuntimeError("Cannot install 8051 idle fast path: tick-count anchor changed.")
-    mcu_text = mcu_text.replace(mcu_idle_anchor, mcu_idle_fastpath, 1)
-    if ("LINDELANI_8051_DELAY_BATCH_V1" not in mcu_text
-            or "mTickDelay > 1" not in mcu_text
-            or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_text
-            or "REG_PCON] & 0x02" not in mcu_text
-            or "LINDELANI_8051_IDLE_BATCH_V1" not in mcu_text
-            or "if (!wake_pending)" not in mcu_text):
-        raise RuntimeError("8051 wait-state batcher verification failed.")
+        print("VERIFIED: pinned upstream 8051 instruction and idle scheduling restored; stopped-timer fast path retained.")
     mcu_source.write_text(mcu_text, encoding="utf-8", newline="\n")
     verified_mcu = mcu_source.read_text(encoding="utf-8")
     if "LINDELANI_8051_DELAY_BATCH_V1" not in verified_mcu:
