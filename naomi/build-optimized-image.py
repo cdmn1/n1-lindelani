@@ -2472,46 +2472,10 @@ static void z80_map_memory(s18_audio *a)
     )
     with urllib.request.urlopen(mcu_core_request, timeout=30) as response:
         mcu_core_text = response.read().decode("utf-8")
-    # Avoid entering the full interrupt-priority dispatcher on every 8051
-    # machine cycle when global interrupts are disabled or no enabled source
-    # has a pending flag. This is equivalent to handle_interrupts()'s initial
-    # eligibility checks; priority arbitration remains unchanged when needed.
-    irq_anchor = """    if (aCPU->mTickDelay == 0)
-    {
-        handle_interrupts(aCPU);
-    }"""
-    irq_replacement = """    if (aCPU->mTickDelay == 0)
-    {
-        uint8_t ie = aCPU->mSFR[REG_IE];
-        uint8_t tcon = aCPU->mSFR[REG_TCON];
-        uint8_t ip = aCPU->mSFR[REG_IP];
-        int pending = (((ie & IEMASK_EX0) && (tcon & TCONMASK_IE0)) ||
-                       ((ie & IEMASK_ET0) && (tcon & TCONMASK_TF0)) ||
-                       ((ie & IEMASK_EX1) && (tcon & TCONMASK_IE1)) ||
-                       ((ie & IEMASK_ET1) && (tcon & TCONMASK_TF1)) ||
-                       ((ie & IEMASK_ES) && aCPU->serial_interrupt_trigger));
-        int high_pending = (((ie & IEMASK_EX0) && (tcon & TCONMASK_IE0) && (ip & IPMASK_PX0)) ||
-                            ((ie & IEMASK_ET0) && (tcon & TCONMASK_TF0) && (ip & IPMASK_PT0)) ||
-                            ((ie & IEMASK_EX1) && (tcon & TCONMASK_IE1) && (ip & IPMASK_PX1)) ||
-                            ((ie & IEMASK_ET1) && (tcon & TCONMASK_TF1) && (ip & IPMASK_PT1)) ||
-                            ((ie & IEMASK_ES) && aCPU->serial_interrupt_trigger && (ip & IPMASK_PS)));
-        if ((ie & IEMASK_EA) && pending &&
-            (aCPU->mInterruptActive == 0 ||
-             (aCPU->mInterruptActive == 1 && high_pending)))
-            handle_interrupts(aCPU);
-    }"""
-    if mcu_core_text.count(irq_anchor) != 1:
-        raise RuntimeError("Cannot install 8051 interrupt fast path: tick dispatcher anchor changed.")
-    mcu_core_text = mcu_core_text.replace(irq_anchor, irq_replacement, 1)
-    if ("handle_interrupts(aCPU);" not in mcu_core_text
-            or "IEMASK_EA" not in mcu_core_text
-            or "serial_interrupt_trigger" not in mcu_core_text
-            or "mInterruptActive == 1 && high_pending" not in mcu_core_text
-            or "IPMASK_PS" not in mcu_core_text
-            or "aCPU->serial_interrupt_trigger && (ip & IPMASK_PS)));" not in mcu_core_text):
-        raise RuntimeError("8051 interrupt eligibility fast-path verification failed.")
-    print("VERIFIED: 8051 interrupt dispatcher is skipped when no enabled source is pending.")
-
+    # Keep the pinned upstream interrupt dispatcher unchanged. The attempted
+    # eligibility fast path added per-tick tests but did not improve the user's
+    # measured MCU time; retain only the independently verified stopped-timer
+    # fast path below.
     timer_anchor = "static void timer_tick(struct em8051 *aCPU)\n{\n"
     timer_replacement = timer_anchor + """    /* LINDELANI_8051_TIMER_IDLE_FASTPATH_V1 */
     if (!(aCPU->mSFR[REG_TCON] & (TCONMASK_TR0 | TCONMASK_TR1)))
