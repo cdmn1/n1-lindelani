@@ -1696,7 +1696,7 @@ static int vdp_line_has_pixels;
         if video_text.count(sprite_anchor) != 1:
             raise RuntimeError("Cannot track VDP sprite pixel presence: sprite write anchor changed.")
         video_text = video_text.replace(sprite_anchor, sprite_new, 1)
-        video_source.write_text(video_text, encoding="utf-8", newline="\\n")
+        video_source.write_text(video_text, encoding="utf-8", newline="\n")
 
     # Split the VDP scanline routine into its actual hot stages. The renderer
     # order is unchanged; only gettimeofday measurements are added.
