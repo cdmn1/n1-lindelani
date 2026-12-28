@@ -2553,7 +2553,7 @@ static void z80_map_memory(s18_audio *a)
         raise RuntimeError("Pinned upstream 8051 scheduler failed its loop-anchor check.")
     if "LINDELANI_8051_DELAY_BATCH_V1" in mcu_text or "LINDELANI_8051_IDLE_BATCH_V1" in mcu_text:
         raise RuntimeError("Unexpected experimental 8051 scheduling code in restored upstream source.")
-    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\\n")
+    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\n")
     verified_mcu = mcu_source.read_text(encoding="utf-8")
     if "tick(&mcu->cpu);" not in verified_mcu or "LINDELANI_8051_DELAY_BATCH_V1" in verified_mcu:
         raise RuntimeError("Pinned upstream 8051 scheduler restoration failed.")
