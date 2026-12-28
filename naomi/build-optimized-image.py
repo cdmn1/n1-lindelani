@@ -2616,12 +2616,12 @@ void handle_interrupts(struct em8051 *aCPU)
     with urllib.request.urlopen(mcu_request, timeout=30) as response:
         mcu_text = response.read().decode("utf-8")
 
-    include_anchor = '#include "emu8051.h"\\n'
+    include_anchor = '#include "emu8051.h"\n'
     if mcu_text.count(include_anchor) != 1:
         raise RuntimeError("Cannot declare the exported 8051 timer helper.")
     mcu_text = mcu_text.replace(
         include_anchor,
-        include_anchor + "extern void em8051_timer_tick(struct em8051 *aCPU);\\n",
+        include_anchor + "extern void em8051_timer_tick(struct em8051 *aCPU);\n",
         1,
     )
 
@@ -2711,7 +2711,7 @@ void handle_interrupts(struct em8051 *aCPU)
     if mcu_text.count(mcu_loop_anchor) != 1:
         raise RuntimeError("Pinned upstream 8051 scheduler failed its loop-anchor check.")
     mcu_text = mcu_text.replace(mcu_loop_anchor, mcu_loop_replacement, 1)
-    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\\n")
+    mcu_source.write_text(mcu_text, encoding="utf-8", newline="\n")
     verified_mcu = mcu_source.read_text(encoding="utf-8")
     if ("LINDELANI_8051_INSTRUCTION_RUNNER_V2" not in verified_mcu
             or "em8051_timer_tick(cpu);" not in verified_mcu
