@@ -2494,7 +2494,7 @@ static void z80_map_memory(s18_audio *a)
                             ((ie & IEMASK_ET0) && (tcon & TCONMASK_TF0) && (ip & IPMASK_PT0)) ||
                             ((ie & IEMASK_EX1) && (tcon & TCONMASK_IE1) && (ip & IPMASK_PX1)) ||
                             ((ie & IEMASK_ET1) && (tcon & TCONMASK_TF1) && (ip & IPMASK_PT1)) ||
-                            ((ie & IEMASK_ES) && aCPU->serial_interrupt_trigger && (ip & IPMASK_PS));
+                            ((ie & IEMASK_ES) && aCPU->serial_interrupt_trigger && (ip & IPMASK_PS)));
         if ((ie & IEMASK_EA) && pending &&
             (aCPU->mInterruptActive == 0 ||
              (aCPU->mInterruptActive == 1 && high_pending)))
@@ -2507,7 +2507,8 @@ static void z80_map_memory(s18_audio *a)
             or "IEMASK_EA" not in mcu_core_text
             or "serial_interrupt_trigger" not in mcu_core_text
             or "mInterruptActive == 1 && high_pending" not in mcu_core_text
-            or "IPMASK_PS" not in mcu_core_text):
+            or "IPMASK_PS" not in mcu_core_text
+            or "aCPU->serial_interrupt_trigger && (ip & IPMASK_PS)));" not in mcu_core_text):
         raise RuntimeError("8051 interrupt eligibility fast-path verification failed.")
     print("VERIFIED: 8051 interrupt dispatcher is skipped when no enabled source is pending.")
 
