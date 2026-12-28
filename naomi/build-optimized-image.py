@@ -2552,10 +2552,30 @@ static void z80_map_memory(s18_audio *a)
     if ("LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in mcu_core_text
             or "TCONMASK_TR0 | TCONMASK_TR1" not in mcu_core_text):
         raise RuntimeError("8051 timer idle fast-path verification failed.")
+    # Avoid calling the full 8051 interrupt-priority dispatcher when EA is
+    # clear. In that state handle_interrupts() is guaranteed to return without
+    # changing CPU state; preserve the original dispatcher whenever enabled.
+    interrupt_anchor = """    if (aCPU->mTickDelay == 0)
+    {
+        handle_interrupts(aCPU);
+    }"""
+    interrupt_fast = """    /* LINDELANI_8051_EA_INTERRUPT_FASTPATH_V1 */
+    if (aCPU->mTickDelay == 0 &&
+        (aCPU->mSFR[REG_IE] & IEMASK_EA))
+    {
+        handle_interrupts(aCPU);
+    }"""
+    if mcu_core_text.count(interrupt_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 EA fast path: tick interrupt anchor changed.")
+    mcu_core_text = mcu_core_text.replace(interrupt_anchor, interrupt_fast, 1)
+    if "LINDELANI_8051_EA_INTERRUPT_FASTPATH_V1" not in mcu_core_text:
+        raise RuntimeError("8051 EA interrupt fast-path verification failed.")
     mcu_core_source.write_text(mcu_core_text, encoding="utf-8", newline="\n")
     verified_mcu_core = mcu_core_source.read_text(encoding="utf-8")
     if "LINDELANI_8051_TIMER_IDLE_FASTPATH_V1" not in verified_mcu_core:
         raise RuntimeError("8051 timer fast path was not written successfully.")
+    if "LINDELANI_8051_EA_INTERRUPT_FASTPATH_V1" not in verified_mcu_core:
+        raise RuntimeError("8051 EA interrupt fast path was not written successfully.")
     print("VERIFIED: stopped 8051 timers bypass per-tick timer bookkeeping.")
 
     # Keep the pinned upstream MCU scheduler. The previous wait-state/IDL
