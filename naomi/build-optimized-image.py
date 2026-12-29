@@ -3265,7 +3265,8 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
     z80_objects = list(build_tree.rglob("z80.o")) if build_tree.is_dir() else []
     mcu_core_objects = list(build_tree.rglob("core.o")) if build_tree.is_dir() else []
     recomp_objects = list(build_tree.rglob("recomp.o")) if build_tree.is_dir() else []
-    for stale_object in sound_objects + z80_objects + mcu_core_objects + recomp_objects:
+    s18_objects = list(build_tree.rglob("s18.o")) if build_tree.is_dir() else []
+    for stale_object in sound_objects + z80_objects + mcu_core_objects + recomp_objects + s18_objects:
         stale_object.unlink()
         print(f"Removed stale object to force recompilation: {stale_object.relative_to(root)}")
     if sound_objects:
@@ -3276,6 +3277,61 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
         print(f"VERIFIED: removed {len(z80_objects)} existing z80.o object(s).")
     else:
         print("VERIFIED: no existing z80.o object; z80.c will compile on first build.")
+
+    # Restore the pinned public bus implementation, then align 315-5195
+    # accesses with MAME's 16-bit address-space semantics: handler offsets are
+    # word offsets, and only the low (odd-address) byte lane is connected.
+    s18_source = source_dir / "src" / "s18.c"
+    s18_url = (
+        "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+        "edcb1d4a3da8756f5899f7050578bfe8d191c82d/src/s18.c"
+    )
+    print("Restoring pinned public s18.c before correcting mapper bus offsets...")
+    s18_request = urllib.request.Request(
+        s18_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+    )
+    with urllib.request.urlopen(s18_request, timeout=30) as response:
+        s18_text = response.read().decode("utf-8")
+
+    read8_anchor = "    return s18_mapper_read(m, address);\\n"
+    read16_anchor = "    return (uint16_t)(0xFF00 | s18_mapper_read(m, address));\\n"
+    write8_anchor = "    s18_mapper_write(m, address, data);\\n"
+    if (s18_text.count(read8_anchor) != 1
+            or s18_text.count(read16_anchor) != 1
+            or s18_text.count(write8_anchor) != 1):
+        raise RuntimeError("Pinned s18.c mapper bus anchors changed; refusing an unsafe patch.")
+
+    s18_text = s18_text.replace(
+        read8_anchor,
+        "    /* 315-5195 is connected to the low byte lane only. */\\n"
+        "    return (address & 1u) ? s18_mapper_read(m, address >> 1) : 0xFF;\\n",
+        1,
+    )
+    s18_text = s18_text.replace(
+        read16_anchor,
+        "    /* 16-bit bus handlers receive a word offset, not a byte address. */\\n"
+        "    return (uint16_t)(0xFF00u | s18_mapper_read(m, address >> 1));\\n",
+        1,
+    )
+    s18_text = s18_text.replace(
+        write8_anchor,
+        "    /* Ignore the disconnected high byte lane. */\\n"
+        "    if (address & 1u)\\n"
+        "        s18_mapper_write(m, address >> 1, data);\\n",
+        1,
+    )
+    if ("s18_mapper_read(m, address >> 1)" not in s18_text
+            or "s18_mapper_write(m, address >> 1, data)" not in s18_text
+            or "s18_mapper_read(m, address);" in s18_text
+            or "s18_mapper_write(m, address, data);" in s18_text):
+        raise RuntimeError("315-5195 word-offset patch verification failed.")
+    s18_text = s18_text.replace(
+        "/* Bus                                                                 */",
+        "/* LINDELANI_MAPPER_WORD_OFFSETS_V1 */\\n/* Bus                                                                 */",
+        1,
+    )
+    s18_source.write_text(s18_text, encoding="utf-8", newline="\\n")
+    print("VERIFIED: 315-5195 byte/word accesses now use correct low-lane word offsets.")
 
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
     run_msys2(
@@ -3303,6 +3359,14 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
     if newest_sound_object.stat().st_mtime_ns < sound_source.stat().st_mtime_ns:
         raise SystemExit("sound.o is older than the instrumented sound.cpp; refusing to package an unverified image.")
     print(f"VERIFIED: freshly compiled audio object: {newest_sound_object.relative_to(root)}")
+
+    rebuilt_s18_objects = list((root / "build").rglob("s18.o"))
+    if not rebuilt_s18_objects:
+        raise SystemExit("Build completed without producing s18.o; mapper word-offset correction was not compiled.")
+    newest_s18_object = max(rebuilt_s18_objects, key=lambda path: path.stat().st_mtime_ns)
+    if newest_s18_object.stat().st_mtime_ns < s18_source.stat().st_mtime_ns:
+        raise SystemExit("s18.o is older than the corrected s18.c; refusing to package an unverified image.")
+    print(f"VERIFIED: freshly compiled mapper object: {newest_s18_object.relative_to(root)}")
 
     rebuilt_z80_objects = list((root / "build").rglob("z80.o"))
     if not rebuilt_z80_objects:
