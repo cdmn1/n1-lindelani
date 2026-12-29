@@ -2114,7 +2114,7 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
             "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
             z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
             z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
-            z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2])""",
+            z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);""",
             1,
         )
 
