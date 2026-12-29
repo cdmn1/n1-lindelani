@@ -2130,6 +2130,23 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
         # Keeping it out of the audio-row anchor avoids nesting it inside the
         # subsequently injected 8051/68000 overlay block on rebuilds.
 
+    # Upgrade the already-injected Z80 branch row in an existing build tree.
+    # The consolidated 8051 overlay is intentionally not re-injected on every
+    # run, so changing its template alone would leave the previous ZJ format.
+    zio_line = """            video_draw_debug_text(
+                8, 192, rgb(255, 255, 255),
+                "ZIO:LD A,%02X IN A,(%02X)",
+                z80_jr_taken, z80_jr_not_taken);"""
+    framebuffer_text, zio_replacements = re.subn(
+        r'            video_draw_debug_text\(\s*8,\s*192,\s*rgb\(255,\s*255,\s*255\),\s*'
+        r'"(?:ZJ:|ZIO:)[^"]*",\s*.*?\);',
+        zio_line,
+        framebuffer_text,
+        count=1,
+        flags=re.S,
+    )
+    if zio_replacements == 0 and "ZIO:LD A,%02X IN A,(%02X)" not in framebuffer_text:
+        raise RuntimeError("Cannot upgrade existing Z80 I/O diagnostic row.")
     # Remove obsolete 68000 work-RAM watchpoint rows left in framebuffer.c
     # by earlier builds. In particular WPRE occupied the same y=192 row as ZJ,
     # hiding the Z80 branch trace even after the builder stopped emitting WPRE.
