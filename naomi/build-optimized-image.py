@@ -2121,6 +2121,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
     hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);
+extern void mw68k_irq_snapshot(unsigned int *level, unsigned int *vector, unsigned int *pc, unsigned int *sr, unsigned int *count);
 extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *negative_reads, unsigned int *negative_pc, unsigned int *set_pc, unsigned int *set_old, unsigned int *set_new, unsigned int *set_pre_op, unsigned int *set_op, unsigned int *context_d1, unsigned int *context_a7, unsigned int *context_pc, unsigned int *context_sr, unsigned int *context_irq4, unsigned int *context_stack);\nextern void s18_irq4_watch_snapshot(unsigned int *sets, unsigned int *clears, unsigned int *invalid, unsigned int *last_pc);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
@@ -2225,6 +2226,9 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     unsigned int set_pc, set_old, set_new, set_pre_op[6], set_op[6];
                     unsigned int context_d1, context_a7, context_pc, context_sr, context_irq4, context_stack[4];
                     unsigned int irq_sets, irq_clears, irq_invalid, irq_last_pc;
+                    unsigned int accepted_irq_level, accepted_irq_vector, accepted_irq_pc, accepted_irq_sr, accepted_irq_count;
+                    mw68k_irq_snapshot(&accepted_irq_level, &accepted_irq_vector,
+                                       &accepted_irq_pc, &accepted_irq_sr, &accepted_irq_count);
                     s18_workram_watch_snapshot(&watch_value, &watch_reads, &negative_reads,
                                                &negative_pc, &set_pc, &set_old, &set_new,
                                                set_pre_op, set_op, &context_d1, &context_a7,
@@ -2247,9 +2251,9 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                         set_op[3], set_op[4], set_op[5]);
                     video_draw_debug_text(
                         8, 216, rgb(255, 255, 255),
-                        "I4:%08X S:%u C:%u X:%u P:%06X SR:%04X",
-                        context_irq4, irq_sets, irq_clears,
-                        irq_invalid, irq_last_pc, context_sr);
+                        "IRQ:%u V:%06X PC:%06X SR:%04X N:%u",
+                        accepted_irq_level, accepted_irq_vector, accepted_irq_pc,
+                        accepted_irq_sr, accepted_irq_count);
                 }
             }
         }"""
@@ -2260,7 +2264,9 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"MPC:%03X=%u %03X=%u %03X=%u"' not in framebuffer_text
             or '"MOP:%02X=%u %02X=%u %02X=%u"' not in framebuffer_text
             or '"MFLG:%03X %02X>%02X N:%u"' not in framebuffer_text
-            or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text):
+            or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
+            or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
+            or '"IRQ:%u V:%06X PC:%06X SR:%04X N:%u"' not in framebuffer_text):
         raise RuntimeError("8051 hotspot overlay verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
@@ -3266,6 +3272,17 @@ static unsigned long long cpu_profile_clock_us(void)
     include_anchor = '#include "fd1094.h"\n'
     sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V6 */
 volatile uint32_t mw68k_profile_instruction_pc;
+/* LINDELANI_M68K_ACCEPTED_IRQ_TRACE_V1 */
+static unsigned int g_mw68k_last_irq_level, g_mw68k_last_irq_vector;
+static unsigned int g_mw68k_last_irq_pc, g_mw68k_last_irq_sr, g_mw68k_irq_count;
+void mw68k_irq_snapshot(unsigned int *level, unsigned int *vector,
+                        unsigned int *pc, unsigned int *sr, unsigned int *count) {
+    if (level) *level = g_mw68k_last_irq_level;
+    if (vector) *vector = g_mw68k_last_irq_vector;
+    if (pc) *pc = g_mw68k_last_irq_pc;
+    if (sr) *sr = g_mw68k_last_irq_sr;
+    if (count) *count = g_mw68k_irq_count;
+}
 extern void s18_irq4_trace_write(s18_t *m, int value);
 #define LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u
 static struct { uint32_t key, samples, cycles, host_us; uint16_t op[6]; } g_m68k_hot_blocks[4096];
@@ -3374,6 +3391,18 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     if recomp_text.count(include_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: recomp.c include anchor changed.")
     recomp_text = recomp_text.replace(include_anchor, include_anchor + "#include <sys/time.h>\n" + sampler_code, 1)
+    irq_entry_anchor = """    uint32_t vector = mw68k_fetch_vector(m, 0x60u + (uint32_t)level * 4u);
+    mw_push32(m, s, s->pc);"""
+    irq_entry_patch = """    uint32_t vector = mw68k_fetch_vector(m, 0x60u + (uint32_t)level * 4u);
+    g_mw68k_last_irq_level = (unsigned int)level;
+    g_mw68k_last_irq_vector = vector;
+    g_mw68k_last_irq_pc = s->pc;
+    g_mw68k_last_irq_sr = s->sr;
+    g_mw68k_irq_count++;
+    mw_push32(m, s, s->pc);"""
+    if recomp_text.count(irq_entry_anchor) != 1:
+        raise RuntimeError("Cannot trace accepted IRQ: mw68k_take_irq anchor changed.")
+    recomp_text = recomp_text.replace(irq_entry_anchor, irq_entry_patch, 1)
     if recomp_text.count("m->irq4_pending = 0;") != 2:
         raise RuntimeError("Cannot instrument IRQ4 writes: expected two pinned clear sites.")
     recomp_text = recomp_text.replace("m->irq4_pending = 0;", "s18_irq4_trace_write(m, 0);")
@@ -3406,7 +3435,10 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
             or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text
             or "mw68k_profile_snapshot(" not in recomp_text
             or "volatile uint32_t mw68k_profile_instruction_pc;" not in recomp_text
-            or "s18_irq4_trace_write(m, 0);" not in recomp_text):
+            or "s18_irq4_trace_write(m, 0);" not in recomp_text
+            or "LINDELANI_M68K_ACCEPTED_IRQ_TRACE_V1" not in recomp_text
+            or "g_mw68k_last_irq_vector = vector;" not in recomp_text
+            or "void mw68k_irq_snapshot(" not in recomp_text):
         raise RuntimeError("68000 hot-block sampler / IRQ4 trace verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
     print("VERIFIED: 68000 hot-block sampler V6 installed (120-frame windows, sampled host execution time, sample counts and six decrypted words).")
