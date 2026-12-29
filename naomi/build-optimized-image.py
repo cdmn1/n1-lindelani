@@ -2210,8 +2210,8 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);
             video_draw_debug_text(
                 8, 192, rgb(255, 255, 255),
-                "ZJ:%04X D:%02X T:%u N:%u",
-                z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);
+                "ZIO:LD A,%02X IN A,(%02X)",
+                z80_jr_taken, z80_jr_not_taken);
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
             unsigned int hot_bit_address, hot_relative;
             unsigned int flag_change_pc, flag_before, flag_after, flag_change_count;
@@ -2465,8 +2465,10 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             (void)z80_step_no_interrupts(&audio->cpu);
         }
         if (trace_jr) {
-            if (audio->cpu.pc == jr_target) g_z80_jr_taken++;
-            else g_z80_jr_not_taken++;
+            /* The polling loop is now identified; capture its two immediate
+             * operands: LD A,n at 01EA and IN A,(n) at 01EC. */
+            g_z80_jr_taken = audio->cpu.read_byte(audio->cpu.userdata, 0x01EBu);
+            g_z80_jr_not_taken = audio->cpu.read_byte(audio->cpu.userdata, 0x01EDu);
         }
         z80_steps++;
     }
