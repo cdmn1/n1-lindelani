@@ -2154,7 +2154,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                        cpu_op3, cpu_op4, cpu_op5);
                 video_draw_debug_text(
                     8, 136, rgb(255, 255, 255),
-                    "MBK:%08X=%u", cpu_keys[0], cpu_counts[0]);
+                    "MBC:%08X=%u", cpu_keys[0], cpu_counts[0]);
                 video_draw_debug_text(
                     8, 144, rgb(255, 255, 255),
                     "OP:%04X %04X %04X %04X %04X %04X",
@@ -3173,60 +3173,64 @@ static unsigned long long cpu_profile_clock_us(void)
     if "int mw68k_run_compiled(" not in recomp_text or "while (s->cycles - start < cycles) {" not in recomp_text:
         raise RuntimeError("Pinned recomp.c failed its hot-block sampler anchors.")
     include_anchor = '#include "fd1094.h"\n'
-    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V2 */
-static struct { uint32_t key, count; uint16_t op[6]; } g_m68k_hot_blocks[4096];
+    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V3 */
+static struct { uint32_t key, samples, cycles; uint16_t op[6]; } g_m68k_hot_blocks[4096];
 static uint32_t g_m68k_hot_divider;
 
-static void mw68k_profile_sample(s18_t *m, uint32_t key)
+static void mw68k_profile_sample(s18_t *m, uint32_t key, uint32_t cycles)
 {
-    /* One sample per 64 translated block entries keeps instrumentation cheap. */
+    /* One sample per 64 translated block executions; rank by emulated cycles,
+     * not entry frequency, so long/expensive blocks rise above tiny hot blocks. */
     if ((++g_m68k_hot_divider & 63u) != 0u)
         return;
     unsigned int slot = (unsigned int)((key * 2654435761u) >> 20) & 4095u;
     if (g_m68k_hot_blocks[slot].key != key) {
         g_m68k_hot_blocks[slot].key = key;
-        g_m68k_hot_blocks[slot].count = 0;
+        g_m68k_hot_blocks[slot].samples = 0;
+        g_m68k_hot_blocks[slot].cycles = 0;
         for (unsigned int i = 0; i < 6u; ++i)
             g_m68k_hot_blocks[slot].op[i] =
                 s18_fetch16(m, (key & 0x00FFFFFFu) + i * 2u);
     }
-    g_m68k_hot_blocks[slot].count++;
+    g_m68k_hot_blocks[slot].samples++;
+    g_m68k_hot_blocks[slot].cycles += cycles;
 }
 
-void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
+void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
                             unsigned int *op0, unsigned int *op1,
                             unsigned int *op2, unsigned int *op3,
                             unsigned int *op4, unsigned int *op5)
 {
     unsigned int top_keys[3] = {0, 0, 0};
-    unsigned int top_counts[3] = {0, 0, 0};
+    unsigned int top_costs[3] = {0, 0, 0};
     unsigned int top_op[6][3] = {{0}};
     for (unsigned int i = 0; i < 4096u; ++i) {
-        unsigned int count = g_m68k_hot_blocks[i].count;
+        unsigned int cost = g_m68k_hot_blocks[i].cycles;
         unsigned int rank = 3u;
         for (unsigned int j = 0; j < 3u; ++j) {
-            if (count > top_counts[j]) {
+            if (cost > top_costs[j]) {
                 rank = j;
                 break;
             }
         }
         if (rank < 3u) {
             for (unsigned int j = 2u; j > rank; --j) {
-                top_counts[j] = top_counts[j - 1u];
+                top_costs[j] = top_costs[j - 1u];
                 top_keys[j] = top_keys[j - 1u];
                 for (unsigned int k = 0; k < 6u; ++k)
                     top_op[k][j] = top_op[k][j - 1u];
             }
-            top_counts[rank] = count;
+            top_costs[rank] = cost;
             top_keys[rank] = g_m68k_hot_blocks[i].key;
             for (unsigned int k = 0; k < 6u; ++k)
                 top_op[k][rank] = g_m68k_hot_blocks[i].op[k];
         }
-        g_m68k_hot_blocks[i].count = 0;
+        g_m68k_hot_blocks[i].cycles = 0;
+        g_m68k_hot_blocks[i].samples = 0;
     }
     for (unsigned int i = 0; i < 3u; ++i) {
         if (keys) keys[i] = top_keys[i];
-        if (counts) counts[i] = top_counts[i];
+        if (costs) costs[i] = top_costs[i];
         if (op0) op0[i] = top_op[0][i];
         if (op1) op1[i] = top_op[1][i];
         if (op2) op2[i] = top_op[2][i];
@@ -3240,16 +3244,28 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
         raise RuntimeError("Cannot install 68000 sampler: recomp.c include anchor changed.")
     recomp_text = recomp_text.replace(include_anchor, include_anchor + "\n" + sampler_code, 1)
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
-    loop_patch = loop_anchor + """        mw68k_profile_sample(
-            m, ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu));
+    loop_patch = loop_anchor + """        uint32_t profile_key = ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu);
+        int64_t profile_cycles_before = s->cycles;
 """
     if recomp_text.count(loop_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: compiled-run loop anchor changed.")
     recomp_text = recomp_text.replace(loop_anchor, loop_patch, 1)
-    if "LINDELANI_M68K_BLOCK_PROFILE_V2" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
+    if recomp_text.count("                ins->fn(m, s);\\n") != 1 or recomp_text.count("        bfn(m, s);\\n") != 1:
+        raise RuntimeError("Cannot install 68000 cycle sampler: block execution anchors changed.")
+    recomp_text = recomp_text.replace(
+        "                ins->fn(m, s);\\n",
+        "                ins->fn(m, s);\\n                mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\\n",
+        1,
+    )
+    recomp_text = recomp_text.replace(
+        "        bfn(m, s);\\n",
+        "        bfn(m, s);\\n        mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\\n",
+        1,
+    )
+    if "LINDELANI_M68K_BLOCK_PROFILE_V3" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
         raise RuntimeError("68000 hot-block sampler verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: 68000 hot-block sampler V2 installed (six decrypted words, one sample per 64 block entries).")
+    print("VERIFIED: 68000 hot-block sampler V2 installed (six decrypted words, sampled emulated-cycle cost per block).")
 
     # The source tree is restored and instrumented above on every run. Do not
     # trust an existing sound.o: stale objects would silently omit the current
