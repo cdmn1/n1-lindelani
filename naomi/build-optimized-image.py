@@ -3239,7 +3239,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
         unsigned int top_samples[3] = {0, 0, 0};
         unsigned int top_op[6][3] = {{0}};
         for (unsigned int i = 0; i < 4096u; ++i) {
-            unsigned int cost = g_m68k_hot_blocks[i].cycles;
+            unsigned int cost = g_m68k_hot_blocks[i].host_us;
             unsigned int rank = 3u;
             for (unsigned int j = 0; j < 3u; ++j) {
                 if (cost > top_costs[j]) {
@@ -3308,7 +3308,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     )
     recomp_text = recomp_text.replace(
         "        bfn(m, s);\n",
-        "        bfn(m, s);\n        mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\n",
+        "        bfn(m, s);\n        if (profile_this) mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before), (uint32_t)(mw68k_profile_clock_us() - profile_host_before));\n",
         1,
     )
     if "LINDELANI_M68K_BLOCK_PROFILE_V6" not in recomp_text or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
