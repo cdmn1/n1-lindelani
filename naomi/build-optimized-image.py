@@ -2079,7 +2079,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         framebuffer_text,
     )
     framebuffer_text = re.sub(
-        r"extern void s18_workram_watch_snapshot\([^;]*\);\\s*",
+        r"extern void s18_workram_watch_snapshot\([^;]*\);\s*",
         "",
         framebuffer_text,
     )
