@@ -2089,6 +2089,16 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text):
         raise RuntimeError("Audio branch overlay migration failed: stale counter labels remain.")
     # Install Z80 PC/opcode hotspot display using the existing sampled audio calls.
+    # Remove the malformed standalone ZP call left by earlier failed builds.
+    # The current Z80 line is emitted inside the consolidated overlay block.
+    framebuffer_text = re.sub(
+        r"\\n?\\s*video_draw_debug_text\\(8, 72, rgb\\(255, 255, 255\\),\\s*"
+        r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",.*?'
+        r"z80_hot_count\\[2\\]\\);?",
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
     if "LINDELANI_Z80_HOTSPOTS_V1" not in framebuffer_text:
         hot_code = """
 /* LINDELANI_Z80_HOTSPOTS_V1 */
