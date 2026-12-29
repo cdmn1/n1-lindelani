@@ -3230,7 +3230,7 @@ static uint32_t g_m68k_hot_divider;
 volatile uint32_t mw68k_profile_current_pc;
 static uint32_t g_mw68k_block_history[4];
 void mw68k_profile_history(unsigned int *pcs) {
-    if (pcs) for (unsigned int i = 0; i < 4; ++i) pcs[i] = g_m68k_block_history[i];
+    if (pcs) for (unsigned int i = 0; i < 4; ++i) pcs[i] = g_mw68k_block_history[i];
 }
 static mw68k_t *g_mw68k_profile_state;
 void mw68k_profile_context(unsigned int *d1, unsigned int *a7) {
@@ -3327,12 +3327,12 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
 """
     if recomp_text.count(include_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: recomp.c include anchor changed.")
-    recomp_text = recomp_text.replace(include_anchor, include_anchor + "#include <sys/time.h>\\n" + sampler_code, 1)
+    recomp_text = recomp_text.replace(include_anchor, include_anchor + "#include <sys/time.h>\n" + sampler_code, 1)
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
     loop_patch = loop_anchor + """        uint32_t profile_key = ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu);
         mw68k_profile_current_pc = profile_key & 0x00FFFFFFu;
-        for (unsigned int h = 3; h > 0; --h) g_m68k_block_history[h] = g_m68k_block_history[h - 1];
-        g_m68k_block_history[0] = mw68k_profile_current_pc;
+        for (unsigned int h = 3; h > 0; --h) g_mw68k_block_history[h] = g_mw68k_block_history[h - 1];
+        g_mw68k_block_history[0] = mw68k_profile_current_pc;
         g_mw68k_profile_state = s;
         int64_t profile_cycles_before = s->cycles;
         int profile_this = mw68k_profile_should_sample();
