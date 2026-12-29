@@ -2080,7 +2080,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
     hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);
-extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *writes, unsigned int *read_pc, unsigned int *writer_pc, unsigned int *old_value, unsigned int *new_value);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *writes, unsigned int *read_pc, unsigned int *writer_pc, unsigned int *old_value, unsigned int *new_value, unsigned int *writer_op);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
@@ -2186,8 +2186,10 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 {
                     unsigned int watch_value, watch_reads, watch_writes;
                     unsigned int read_pc, writer_pc, old_value, new_value;
+                    unsigned int writer_op[6];
                     s18_workram_watch_snapshot(&watch_value, &watch_reads, &watch_writes,
-                                               &read_pc, &writer_pc, &old_value, &new_value);
+                                               &read_pc, &writer_pc, &old_value, &new_value,
+                                               writer_op);
                     video_draw_debug_text(
                         8, 200, rgb(255, 255, 255),
                         "MR:%04X R:%u PC:%06X",
@@ -2196,6 +2198,11 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                         8, 208, rgb(255, 255, 255),
                         "MW:%u PC:%06X %04X>%04X",
                         watch_writes, writer_pc, old_value, new_value);
+                    video_draw_debug_text(
+                        8, 216, rgb(255, 255, 255),
+                        "WOP:%04X %04X %04X %04X %04X %04X",
+                        writer_op[0], writer_op[1], writer_op[2],
+                        writer_op[3], writer_op[4], writer_op[5]);
                 }
             }
         }"""
@@ -3427,10 +3434,11 @@ extern volatile uint32_t mw68k_profile_current_pc;
 static unsigned int g_moondancer_watch_reads, g_moondancer_watch_writes;
 static unsigned int g_moondancer_watch_value, g_moondancer_watch_read_pc;
 static unsigned int g_moondancer_watch_writer_pc, g_moondancer_watch_old, g_moondancer_watch_new;
+static unsigned int g_moondancer_watch_writer_op[6];
 void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
                                 unsigned int *writes, unsigned int *read_pc,
                                 unsigned int *writer_pc, unsigned int *old_value,
-                                unsigned int *new_value)
+                                unsigned int *new_value, unsigned int *writer_op)
 {
     if (value) *value = g_moondancer_watch_value;
     if (reads) *reads = g_moondancer_watch_reads;
@@ -3439,6 +3447,7 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
     if (writer_pc) *writer_pc = g_moondancer_watch_writer_pc;
     if (old_value) *old_value = g_moondancer_watch_old;
     if (new_value) *new_value = g_moondancer_watch_new;
+    if (writer_op) for (unsigned int i = 0; i < 6; i++) writer_op[i] = g_moondancer_watch_writer_op[i];
     g_moondancer_watch_reads = g_moondancer_watch_writes = 0;
 }
 """
@@ -3457,6 +3466,8 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
             g_moondancer_watch_old = be16(&m->workram[address & 0x3FFF]);
             g_moondancer_watch_new = data;
             g_moondancer_watch_writer_pc = mw68k_profile_current_pc;
+            for (unsigned int i = 0; i < 6; i++)
+                g_moondancer_watch_writer_op[i] = s18_fetch16(m, (mw68k_profile_current_pc + i * 2u) & 0x00FFFFFFu);
             g_moondancer_watch_writes++;
         }
         set_be16(&m->workram[address & 0x3FFF], data);
