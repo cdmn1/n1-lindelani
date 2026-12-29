@@ -2071,7 +2071,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         flags=re.S,
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
-    hotspot_decl = """extern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+    hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
@@ -2137,6 +2137,15 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             video_draw_debug_text(
                 8, 128, rgb(255, 255, 255),
                 "MPF:%u TICKS / %u CALLS", mcu_poll_ticks, mcu_poll_calls);
+            {
+                unsigned int cpu_keys[3], cpu_counts[3];
+                mw68k_profile_snapshot(cpu_keys, cpu_counts);
+                video_draw_debug_text(
+                    8, 136, rgb(255, 255, 255),
+                    "MBK:%08X=%u %08X=%u %08X=%u",
+                    cpu_keys[0], cpu_counts[0], cpu_keys[1], cpu_counts[1],
+                    cpu_keys[2], cpu_counts[2]);
+            }
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
         raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
@@ -3132,6 +3141,79 @@ static unsigned long long cpu_profile_clock_us(void)
     print("VERIFIED: runtime profiler V2 installed in m68k_glue.c.")
     print("VERIFIED: recompiler state and compiled/interpreter counters will be emitted to stderr.")
 
+    # Restore the pinned public recompiler and sample translated basic-block
+    # entry points. This identifies hot game-code loops without touching the
+    # ROM-derived generated_game.c or adding timing calls to every instruction.
+    recomp_source = source_dir / "src" / "recomp.c"
+    recomp_url = (
+        "https://raw.githubusercontent.com/sergiomanzur/MoonDancer/"
+        "edcb1d4a3da8756f5899f7050578bfe8d191c82d/src/recomp.c"
+    )
+    print("Restoring pinned public recomp.c before installing the 68000 hot-block sampler...")
+    recomp_request = urllib.request.Request(
+        recomp_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+    )
+    with urllib.request.urlopen(recomp_request, timeout=30) as response:
+        recomp_text = response.read().decode("utf-8")
+    if "int mw68k_run_compiled(" not in recomp_text or "while (s->cycles - start < cycles) {" not in recomp_text:
+        raise RuntimeError("Pinned recomp.c failed its hot-block sampler anchors.")
+    include_anchor = '#include "fd1094.h"\n'
+    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V1 */
+static struct { uint32_t key, count; } g_m68k_hot_blocks[4096];
+static uint32_t g_m68k_hot_divider;
+
+static void mw68k_profile_sample(uint32_t key)
+{
+    /* One sample per 64 translated block entries keeps instrumentation cheap. */
+    if ((++g_m68k_hot_divider & 63u) != 0u)
+        return;
+    unsigned int slot = (unsigned int)((key * 2654435761u) >> 20) & 4095u;
+    if (g_m68k_hot_blocks[slot].key != key) {
+        g_m68k_hot_blocks[slot].key = key;
+        g_m68k_hot_blocks[slot].count = 0;
+    }
+    g_m68k_hot_blocks[slot].count++;
+}
+
+void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts)
+{
+    unsigned int top_keys[3] = {0, 0, 0};
+    unsigned int top_counts[3] = {0, 0, 0};
+    for (unsigned int i = 0; i < 4096u; ++i) {
+        unsigned int count = g_m68k_hot_blocks[i].count;
+        if (count > top_counts[0]) {
+            top_counts[2] = top_counts[1]; top_keys[2] = top_keys[1];
+            top_counts[1] = top_counts[0]; top_keys[1] = top_keys[0];
+            top_counts[0] = count; top_keys[0] = g_m68k_hot_blocks[i].key;
+        } else if (count > top_counts[1]) {
+            top_counts[2] = top_counts[1]; top_keys[2] = top_keys[1];
+            top_counts[1] = count; top_keys[1] = g_m68k_hot_blocks[i].key;
+        } else if (count > top_counts[2]) {
+            top_counts[2] = count; top_keys[2] = g_m68k_hot_blocks[i].key;
+        }
+        g_m68k_hot_blocks[i].count = 0;
+    }
+    for (unsigned int i = 0; i < 3u; ++i) {
+        if (keys) keys[i] = top_keys[i];
+        if (counts) counts[i] = top_counts[i];
+    }
+}
+"""
+    if recomp_text.count(include_anchor) != 1:
+        raise RuntimeError("Cannot install 68000 sampler: recomp.c include anchor changed.")
+    recomp_text = recomp_text.replace(include_anchor, include_anchor + "\n" + sampler_code, 1)
+    loop_anchor = "    while (s->cycles - start < cycles) {\n"
+    loop_patch = loop_anchor + """        mw68k_profile_sample(
+            ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu));
+"""
+    if recomp_text.count(loop_anchor) != 1:
+        raise RuntimeError("Cannot install 68000 sampler: compiled-run loop anchor changed.")
+    recomp_text = recomp_text.replace(loop_anchor, loop_patch, 1)
+    if "LINDELANI_M68K_BLOCK_PROFILE_V1" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
+        raise RuntimeError("68000 hot-block sampler verification failed.")
+    recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
+    print("VERIFIED: 68000 hot-block sampler installed (one sample per 64 block entries).")
+
     # The source tree is restored and instrumented above on every run. Do not
     # trust an existing sound.o: stale objects would silently omit the current
     # profiler/activity counters while leaving the rest of the image up to date.
@@ -3145,7 +3227,8 @@ static unsigned long long cpu_profile_clock_us(void)
     sound_objects = list(build_tree.rglob("sound.o")) if build_tree.is_dir() else []
     z80_objects = list(build_tree.rglob("z80.o")) if build_tree.is_dir() else []
     mcu_core_objects = list(build_tree.rglob("core.o")) if build_tree.is_dir() else []
-    for stale_object in sound_objects + z80_objects + mcu_core_objects:
+    recomp_objects = list(build_tree.rglob("recomp.o")) if build_tree.is_dir() else []
+    for stale_object in sound_objects + z80_objects + mcu_core_objects + recomp_objects:
         stale_object.unlink()
         print(f"Removed stale object to force recompilation: {stale_object.relative_to(root)}")
     if sound_objects:
