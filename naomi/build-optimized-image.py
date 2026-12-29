@@ -2248,9 +2248,9 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     &yt_remaining, &yt_reads, &yt_low, &yt_high,
                     &yt_transitions, &yt_delta);
                 video_draw_debug_text(
-                    8, 240, rgb(255, 255, 255),
-                    "YT:%04X C:%02X S:%02X T:%d R:%u L:%u H:%u X:%u D:%u",
-                    yt_value, yt_control, yt_status, (int)yt_remaining,
+                    8, 232, rgb(255, 255, 255),
+                    "TA:%03X C:%02X S:%02X rem:%u rd:%u lo:%u hi:%u tr:%u dt:%u",
+                    yt_value, yt_control, yt_status, yt_remaining,
                     yt_reads, yt_low, yt_high, yt_transitions, yt_delta);
             }
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
@@ -2362,7 +2362,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
             or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
             or '"ZJ:%04X D:%02X T:%u N:%u"' not in framebuffer_text
-            or '"YT:%04X C:%02X S:%02X T:%d R:%u L:%u H:%u X:%u D:%u"' not in framebuffer_text
+            or '"TA:%03X C:%02X S:%02X rem:%u rd:%u lo:%u hi:%u tr:%u dt:%u"' not in framebuffer_text
             or "s18_audio_timer_snapshot(&yt_value" not in framebuffer_text
             or '"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"' not in framebuffer_text):
         raise RuntimeError("8051 hotspot overlay verification failed.")
@@ -2508,10 +2508,9 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             (void)z80_step_no_interrupts(&audio->cpu);
         }
         if (trace_jr) {
-            /* The polling loop is now identified; capture its two immediate
-             * operands: LD A,n at 01EA and IN A,(n) at 01EC. */
-            g_z80_jr_taken = audio->cpu.read_byte(audio->cpu.userdata, 0x01EBu);
-            g_z80_jr_not_taken = audio->cpu.read_byte(audio->cpu.userdata, 0x01EDu);
+            /* JR NC leaves carry unchanged: clear means branch taken. */
+            if (audio->cpu.cf) g_z80_jr_not_taken++;
+            else g_z80_jr_taken++;
         }
         z80_steps++;
     }
@@ -2810,7 +2809,8 @@ extern "C" void s18_audio_timer_snapshot(unsigned int *timer_value,
         if (transition_delta) *transition_delta = 0;
         return;
     }
-    if (timer_value) *timer_value = ((unsigned int)a->diag_ym1_timer_a_hi << 8) | a->diag_ym1_timer_a_lo;
+    if (timer_value) *timer_value =
+        ((((unsigned int)a->diag_ym1_timer_a_hi << 2) | a->diag_ym1_timer_a_lo) & 0x3ffu);
     if (control) *control = a->diag_ym1_timer_ctrl;
     if (status) *status = a->diag_ym1_status;
     if (timer_remaining) *timer_remaining = (unsigned int)a->i1.timer[0];
