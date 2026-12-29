@@ -2184,13 +2184,13 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
     hotspot_overlay = hotspot_overlay_anchor + """
         {
             video_draw_debug_text(
-                8, 224, rgb(255, 255, 255),
+                8, 216, rgb(255, 255, 255),
                 "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
                 z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
                 z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
                 z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);
             video_draw_debug_text(
-                8, 216, rgb(255, 255, 255),
+                168, 208, rgb(255, 255, 255),
                 "ZJ:%04X D:%02X T:%u N:%u",
                 z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
