@@ -110,6 +110,36 @@ def main() -> int:
             "ROM-derived translations are missing. Run generate-recompiler.bat first; "
             "it generates generated_game.c locally from your mwalk.zip."
         )
+
+    # Instrument only the local ROM-derived translation around the verified
+    # $001F6E flag/countdown routine. This file never leaves the user's PC.
+    import re
+    generated_text = generated.read_text(encoding="utf-8")
+    if "LINDELANI_M68K_INSN_TRACE_V1" not in generated_text:
+        instruction_comment = re.compile(
+            r"(?m)^(?P<indent>[ \t]*)/\*\s*(?P<pc>[0-9A-Fa-f]{6})"
+            r"\s+\[[0-9A-Fa-f]{2}\][^\r\n]*\*/\s*$"
+        )
+        traced = []
+        def trace_instruction(match):
+            pc = int(match.group("pc"), 16)
+            if 0x001F40 <= pc <= 0x001FA0:
+                traced.append(pc)
+                indent = match.group("indent")
+                return (match.group(0) + "\n" + indent +
+                        "mw68k_profile_instruction_pc = 0x%06Xu;" % pc)
+            return match.group(0)
+        generated_text = instruction_comment.sub(trace_instruction, generated_text)
+        if not traced or 0x001F6E not in traced:
+            raise RuntimeError(
+                "Cannot instrument local generated_game.c: expected $001F6E instruction not found."
+            )
+        generated_text = "/* LINDELANI_M68K_INSN_TRACE_V1 */\n" + (
+            "extern volatile unsigned int mw68k_profile_instruction_pc;\n" +
+            generated_text
+        )
+        generated.write_text(generated_text, encoding="utf-8", newline="\n")
+        print("VERIFIED: exact 68000 instruction PCs instrumented locally around $001F6E.")
     marker = source_dir / ".lindelani-patchset"
     if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != "19":
         raise SystemExit("MoonDancer source bundle is missing or has an unexpected patch-set revision.")
@@ -2085,7 +2115,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
     hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);
-extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *negative_reads, unsigned int *negative_pc, unsigned int *set_pc, unsigned int *set_old, unsigned int *set_new, unsigned int *set_pre_op, unsigned int *set_op, unsigned int *context_d1, unsigned int *context_a7, unsigned int *context_pc, unsigned int *context_sr, unsigned int *context_irq4, unsigned int *context_stack);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *negative_reads, unsigned int *negative_pc, unsigned int *set_pc, unsigned int *set_old, unsigned int *set_new, unsigned int *set_pre_op, unsigned int *set_op, unsigned int *context_d1, unsigned int *context_a7, unsigned int *context_pc, unsigned int *context_sr, unsigned int *context_irq4, unsigned int *context_stack);\nextern void s18_irq4_watch_snapshot(unsigned int *sets, unsigned int *clears, unsigned int *invalid, unsigned int *last_pc);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
@@ -2192,11 +2222,13 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     unsigned int watch_value, watch_reads, negative_reads, negative_pc;
                     unsigned int set_pc, set_old, set_new, set_pre_op[6], set_op[6];
                     unsigned int context_d1, context_a7, context_pc, context_sr, context_irq4, context_stack[4];
+                    unsigned int irq_sets, irq_clears, irq_invalid, irq_last_pc;
                     s18_workram_watch_snapshot(&watch_value, &watch_reads, &negative_reads,
                                                &negative_pc, &set_pc, &set_old, &set_new,
                                                set_pre_op, set_op, &context_d1, &context_a7,
                                                &context_pc, &context_sr, &context_irq4,
                                                context_stack);
+                    s18_irq4_watch_snapshot(&irq_sets, &irq_clears, &irq_invalid, &irq_last_pc);
                     video_draw_debug_text(
                         8, 200, rgb(255, 255, 255),
                         "WSET:PC:%06X %04X>%04X",
@@ -2207,9 +2239,9 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                         context_d1, context_a7, context_pc);
                     video_draw_debug_text(
                         8, 216, rgb(255, 255, 255),
-                        "WSR:%04X I4:%08X B:%06X %06X",
-                        context_sr, context_irq4, context_stack[1],
-                        context_stack[2]);
+                        "WSR:%04X I4:%08X S:%u C:%u X:%u P:%06X",
+                        context_sr, context_irq4, irq_sets, irq_clears,
+                        irq_invalid, irq_last_pc);
                 }
             }
         }"""
@@ -3225,6 +3257,8 @@ static unsigned long long cpu_profile_clock_us(void)
         raise RuntimeError("Pinned recomp.c failed its hot-block sampler anchors.")
     include_anchor = '#include "fd1094.h"\n'
     sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V6 */
+volatile uint32_t mw68k_profile_instruction_pc;
+extern void s18_irq4_trace_write(s18_t *m, int value);
 #define LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u
 static struct { uint32_t key, samples, cycles, host_us; uint16_t op[6]; } g_m68k_hot_blocks[4096];
 static uint32_t g_m68k_hot_divider;
@@ -3332,6 +3366,9 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     if recomp_text.count(include_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: recomp.c include anchor changed.")
     recomp_text = recomp_text.replace(include_anchor, include_anchor + "#include <sys/time.h>\n" + sampler_code, 1)
+    if recomp_text.count("m->irq4_pending = 0;") != 2:
+        raise RuntimeError("Cannot instrument IRQ4 writes: expected two pinned clear sites.")
+    recomp_text = recomp_text.replace("m->irq4_pending = 0;", "s18_irq4_trace_write(m, 0);")
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
     loop_patch = loop_anchor + """        uint32_t profile_key = ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu);
         mw68k_profile_current_pc = profile_key & 0x00FFFFFFu;
@@ -3357,8 +3394,12 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
         "        bfn(m, s);\n        if (profile_this) mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before), (uint32_t)(mw68k_profile_clock_us() - profile_host_before));\n",
         1,
     )
-    if "LINDELANI_M68K_BLOCK_PROFILE_V6" not in recomp_text or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
-        raise RuntimeError("68000 hot-block sampler verification failed.")
+    if ("LINDELANI_M68K_BLOCK_PROFILE_V6" not in recomp_text
+            or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text
+            or "mw68k_profile_snapshot(" not in recomp_text
+            or "volatile uint32_t mw68k_profile_instruction_pc;" not in recomp_text
+            or "s18_irq4_trace_write(m, 0);" not in recomp_text):
+        raise RuntimeError("68000 hot-block sampler / IRQ4 trace verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
     print("VERIFIED: 68000 hot-block sampler V6 installed (120-frame windows, sampled host execution time, sample counts and six decrypted words).")
 
@@ -3451,8 +3492,38 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     }"""
     if s18_text.count(read16_work_anchor) != 1 or s18_text.count(write16_work_anchor) != 1:
         raise RuntimeError("Cannot install work-RAM flag watchpoint: bus anchors changed.")
+    irq4_trace = """/* LINDELANI_IRQ4_WRITE_TRACE_V1 */
+extern volatile unsigned int mw68k_profile_instruction_pc;
+static unsigned int g_irq4_trace_sets, g_irq4_trace_clears, g_irq4_trace_invalid;
+static unsigned int g_irq4_trace_last_pc;
+void s18_irq4_trace_write(s18_t *m, int value)
+{
+    m->irq4_pending = value;
+    g_irq4_trace_last_pc = mw68k_profile_instruction_pc;
+    if (value == 0) g_irq4_trace_clears++;
+    else if (value == 1) g_irq4_trace_sets++;
+    else g_irq4_trace_invalid++;
+}
+void s18_irq4_watch_snapshot(unsigned int *sets, unsigned int *clears,
+                             unsigned int *invalid, unsigned int *last_pc)
+{
+    if (sets) *sets = g_irq4_trace_sets;
+    if (clears) *clears = g_irq4_trace_clears;
+    if (invalid) *invalid = g_irq4_trace_invalid;
+    if (last_pc) *last_pc = g_irq4_trace_last_pc;
+}
+"""
+    mapper_write_anchor = "void s18_mapper_write(s18_t *m, uint32_t offset, uint8_t data)\n"
+    if s18_text.count(mapper_write_anchor) != 1:
+        raise RuntimeError("Cannot instrument IRQ4: mapper-write anchor changed.")
+    s18_text = s18_text.replace(mapper_write_anchor, irq4_trace + mapper_write_anchor, 1)
+    if s18_text.count("m->irq4_pending = 1;") != 2:
+        raise RuntimeError("Cannot instrument IRQ4: expected two pinned set sites.")
+    s18_text = s18_text.replace("m->irq4_pending = 1;", "s18_irq4_trace_write(m, 1);")
+
     watch_state = """/* LINDELANI_WORKRAM_FLAG_WATCH_V1 */
 extern volatile uint32_t mw68k_profile_current_pc;
+extern volatile unsigned int mw68k_profile_instruction_pc;
 extern void mw68k_profile_context(unsigned int *d1, unsigned int *a7,
                                    unsigned int *pc, unsigned int *sr);
 extern void mw68k_profile_history(unsigned int *pcs);
@@ -3492,10 +3563,10 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
         if (address == 0xFFE02C) {
             g_moondancer_watch_reads++;
             g_moondancer_watch_value = value;
-            g_moondancer_watch_read_pc = mw68k_profile_current_pc;
+            g_moondancer_watch_read_pc = mw68k_profile_instruction_pc;
             if (value & 0x8000u) {
                 g_moondancer_watch_negative_reads++;
-                g_moondancer_watch_negative_pc = mw68k_profile_current_pc;
+                g_moondancer_watch_negative_pc = mw68k_profile_instruction_pc;
             }
         }
         return value;
@@ -3506,10 +3577,13 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
             if (data & 0x8000u) {
                 g_moondancer_watch_set_old = be16(&m->workram[address & 0x3FFF]);
                 g_moondancer_watch_set_new = data;
-                g_moondancer_watch_set_pc = mw68k_profile_current_pc;
+                g_moondancer_watch_set_pc = mw68k_profile_instruction_pc;
                 mw68k_profile_context(&g_moondancer_watch_d1, &g_moondancer_watch_a7,
                                       &g_moondancer_watch_pc, &g_moondancer_watch_sr);
+                g_moondancer_watch_pc = mw68k_profile_instruction_pc;
                 g_moondancer_watch_irq4 = m->irq4_pending;
+                if (m->irq4_pending != 0 && m->irq4_pending != 1)
+                    g_irq4_trace_invalid++;
                 mw68k_profile_history(g_moondancer_watch_stack);
                 for (unsigned int i = 0; i < 6; i++) {
                     g_moondancer_watch_set_pre_op[i] = s18_fetch16(m, (mw68k_profile_current_pc - 12u + i * 2u) & 0x00FFFFFFu);
@@ -3528,7 +3602,9 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
             or "g_moondancer_watch_reads++" not in s18_text
             or "g_moondancer_watch_negative_reads++" not in s18_text
             or "g_moondancer_watch_set_pc = mw68k_profile_current_pc" not in s18_text
-            or "g_moondancer_watch_set_op[i] = s18_fetch16" not in s18_text):
+            or "g_moondancer_watch_set_op[i] = s18_fetch16" not in s18_text
+            or "LINDELANI_IRQ4_WRITE_TRACE_V1" not in s18_text
+            or "s18_irq4_trace_write(m, 1);" not in s18_text):
         raise RuntimeError("Work-RAM flag watchpoint verification failed.")
 
     s18_source.write_text(s18_text, encoding="utf-8", newline="\n")
