@@ -3631,7 +3631,7 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
                  * The standard 68000 exception frame follows immediately:
                  * saved SR word, then interrupted PC long. */
                 {
-                    unsigned int frame = (g_moondancer_watch_a7 + 56u) & 0x3FFFu;
+                    unsigned int frame = (g_moondancer_watch_a7 + 60u) & 0x3FFFu;
                     g_moondancer_watch_return_sr = be16(&m->workram[frame]);
                     g_moondancer_watch_return_pc =
                         ((unsigned int)be16(&m->workram[(frame + 2u) & 0x3FFFu]) << 16) |
