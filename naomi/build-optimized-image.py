@@ -3195,14 +3195,19 @@ static unsigned long long cpu_profile_clock_us(void)
     if "int mw68k_run_compiled(" not in recomp_text or "while (s->cycles - start < cycles) {" not in recomp_text:
         raise RuntimeError("Pinned recomp.c failed its hot-block sampler anchors.")
     include_anchor = '#include "fd1094.h"\n'
-    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V3 */
+    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V4 */
+#define LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u
 static struct { uint32_t key, samples, cycles; uint16_t op[6]; } g_m68k_hot_blocks[4096];
 static uint32_t g_m68k_hot_divider;
+static uint32_t g_m68k_profile_frames;
+static unsigned int g_m68k_published_keys[3];
+static unsigned int g_m68k_published_costs[3];
+static unsigned int g_m68k_published_op[6][3];
 
 static void mw68k_profile_sample(s18_t *m, uint32_t key, uint32_t cycles)
 {
-    /* One sample per 64 translated block executions; rank by emulated cycles,
-     * not entry frequency, so long/expensive blocks rise above tiny hot blocks. */
+    /* One sample per 64 translated block executions; rank over a fixed
+     * 120-frame window so rankings do not fluctuate from frame to frame. */
     if ((++g_m68k_hot_divider & 63u) != 0u)
         return;
     unsigned int slot = (unsigned int)((key * 2654435761u) >> 20) & 4095u;
@@ -3223,42 +3228,53 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
                             unsigned int *op2, unsigned int *op3,
                             unsigned int *op4, unsigned int *op5)
 {
-    unsigned int top_keys[3] = {0, 0, 0};
-    unsigned int top_costs[3] = {0, 0, 0};
-    unsigned int top_op[6][3] = {{0}};
-    for (unsigned int i = 0; i < 4096u; ++i) {
-        unsigned int cost = g_m68k_hot_blocks[i].cycles;
-        unsigned int rank = 3u;
-        for (unsigned int j = 0; j < 3u; ++j) {
-            if (cost > top_costs[j]) {
-                rank = j;
-                break;
+    /* Called once per presented frame. Publish only after a complete window;
+     * keep displaying the previous completed window in between. */
+    if (++g_m68k_profile_frames >= LINDELANI_M68K_PROFILE_WINDOW_FRAMES) {
+        unsigned int top_keys[3] = {0, 0, 0};
+        unsigned int top_costs[3] = {0, 0, 0};
+        unsigned int top_op[6][3] = {{0}};
+        for (unsigned int i = 0; i < 4096u; ++i) {
+            unsigned int cost = g_m68k_hot_blocks[i].cycles;
+            unsigned int rank = 3u;
+            for (unsigned int j = 0; j < 3u; ++j) {
+                if (cost > top_costs[j]) {
+                    rank = j;
+                    break;
+                }
             }
-        }
-        if (rank < 3u) {
-            for (unsigned int j = 2u; j > rank; --j) {
-                top_costs[j] = top_costs[j - 1u];
-                top_keys[j] = top_keys[j - 1u];
+            if (rank < 3u) {
+                for (unsigned int j = 2u; j > rank; --j) {
+                    top_costs[j] = top_costs[j - 1u];
+                    top_keys[j] = top_keys[j - 1u];
+                    for (unsigned int k = 0; k < 6u; ++k)
+                        top_op[k][j] = top_op[k][j - 1u];
+                }
+                top_costs[rank] = cost;
+                top_keys[rank] = g_m68k_hot_blocks[i].key;
                 for (unsigned int k = 0; k < 6u; ++k)
-                    top_op[k][j] = top_op[k][j - 1u];
+                    top_op[k][rank] = g_m68k_hot_blocks[i].op[k];
             }
-            top_costs[rank] = cost;
-            top_keys[rank] = g_m68k_hot_blocks[i].key;
-            for (unsigned int k = 0; k < 6u; ++k)
-                top_op[k][rank] = g_m68k_hot_blocks[i].op[k];
+            g_m68k_hot_blocks[i].cycles = 0;
+            g_m68k_hot_blocks[i].samples = 0;
         }
-        g_m68k_hot_blocks[i].cycles = 0;
-        g_m68k_hot_blocks[i].samples = 0;
+        for (unsigned int i = 0; i < 3u; ++i) {
+            g_m68k_published_keys[i] = top_keys[i];
+            g_m68k_published_costs[i] = top_costs[i];
+            for (unsigned int k = 0; k < 6u; ++k)
+                g_m68k_published_op[k][i] = top_op[k][i];
+        }
+        g_m68k_profile_frames = 0;
     }
     for (unsigned int i = 0; i < 3u; ++i) {
-        if (keys) keys[i] = top_keys[i];
-        if (costs) costs[i] = top_costs[i];
-        if (op0) op0[i] = top_op[0][i];
-        if (op1) op1[i] = top_op[1][i];
-        if (op2) op2[i] = top_op[2][i];
-        if (op3) op3[i] = top_op[3][i];
-        if (op4) op4[i] = top_op[4][i];
-        if (op5) op5[i] = top_op[5][i];
+        if (keys) keys[i] = g_m68k_published_keys[i];
+        if (costs) costs[i] = g_m68k_published_costs[i];
+        if (op0) op0[i] = g_m68k_published_op[0][i];
+        if (op1) op1[i] = g_m68k_published_op[1][i];
+        if (op2) op2[i] = g_m68k_published_op[2][i];
+        if (op3) op3[i] = g_m68k_published_op[3][i];
+        if (op4) op4[i] = g_m68k_published_op[4][i];
+        if (op5) op5[i] = g_m68k_published_op[5][i];
     }
 }
 """
@@ -3284,10 +3300,10 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
         "        bfn(m, s);\n        mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\n",
         1,
     )
-    if "LINDELANI_M68K_BLOCK_PROFILE_V3" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
+    if "LINDELANI_M68K_BLOCK_PROFILE_V4" not in recomp_text or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
         raise RuntimeError("68000 hot-block sampler verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: 68000 hot-block sampler V3 installed (six decrypted words, sampled emulated-cycle cost per block).")
+    print("VERIFIED: 68000 hot-block sampler V4 installed (stable 120-frame windows, six decrypted words for the top three blocks).")
 
     # The source tree is restored and instrumented above on every run. Do not
     # trust an existing sound.o: stale objects would silently omit the current
