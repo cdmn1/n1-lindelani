@@ -2451,7 +2451,13 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             g_z80_jr_target = jr_target;
             g_z80_jr_disp = jr_disp;
         }
-        z80_step(&audio->cpu);
+        /* LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1 */
+        if (audio->cpu.nmi_pending ||
+            (audio->cpu.int_pending && audio->cpu.iff1)) {
+            z80_step(&audio->cpu);
+        } else {
+            (void)z80_step_no_interrupts(&audio->cpu);
+        }
         if (trace_jr) {
             if (audio->cpu.pc == jr_target) g_z80_jr_taken++;
             else g_z80_jr_not_taken++;
@@ -2648,6 +2654,10 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     # the full step is retained for pending NMI/accepted maskable interrupts.
     if "LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1" not in verified_sound:
         step_anchor = """        z80_step(&audio->cpu);
+        if (trace_jr) {
+            if (audio->cpu.pc == jr_target) g_z80_jr_taken++;
+            else g_z80_jr_not_taken++;
+        }
         z80_steps++;"""
         step_replacement = """        /* LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1 */
         if (audio->cpu.nmi_pending ||
@@ -2656,9 +2666,13 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         } else {
             (void)z80_step_no_interrupts(&audio->cpu);
         }
+        if (trace_jr) {
+            if (audio->cpu.pc == jr_target) g_z80_jr_taken++;
+            else g_z80_jr_not_taken++;
+        }
         z80_steps++;"""
         if sound_text.count(step_anchor) != 1:
-            raise RuntimeError("Cannot install Z80 scheduler fast path: instruction-step anchor changed.")
+            raise RuntimeError("Cannot install Z80 scheduler fast path: combined hotspot/scheduler anchor changed.")
         sound_text = sound_text.replace(step_anchor, step_replacement, 1)
         sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
         verified_sound = sound_source.read_text(encoding="utf-8")
