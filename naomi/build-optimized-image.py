@@ -2079,7 +2079,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         framebuffer_text,
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
-    hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+    hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
@@ -2146,7 +2146,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 8, 128, rgb(255, 255, 255),
                 "MPF:%u TICKS / %u CALLS", mcu_poll_ticks, mcu_poll_calls);
             {
-                unsigned int cpu_keys[3], cpu_counts[3];
+                unsigned int cpu_keys[3], cpu_counts[3], cpu_samples[3];
                 unsigned int cpu_op0[3], cpu_op1[3], cpu_op2[3];
                 unsigned int cpu_op3[3], cpu_op4[3], cpu_op5[3];
                 mw68k_profile_snapshot(cpu_keys, cpu_counts,
@@ -2154,13 +2154,13 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                        cpu_op3, cpu_op4, cpu_op5);
                 video_draw_debug_text(
                     8, 136, rgb(255, 255, 255),
-                    "MBC1:%08X=%u", cpu_keys[0], cpu_counts[0]);
+                    "MBC1:%08X=%u N:%u", cpu_keys[0], cpu_counts[0], cpu_samples[0]);
                 video_draw_debug_text(
                     8, 144, rgb(255, 255, 255),
-                    "MBC2:%08X=%u", cpu_keys[1], cpu_counts[1]);
+                    "MBC2:%08X=%u N:%u", cpu_keys[1], cpu_counts[1], cpu_samples[1]);
                 video_draw_debug_text(
                     8, 152, rgb(255, 255, 255),
-                    "MBC3:%08X=%u", cpu_keys[2], cpu_counts[2]);
+                    "MBC3:%08X=%u N:%u", cpu_keys[2], cpu_counts[2], cpu_samples[2]);
                 video_draw_debug_text(
                     8, 160, rgb(255, 255, 255),
                     "OP:%04X %04X %04X %04X %04X %04X",
@@ -3195,13 +3195,13 @@ static unsigned long long cpu_profile_clock_us(void)
     if "int mw68k_run_compiled(" not in recomp_text or "while (s->cycles - start < cycles) {" not in recomp_text:
         raise RuntimeError("Pinned recomp.c failed its hot-block sampler anchors.")
     include_anchor = '#include "fd1094.h"\n'
-    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V4 */
+    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V5 */
 #define LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u
 static struct { uint32_t key, samples, cycles; uint16_t op[6]; } g_m68k_hot_blocks[4096];
 static uint32_t g_m68k_hot_divider;
 static uint32_t g_m68k_profile_frames;
 static unsigned int g_m68k_published_keys[3];
-static unsigned int g_m68k_published_costs[3];
+static unsigned int g_m68k_published_costs[3];\nstatic unsigned int g_m68k_published_samples[3];
 static unsigned int g_m68k_published_op[6][3];
 
 static void mw68k_profile_sample(s18_t *m, uint32_t key, uint32_t cycles)
@@ -3300,10 +3300,10 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
         "        bfn(m, s);\n        mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\n",
         1,
     )
-    if "LINDELANI_M68K_BLOCK_PROFILE_V4" not in recomp_text or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
+    if "LINDELANI_M68K_BLOCK_PROFILE_V5" not in recomp_text or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
         raise RuntimeError("68000 hot-block sampler verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: 68000 hot-block sampler V4 installed (stable 120-frame windows, six decrypted words for the top three blocks).")
+    print("VERIFIED: 68000 hot-block sampler V5 installed (120-frame windows, sample counts and six decrypted words for the top three blocks).")
 
     # The source tree is restored and instrumented above on every run. Do not
     # trust an existing sound.o: stale objects would silently omit the current
