@@ -2070,6 +2070,14 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         framebuffer_text,
         flags=re.S,
     )
+    # A previous failed build may have left an older two-argument declaration
+    # in framebuffer.c. Remove every generated declaration before inserting the
+    # current four-argument signature, so retries cannot create conflicting types.
+    framebuffer_text = re.sub(
+        r"extern void mw68k_profile_snapshot\\([^;]*\\);\\s*",
+        "",
+        framebuffer_text,
+    )
     hotspot_decl_anchor = "int naomi_present_argb8888("
     hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *op0, unsigned int *op1);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
