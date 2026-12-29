@@ -1868,7 +1868,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         # a prior run may have installed the fields but not the callback or
         # visible CPU row. Repair missing pieces instead of aborting.
         if "void naomi_cpu_phase_update" not in framebuffer_text:
-            cpu_callback_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\n"
+            cpu_callback_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\\n"
             cpu_callback = """void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us)
 {
     cpu_compiled_us = compiled_us;
@@ -2967,7 +2967,7 @@ static void profile_report(void)
                       (unsigned)g_profile_last_miss_pc);
     fprintf(stderr,
             "LINDELANI PERF: compiled=%llu cycles (%u%%), interpreter=%llu cycles, "
-            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\n",
+            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\\n",
             (unsigned long long)g_profile_compiled_cycles, pct,
             (unsigned long long)g_profile_fallback_cycles,
             (unsigned long long)g_profile_compiled_calls,
@@ -2980,7 +2980,7 @@ static void profile_report(void)
         (
             '        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;\n',
             '''        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;
-        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\n",
+        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\\n",
                 g_use_recomp ? "enabled" : "disabled", (unsigned)mw_block_count);
         fflush(stderr);
         naomi_perf_update(g_use_recomp ? 1u : 0u, (unsigned)mw_block_count,
