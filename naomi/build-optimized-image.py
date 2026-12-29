@@ -3198,29 +3198,32 @@ static unsigned long long cpu_profile_clock_us(void)
     sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V6 */
 #define LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u
 static struct { uint32_t key, samples, cycles, host_us; uint16_t op[6]; } g_m68k_hot_blocks[4096];
-static uint32_t g_m68k_hot_divider;\nstatic unsigned long long mw68k_profile_clock_us(void) { struct timeval tv; gettimeofday(&tv, 0); return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec; }\nstatic int mw68k_profile_should_sample(void) { return ((++g_m68k_hot_divider & 63u) == 0u); }
+static uint32_t g_m68k_hot_divider;
+static unsigned long long mw68k_profile_clock_us(void) { struct timeval tv; gettimeofday(&tv, 0); return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec; }
+static int mw68k_profile_should_sample(void) { return ((++g_m68k_hot_divider & 63u) == 0u); }
 static uint32_t g_m68k_profile_frames;
 static unsigned int g_m68k_published_keys[3];
-static unsigned int g_m68k_published_costs[3];\nstatic unsigned int g_m68k_published_samples[3];
+static unsigned int g_m68k_published_costs[3];
+static unsigned int g_m68k_published_samples[3];
 static unsigned int g_m68k_published_op[6][3];
 
 static void mw68k_profile_sample(s18_t *m, uint32_t key, uint32_t cycles, uint32_t host_us)
 {
     /* One sample per 64 translated block executions; rank over a fixed
      * 120-frame window so rankings do not fluctuate from frame to frame. */
-    if ((++g_m68k_hot_divider & 63u) != 0u)
-        return;
     unsigned int slot = (unsigned int)((key * 2654435761u) >> 20) & 4095u;
     if (g_m68k_hot_blocks[slot].key != key) {
         g_m68k_hot_blocks[slot].key = key;
         g_m68k_hot_blocks[slot].samples = 0;
-        g_m68k_hot_blocks[slot].cycles = 0;\n        g_m68k_hot_blocks[slot].host_us = 0;
+        g_m68k_hot_blocks[slot].cycles = 0;
+        g_m68k_hot_blocks[slot].host_us = 0;
         for (unsigned int i = 0; i < 6u; ++i)
             g_m68k_hot_blocks[slot].op[i] =
                 s18_fetch16(m, (key & 0x00FFFFFFu) + i * 2u);
     }
     g_m68k_hot_blocks[slot].samples++;
-    g_m68k_hot_blocks[slot].cycles += cycles;\n    g_m68k_hot_blocks[slot].host_us += host_us;
+    g_m68k_hot_blocks[slot].cycles += cycles;
+    g_m68k_hot_blocks[slot].host_us += host_us;
 }
 
 void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned int *samples,
@@ -3258,7 +3261,8 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
                 for (unsigned int k = 0; k < 6u; ++k)
                     top_op[k][rank] = g_m68k_hot_blocks[i].op[k];
             }
-            g_m68k_hot_blocks[i].cycles = 0;\n            g_m68k_hot_blocks[i].host_us = 0;
+            g_m68k_hot_blocks[i].cycles = 0;
+            g_m68k_hot_blocks[i].host_us = 0;
             g_m68k_hot_blocks[i].samples = 0;
         }
         for (unsigned int i = 0; i < 3u; ++i) {
@@ -3289,6 +3293,8 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
     loop_patch = loop_anchor + """        uint32_t profile_key = ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu);
         int64_t profile_cycles_before = s->cycles;
+        int profile_this = mw68k_profile_should_sample();
+        unsigned long long profile_host_before = profile_this ? mw68k_profile_clock_us() : 0;
 """
     if recomp_text.count(loop_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: compiled-run loop anchor changed.")
