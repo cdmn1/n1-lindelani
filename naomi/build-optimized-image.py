@@ -3586,8 +3586,8 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
                     g_irq4_trace_invalid++;
                 mw68k_profile_history(g_moondancer_watch_stack);
                 for (unsigned int i = 0; i < 6; i++) {
-                    g_moondancer_watch_set_pre_op[i] = s18_fetch16(m, (mw68k_profile_current_pc - 12u + i * 2u) & 0x00FFFFFFu);
-                    g_moondancer_watch_set_op[i] = s18_fetch16(m, (mw68k_profile_current_pc + i * 2u) & 0x00FFFFFFu);
+                    g_moondancer_watch_set_pre_op[i] = s18_fetch16(m, (mw68k_profile_instruction_pc - 12u + i * 2u) & 0x00FFFFFFu);
+                    g_moondancer_watch_set_op[i] = s18_fetch16(m, (mw68k_profile_instruction_pc + i * 2u) & 0x00FFFFFFu);
                 }
             }
         }
@@ -3602,6 +3602,8 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
             or "g_moondancer_watch_reads++" not in s18_text
             or "g_moondancer_watch_negative_reads++" not in s18_text
             or "g_moondancer_watch_set_pc = mw68k_profile_instruction_pc" not in s18_text
+            or "mw68k_profile_instruction_pc - 12u + i * 2u" not in s18_text
+            or "mw68k_profile_instruction_pc + i * 2u" not in s18_text
             or "g_moondancer_watch_set_op[i] = s18_fetch16" not in s18_text
             or "LINDELANI_IRQ4_WRITE_TRACE_V1" not in s18_text
             or "s18_irq4_trace_write(m, 1);" not in s18_text):
