@@ -2206,7 +2206,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                         context_d1, context_a7, context_stack[0]);
                     video_draw_debug_text(
                         8, 216, rgb(255, 255, 255),
-                        "WSTK:%08X %08X %08X",
+                        "WBLK:%06X %06X %06X",
                         context_stack[1], context_stack[2],
                         context_stack[3]);
                 }
@@ -3228,6 +3228,10 @@ static unsigned long long cpu_profile_clock_us(void)
 static struct { uint32_t key, samples, cycles, host_us; uint16_t op[6]; } g_m68k_hot_blocks[4096];
 static uint32_t g_m68k_hot_divider;
 volatile uint32_t mw68k_profile_current_pc;
+static uint32_t g_mw68k_block_history[4];
+void mw68k_profile_history(unsigned int *pcs) {
+    if (pcs) for (unsigned int i = 0; i < 4; ++i) pcs[i] = g_m68k_block_history[i];
+}
 static mw68k_t *g_mw68k_profile_state;
 void mw68k_profile_context(unsigned int *d1, unsigned int *a7) {
     if (d1) *d1 = g_mw68k_profile_state ? g_mw68k_profile_state->d[1] : 0;
@@ -3327,6 +3331,8 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
     loop_patch = loop_anchor + """        uint32_t profile_key = ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu);
         mw68k_profile_current_pc = profile_key & 0x00FFFFFFu;
+        for (unsigned int h = 3; h > 0; --h) g_m68k_block_history[h] = g_m68k_block_history[h - 1];
+        g_m68k_block_history[0] = mw68k_profile_current_pc;
         g_mw68k_profile_state = s;
         int64_t profile_cycles_before = s->cycles;
         int profile_this = mw68k_profile_should_sample();
@@ -3444,6 +3450,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     watch_state = """/* LINDELANI_WORKRAM_FLAG_WATCH_V1 */
 extern volatile uint32_t mw68k_profile_current_pc;
 extern void mw68k_profile_context(unsigned int *d1, unsigned int *a7);
+extern void mw68k_profile_history(unsigned int *pcs);
 static unsigned int g_moondancer_watch_reads, g_moondancer_watch_negative_reads;
 static unsigned int g_moondancer_watch_value, g_moondancer_watch_read_pc, g_moondancer_watch_negative_pc;
 static unsigned int g_moondancer_watch_set_pc, g_moondancer_watch_set_old, g_moondancer_watch_set_new;
@@ -3492,9 +3499,7 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
                 g_moondancer_watch_set_new = data;
                 g_moondancer_watch_set_pc = mw68k_profile_current_pc;
                 mw68k_profile_context(&g_moondancer_watch_d1, &g_moondancer_watch_a7);
-                for (unsigned int i = 0; i < 4; i++)
-                    g_moondancer_watch_stack[i] = (g_moondancer_watch_a7 >= 0xFFC000u && g_moondancer_watch_a7 <= 0xFFFFF0u)
-                        ? s18_read32(m, g_moondancer_watch_a7 + i * 4u) : 0;
+                mw68k_profile_history(g_moondancer_watch_stack);
                 for (unsigned int i = 0; i < 6; i++) {
                     g_moondancer_watch_set_pre_op[i] = s18_fetch16(m, (mw68k_profile_current_pc - 12u + i * 2u) & 0x00FFFFFFu);
                     g_moondancer_watch_set_op[i] = s18_fetch16(m, (mw68k_profile_current_pc + i * 2u) & 0x00FFFFFFu);
