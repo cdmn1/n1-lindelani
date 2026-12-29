@@ -2382,9 +2382,9 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
     verified_sound = sound_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_PHASE_PROFILE_V1" not in verified_sound
-            or "g_z80_profile_steps += z80_steps;" not in verified_sound
+            or "g_z80_profile_steps += z80_steps * 32ull;" not in verified_sound
             or "struct audio_profile_scope" not in verified_sound
-            or "g_audio_total_us += z80_profile_clock_us() - start;" not in verified_sound
+            or "g_audio_total_us += (z80_profile_clock_us() - start) * 32ull;" not in verified_sound
             or "g_audio_profile_calls++;" not in verified_sound
             or "~audio_profile_scope()" not in verified_sound
             or "LINDELANI_AUDIO_PROFILE_SAMPLING_V1" not in verified_sound
