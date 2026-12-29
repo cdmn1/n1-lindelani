@@ -2212,6 +2212,7 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
     hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);
 extern void mw68k_irq_snapshot(unsigned int *level, unsigned int *vector, unsigned int *pc, unsigned int *sr, unsigned int *count);
 extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *negative_reads, unsigned int *negative_pc, unsigned int *set_pc, unsigned int *set_old, unsigned int *set_new, unsigned int *set_pre_op, unsigned int *set_op, unsigned int *context_d1, unsigned int *context_a7, unsigned int *context_pc, unsigned int *context_sr, unsigned int *context_irq4, unsigned int *context_stack, unsigned int *return_sr, unsigned int *return_pc);\nextern void s18_irq4_watch_snapshot(unsigned int *sets, unsigned int *clears, unsigned int *invalid, unsigned int *last_pc);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+extern void s18_audio_timer_snapshot(unsigned int *timer_value, unsigned int *control, unsigned int *status, unsigned int *timer_remaining, unsigned int *reads, unsigned int *low_reads, unsigned int *high_reads, unsigned int *transitions, unsigned int *transition_delta);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
@@ -2240,6 +2241,18 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 8, 192, rgb(255, 255, 255),
                 "ZIO:LD A,%02X IN A,(%02X)",
                 z80_jr_taken, z80_jr_not_taken);
+            {
+                unsigned int yt_value, yt_control, yt_status, yt_remaining;
+                unsigned int yt_reads, yt_low, yt_high, yt_transitions, yt_delta;
+                s18_audio_timer_snapshot(&yt_value, &yt_control, &yt_status,
+                    &yt_remaining, &yt_reads, &yt_low, &yt_high,
+                    &yt_transitions, &yt_delta);
+                video_draw_debug_text(
+                    8, 240, rgb(255, 255, 255),
+                    "YT:%04X C:%02X S:%02X T:%d R:%u L:%u H:%u X:%u D:%u",
+                    yt_value, yt_control, yt_status, (int)yt_remaining,
+                    yt_reads, yt_low, yt_high, yt_transitions, yt_delta);
+            }
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
             unsigned int hot_bit_address, hot_relative;
             unsigned int flag_change_pc, flag_before, flag_after, flag_change_count;
@@ -2349,6 +2362,8 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
             or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
             or '"ZIO:LD A,%02X IN A,(%02X)"' not in framebuffer_text
+            or '"YT:%04X C:%02X S:%02X T:%d R:%u L:%u H:%u X:%u D:%u"' not in framebuffer_text
+            or "s18_audio_timer_snapshot(&yt_value" not in framebuffer_text
             or '"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"' not in framebuffer_text):
         raise RuntimeError("8051 hotspot overlay verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
@@ -2717,6 +2732,108 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             or "audio->cpu.nmi_pending ||" not in verified_sound):
         raise RuntimeError("Z80 scheduler fast-path verification failed.")
     print("VERIFIED: Z80 interrupt arbitration is skipped on ordinary instructions.")
+
+    # Capture the YM1 Timer-A polling state without changing emulation timing.
+    if "LINDELANI_YM1_TIMER_TRACE_V1" not in verified_sound:
+        state_anchor = """    int64_t z80_remaining = 0;"""
+        state_new = """    int64_t z80_remaining = 0;
+
+    /* LINDELANI_YM1_TIMER_TRACE_V1 */
+    uint8_t diag_ym1_timer_a_hi = 0, diag_ym1_timer_a_lo = 0, diag_ym1_timer_ctrl = 0;
+    uint8_t diag_ym1_status = 0, diag_ym1_prev_bit = 0;
+    bool diag_ym1_have_prev = false;
+    unsigned int diag_ym1_reads = 0, diag_ym1_low = 0, diag_ym1_high = 0;
+    unsigned int diag_ym1_transitions = 0, diag_ym1_last_delta = 0;
+    unsigned int diag_ym1_last_transition_cycle = 0;"""
+        if sound_text.count(state_anchor) != 1:
+            raise RuntimeError("Cannot install YM1 timer trace: audio-state anchor changed.")
+        sound_text = sound_text.replace(state_anchor, state_new, 1)
+        read_anchor = """    case 0x80: return a->ym1.read(port & 3);"""
+        read_new = """    case 0x80: {
+        uint8_t status = a->ym1.read(port & 3);
+        if ((port & 3u) == 0u) {
+            unsigned int bit = status & 1u;
+            a->diag_ym1_status = status;
+            a->diag_ym1_reads++;
+            if (bit) a->diag_ym1_high++; else a->diag_ym1_low++;
+            if (!a->diag_ym1_have_prev || bit != a->diag_ym1_prev_bit) {
+                if (a->diag_ym1_have_prev) {
+                    a->diag_ym1_last_delta =
+                        (unsigned int)(a->cpu.cyc - a->diag_ym1_last_transition_cycle);
+                    a->diag_ym1_transitions++;
+                }
+                a->diag_ym1_prev_bit = (uint8_t)bit;
+                a->diag_ym1_last_transition_cycle = a->cpu.cyc;
+                a->diag_ym1_have_prev = true;
+            }
+        }
+        return status;
+    }"""
+        if sound_text.count(read_anchor) != 1:
+            raise RuntimeError("Cannot install YM1 timer trace: status-read anchor changed.")
+        sound_text = sound_text.replace(read_anchor, read_new, 1)
+        reg_anchor = """            uint8_t reg = a->ym_addr[chip][bank];
+            if (bank == 0 && reg == 0x28) {"""
+        reg_new = """            uint8_t reg = a->ym_addr[chip][bank];
+            if (chip == 0u && bank == 0u) {
+                if (reg == 0x24) a->diag_ym1_timer_a_hi = data;
+                else if (reg == 0x25) a->diag_ym1_timer_a_lo = data & 3u;
+                else if (reg == 0x27) a->diag_ym1_timer_ctrl = data;
+            }
+            if (bank == 0 && reg == 0x28) {"""
+        if sound_text.count(reg_anchor) != 1:
+            raise RuntimeError("Cannot install YM1 timer trace: register-write anchor changed.")
+        sound_text = sound_text.replace(reg_anchor, reg_new, 1)
+        snapshot_anchor = """static void rf_reg_write(s18_audio *a, unsigned offset, uint8_t data);"""
+        snapshot_new = snapshot_anchor + """
+
+extern "C" void s18_audio_timer_snapshot(unsigned int *timer_value,
+                                           unsigned int *control,
+                                           unsigned int *status,
+                                           unsigned int *timer_remaining,
+                                           unsigned int *reads,
+                                           unsigned int *low_reads,
+                                           unsigned int *high_reads,
+                                           unsigned int *transitions,
+                                           unsigned int *transition_delta)
+{
+    s18_audio *a = g_audio;
+    if (!a) {
+        if (timer_value) *timer_value = 0;
+        if (control) *control = 0;
+        if (status) *status = 0;
+        if (timer_remaining) *timer_remaining = 0xffffffffu;
+        if (reads) *reads = 0;
+        if (low_reads) *low_reads = 0;
+        if (high_reads) *high_reads = 0;
+        if (transitions) *transitions = 0;
+        if (transition_delta) *transition_delta = 0;
+        return;
+    }
+    if (timer_value) *timer_value = ((unsigned int)a->diag_ym1_timer_a_hi << 8) | a->diag_ym1_timer_a_lo;
+    if (control) *control = a->diag_ym1_timer_ctrl;
+    if (status) *status = a->diag_ym1_status;
+    if (timer_remaining) *timer_remaining = (unsigned int)a->i1.timer[0];
+    if (reads) *reads = a->diag_ym1_reads;
+    if (low_reads) *low_reads = a->diag_ym1_low;
+    if (high_reads) *high_reads = a->diag_ym1_high;
+    if (transitions) *transitions = a->diag_ym1_transitions;
+    if (transition_delta) *transition_delta = a->diag_ym1_last_delta;
+    a->diag_ym1_reads = a->diag_ym1_low = a->diag_ym1_high = 0;
+    a->diag_ym1_transitions = a->diag_ym1_last_delta = 0;
+}"""
+        if sound_text.count(snapshot_anchor) != 1:
+            raise RuntimeError("Cannot install YM1 timer trace: snapshot insertion anchor changed.")
+        sound_text = sound_text.replace(snapshot_anchor, snapshot_new, 1)
+        sound_source.write_text(sound_text, encoding="utf-8", newline="\\n")
+        verified_sound = sound_source.read_text(encoding="utf-8")
+    if ("LINDELANI_YM1_TIMER_TRACE_V1" not in verified_sound
+            or "a->ym1.read(port & 3)" not in verified_sound
+            or "a->i1.timer[0]" not in verified_sound
+            or "diag_ym1_timer_ctrl = data" not in verified_sound
+            or "diag_ym1_last_delta" not in verified_sound):
+        raise RuntimeError("YM1 Timer-A trace verification failed after writing sound.cpp.")
+    print("VERIFIED: YM1 Timer-A register writes, status transitions and timer countdown are traced without changing emulation.")
 
     # The parity LUT was benchmarked and did not materially reduce Z80 time.
     # Restore the pinned public interpreter so the next test isolates the
