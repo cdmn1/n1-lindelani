@@ -2104,19 +2104,9 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
         if framebuffer_text.count(cb_anchor) != 1:
             raise RuntimeError("Cannot install Z80 hotspot callback: CPU callback anchor changed.")
         framebuffer_text = framebuffer_text.replace(cb_anchor, hot_code + "\n" + cb_anchor, 1)
-        audio_row = "            (unsigned long)z80_profile_calls);"
-        if framebuffer_text.count(audio_row) != 1:
-            raise RuntimeError("Cannot install Z80 hotspot overlay: audio row anchor changed.")
-        framebuffer_text = framebuffer_text.replace(
-            audio_row,
-            audio_row + """;
-        video_draw_debug_text(8, 72, rgb(255, 255, 255),
-            "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
-            z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
-            z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
-            z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);""",
-            1,
-        )
+        # The Z80 line is inserted into the consolidated diagnostic block below.
+        # Keeping it out of the audio-row anchor avoids nesting it inside the
+        # subsequently injected 8051/68000 overlay block on rebuilds.
 
     # Expose sampled 8051 hotspots in the same on-screen diagnostic overlay.
     # framebuffer.c may already contain the previous profiler declaration/call
@@ -2171,6 +2161,12 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
     hotspot_overlay_anchor = """            (unsigned long)z80_profile_calls);"""
     hotspot_overlay = hotspot_overlay_anchor + """
         {
+            video_draw_debug_text(
+                8, 224, rgb(255, 255, 255),
+                "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
+                z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
+                z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
+                z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
             unsigned int hot_bit_address, hot_relative;
             unsigned int flag_change_pc, flag_before, flag_after, flag_change_count;
