@@ -2071,7 +2071,8 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         flags=re.S,
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
-    hotspot_decl = """extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
+    hotspot_decl = """extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
+extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
 extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                      unsigned int *ops, unsigned int *op_counts,
@@ -2093,6 +2094,8 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             unsigned int flag_change_pc, flag_before, flag_after, flag_change_count;
             unsigned int flag_set_pc, flag_set_count, flag_clear_pc, flag_clear_count;
             unsigned int irq_from, irq_vector, irq_priority, irq_count;
+            unsigned int irq_pcs[3], irq_pc_counts[3];
+            em8051_irq_pc_snapshot(irq_pcs, irq_pc_counts);
             em8051_irq_snapshot(&irq_from, &irq_vector, &irq_priority, &irq_count);
             em8051_profile_snapshot(pcs, pc_counts, ops, op_counts,
                                     &hot_bit_address, &hot_relative,
@@ -2123,6 +2126,11 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 8, 112, rgb(255, 255, 255),
                 "MINT:%03X>%03X P:%u N:%u",
                 irq_from, irq_vector, irq_priority, irq_count);
+            video_draw_debug_text(
+                8, 120, rgb(255, 255, 255),
+                "MISR:%03X=%u %03X=%u %03X=%u",
+                irq_pcs[0], irq_pc_counts[0], irq_pcs[1], irq_pc_counts[1],
+                irq_pcs[2], irq_pc_counts[2]);
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
         raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
@@ -2635,6 +2643,21 @@ static void z80_map_memory(s18_audio *a)
     static uint16_t g_8051_irq_from, g_8051_irq_vector;
     static uint8_t g_8051_irq_priority;
     static uint32_t g_8051_irq_count;
+    static uint32_t g_8051_irq_pc_samples[4096];
+    void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts)
+    {
+        unsigned int i, j;
+        for (i = 0; i < 3; ++i) pcs[i] = counts[i] = 0;
+        for (i = 0; i < 4096; ++i) {
+            uint32_t n = g_8051_irq_pc_samples[i];
+            for (j = 0; j < 3; ++j) if (n > counts[j]) {
+                unsigned int k;
+                for (k = 2; k > j; --k) { pcs[k] = pcs[k-1]; counts[k] = counts[k-1]; }
+                pcs[j] = i; counts[j] = n; break;
+            }
+        }
+        memset(g_8051_irq_pc_samples, 0, sizeof(g_8051_irq_pc_samples));
+    }
     void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                              unsigned int *priority, unsigned int *count)
     {
@@ -2757,6 +2780,8 @@ static void z80_map_memory(s18_audio *a)
                             }
                         }
                     }
+                    if (aCPU->mInterruptActive && g_8051_irq_vector == 0x003u && profile_pc < 4096u)
+                        g_8051_irq_pc_samples[profile_pc]++;
                     if ((++g_8051_profile_divider & 31u) == 0) {
                         if (profile_pc < 4096u)
                             g_8051_pc_samples[profile_pc]++;
