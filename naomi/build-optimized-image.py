@@ -2301,6 +2301,8 @@ static unsigned long long z80_profile_clock_us(void)
 }
 static unsigned long long g_audio_total_us;
 static unsigned long long g_audio_profile_calls;
+static unsigned int g_audio_profile_sequence;
+#define LINDELANI_AUDIO_PROFILE_SAMPLE_MASK 31u
 static unsigned int g_silent_sample_count, g_fm_sample_count, g_pcm_sample_count;
 static unsigned int g_audio_fast_returns, g_audio_sample_path_calls, g_audio_samples_total;
 extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps,
@@ -2330,15 +2332,21 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         sound_text = sound_text.replace(global_anchor, global_new, 1)
         loop_anchor = """    while ((long)(audio->cpu.cyc - start) < cycles) {
         if (audio->i1.irq && audio->cpu.iff1) {"""
-        loop_new = """    struct audio_profile_scope {
+        loop_new = """    /* LINDELANI_AUDIO_PROFILE_SAMPLING_V1: one call in 32 is timed.
+     * Sampling avoids thousands of expensive gettimeofday calls per frame;
+     * sampled durations and instruction counts are scaled to estimate totals. */
+    struct audio_profile_scope {
+        bool active;
         unsigned long long start;
-        audio_profile_scope() : start(z80_profile_clock_us()) {}
+        explicit audio_profile_scope(bool sample)
+            : active(sample), start(sample ? z80_profile_clock_us() : 0) {}
         ~audio_profile_scope() {
-            g_audio_total_us += z80_profile_clock_us() - start;
-            g_audio_profile_calls++;
+            if (active)
+                g_audio_total_us += (z80_profile_clock_us() - start) * 32ull;
         }
-    } audio_profile;
-    unsigned long long z80_start_us = z80_profile_clock_us();
+    } audio_profile((g_audio_profile_sequence++ & LINDELANI_AUDIO_PROFILE_SAMPLE_MASK) == 0u);
+    g_audio_profile_calls++;
+    unsigned long long z80_start_us = audio_profile.active ? z80_profile_clock_us() : 0;
     unsigned long long z80_steps = 0;
     while ((long)(audio->cpu.cyc - start) < cycles) {
         if (audio->i1.irq && audio->cpu.iff1) {"""
@@ -2352,8 +2360,10 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         step_new = """        z80_step(&audio->cpu);
         z80_steps++;
     }
-    g_z80_profile_us += z80_profile_clock_us() - z80_start_us;
-    g_z80_profile_steps += z80_steps;
+    if (audio_profile.active) {
+        g_z80_profile_us += (z80_profile_clock_us() - z80_start_us) * 32ull;
+        g_z80_profile_steps += z80_steps * 32ull;
+    }
 
     /* Muted mode:"""
         if sound_text.count(step_anchor) != 1:
@@ -2376,9 +2386,12 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             or "struct audio_profile_scope" not in verified_sound
             or "g_audio_total_us += z80_profile_clock_us() - start;" not in verified_sound
             or "g_audio_profile_calls++;" not in verified_sound
-            or "~audio_profile_scope()" not in verified_sound):
+            or "~audio_profile_scope()" not in verified_sound
+            or "LINDELANI_AUDIO_PROFILE_SAMPLING_V1" not in verified_sound
+            or "g_audio_total_us += (z80_profile_clock_us() - start) * 32ull;" not in verified_sound
+            or "g_z80_profile_steps += z80_steps * 32ull;" not in verified_sound):
         raise RuntimeError("Z80/audio total profiler verification failed after writing sound.cpp.")
-    print("VERIFIED: Z80 loop time, total audio routine time and call count are aggregated for the frame.")
+    print("VERIFIED: Z80 and audio timing are sampled 1-in-32 to minimise profiler overhead; call counts remain exact.")
 
     # Skip expensive YM3438/RF5C68 sample generation when the sound board has
     # no keyed FM operators, no DAC output and no enabled PCM channels. Keep
@@ -3172,9 +3185,7 @@ static unsigned long long cpu_profile_clock_us(void)
                   s18_mcu_run(m->mcu, slice);
                   g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
         audio_call = "                s18_audio_run(m->audio, (slice * 8) / 10);"
-        audio_repl = """                { unsigned long long t = cpu_profile_clock_us();
-                  s18_audio_run(m->audio, (slice * 8) / 10);
-                  g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
+        audio_repl = """                { s18_audio_run(m->audio, (slice * 8) / 10); g_cpu_sound_calls++; }"""
         if glue_text.count(mcu_call) != 3 or glue_text.count(audio_call) != 3:
             raise RuntimeError("Cannot install CPU phase profiler: reset/stopped peripheral call sites changed.")
         glue_text = glue_text.replace(mcu_call, mcu_repl)
@@ -3187,9 +3198,7 @@ static unsigned long long cpu_profile_clock_us(void)
         ran_mcu_repl = """            { unsigned long long t = cpu_profile_clock_us();
               s18_mcu_run(m->mcu, ran);
               g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
-        ran_audio_repl = """            { unsigned long long t = cpu_profile_clock_us();
-              s18_audio_run(m->audio, (ran * 8) / 10);
-              g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
+        ran_audio_repl = """            { s18_audio_run(m->audio, (ran * 8) / 10); g_cpu_sound_calls++; }"""
         if glue_text.count(ran_mcu) != 1 or glue_text.count(ran_audio) != 1:
             raise RuntimeError("Cannot install CPU phase profiler: interpreter peripheral call sites changed.")
         glue_text = glue_text.replace(ran_mcu, ran_mcu_repl, 1)
@@ -3207,9 +3216,7 @@ static unsigned long long cpu_profile_clock_us(void)
         normal_mcu_repl = """                { unsigned long long t = cpu_profile_clock_us();
                   s18_mcu_run(m->mcu, spent);
                   g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
-        normal_audio_repl = """                { unsigned long long t = cpu_profile_clock_us();
-                  s18_audio_run(m->audio, (spent * 8) / 10);
-                  g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
+        normal_audio_repl = """                { s18_audio_run(m->audio, (spent * 8) / 10); g_cpu_sound_calls++; }"""
         if glue_text.count(normal_mcu) != 1 or glue_text.count(normal_audio) != 1:
             raise RuntimeError("Cannot install CPU phase profiler: active peripheral call sites changed.")
         glue_text = glue_text.replace(normal_mcu, normal_mcu_repl, 1)
@@ -3220,14 +3227,13 @@ static unsigned long long cpu_profile_clock_us(void)
         finish_repl = """    mw68k_to_musashi(&g_rec);
     profile_report();
     if (++g_cpu_phase_calls >= 2u) {
-        naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
-                               (unsigned int)g_cpu_mcu_us,
-                               (unsigned int)g_cpu_sound_us);
         { unsigned int z80_us = 0, z80_steps = 0, audio_us = 0, audio_calls = 0;
           unsigned int silent_samples = 0, fm_samples = 0, pcm_samples = 0;
           s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, 0,
                                  &silent_samples, &fm_samples, &pcm_samples);
           audio_calls = g_cpu_sound_calls;
+          naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
+                                 (unsigned int)g_cpu_mcu_us, audio_us);
           naomi_z80_phase_update(z80_us, z80_steps, audio_us, audio_calls,
                                  silent_samples, fm_samples, pcm_samples); }
         g_cpu_compiled_us = g_cpu_mcu_us = g_cpu_sound_us = 0;
@@ -3241,6 +3247,8 @@ static unsigned long long cpu_profile_clock_us(void)
         glue_text = glue_text.replace(finish_anchor, finish_repl, 1)
     if "LINDELANI_CPU_PHASE_PROFILE_V1" not in glue_text:
         raise RuntimeError("CPU phase profiler marker missing.")
+    if "g_cpu_sound_us += cpu_profile_clock_us()" in glue_text:
+        raise RuntimeError("Per-call outer audio timing was not removed; profiler overhead would remain.")
     print("VERIFIED: compiled 68000, MCU and sound-board execution are timed separately.")
     if "LINDELANI_RUNTIME_PROFILE_V2" not in glue_text:
         raise RuntimeError("Runtime profiler marker missing after instrumentation.")
