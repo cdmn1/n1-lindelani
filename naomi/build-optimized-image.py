@@ -3246,10 +3246,10 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
     if recomp_text.count(loop_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: compiled-run loop anchor changed.")
     recomp_text = recomp_text.replace(loop_anchor, loop_patch, 1)
-    if "LINDELANI_M68K_BLOCK_PROFILE_V1" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
+    if "LINDELANI_M68K_BLOCK_PROFILE_V2" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
         raise RuntimeError("68000 hot-block sampler verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: 68000 hot-block sampler installed (one sample per 64 block entries).")
+    print("VERIFIED: 68000 hot-block sampler V2 installed (six decrypted words, one sample per 64 block entries).")
 
     # The source tree is restored and instrumented above on every run. Do not
     # trust an existing sound.o: stale objects would silently omit the current
