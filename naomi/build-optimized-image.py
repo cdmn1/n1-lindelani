@@ -2099,6 +2099,13 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         framebuffer_text,
         flags=re.S,
     )
+    # Rebuild the callback declaration on every run. This upgrades framebuffer.c
+    # left behind by a previous build from the old three-argument callback.
+    z80_callback_marker = "/* LINDELANI_Z80_HOTSPOTS_V1 */"
+    if z80_callback_marker in framebuffer_text:
+        callback_start = framebuffer_text.index(z80_callback_marker)
+        callback_end = framebuffer_text.index("void naomi_cpu_phase_update(", callback_start)
+        framebuffer_text = framebuffer_text[:callback_start] + framebuffer_text[callback_end:]
     if "LINDELANI_Z80_HOTSPOTS_V1" not in framebuffer_text:
         hot_code = """
 /* LINDELANI_Z80_HOTSPOTS_V1 */
