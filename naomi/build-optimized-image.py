@@ -2088,6 +2088,36 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             or '"Z:%lu SL:%lu FM:%lu PC:%lu"' in framebuffer_text
             or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text):
         raise RuntimeError("Audio branch overlay migration failed: stale counter labels remain.")
+    # Install Z80 PC/opcode hotspot display using the existing sampled audio calls.
+    if "LINDELANI_Z80_HOTSPOTS_V1" not in framebuffer_text:
+        hot_code = """
+/* LINDELANI_Z80_HOTSPOTS_V1 */
+static unsigned int z80_hot_pc[3], z80_hot_opcode[3], z80_hot_count[3];
+void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts)
+{
+    for (unsigned int i = 0; i < 3; ++i) {
+        z80_hot_pc[i] = pcs[i]; z80_hot_opcode[i] = ops[i]; z80_hot_count[i] = counts[i];
+    }
+}
+"""
+        cb_anchor = "void naomi_cpu_phase_update("
+        if framebuffer_text.count(cb_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 hotspot callback: CPU callback anchor changed.")
+        framebuffer_text = framebuffer_text.replace(cb_anchor, hot_code + "\\n" + cb_anchor, 1)
+        audio_row = "            (unsigned long)z80_profile_calls);"
+        if framebuffer_text.count(audio_row) != 1:
+            raise RuntimeError("Cannot install Z80 hotspot overlay: audio row anchor changed.")
+        framebuffer_text = framebuffer_text.replace(
+            audio_row,
+            audio_row + """;
+        video_draw_debug_text(8, 72, rgb(255, 255, 255),
+            "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
+            z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
+            z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
+            z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2])""",
+            1,
+        )
+
     # Expose sampled 8051 hotspots in the same on-screen diagnostic overlay.
     # framebuffer.c may already contain the previous profiler declaration/call
     # after a failed build; normalise those first so retries remain idempotent.
@@ -2305,10 +2335,15 @@ static unsigned int g_audio_profile_sequence;
 #define LINDELANI_AUDIO_PROFILE_SAMPLE_MASK 31u
 static unsigned int g_silent_sample_count, g_fm_sample_count, g_pcm_sample_count;
 static unsigned int g_audio_fast_returns, g_audio_sample_path_calls, g_audio_samples_total;
+/* LINDELANI_Z80_PC_HISTOGRAM_V1 */
+struct z80_pc_sample { unsigned int pc, count, opcode; };
+static struct z80_pc_sample g_z80_pc_samples[4096];
 extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps,
                                         unsigned int *total_us, unsigned int *calls,
                                         unsigned int *silent_samples, unsigned int *fm_samples,
-                                        unsigned int *pcm_samples)
+                                        unsigned int *pcm_samples,
+                                        unsigned int *hot_pc, unsigned int *hot_opcode,
+                                        unsigned int *hot_count)
 {
     if (elapsed_us) *elapsed_us = (unsigned int)g_z80_profile_us;
     if (steps) *steps = (unsigned int)g_z80_profile_steps;
@@ -2319,6 +2354,19 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     if (silent_samples) *silent_samples = g_silent_sample_count;
     if (fm_samples) *fm_samples = g_fm_sample_count;
     if (pcm_samples) *pcm_samples = g_pcm_sample_count;
+    if (hot_pc && hot_opcode && hot_count) {
+        for (unsigned int j = 0; j < 3; ++j) hot_pc[j] = hot_opcode[j] = hot_count[j] = 0;
+        for (unsigned int i = 0; i < 4096; ++i) {
+            const struct z80_pc_sample *e = &g_z80_pc_samples[i];
+            for (unsigned int j = 0; j < 3; ++j) if (e->count > hot_count[j]) {
+                for (unsigned int k = 2; k > j; --k) {
+                    hot_pc[k] = hot_pc[k-1]; hot_opcode[k] = hot_opcode[k-1]; hot_count[k] = hot_count[k-1];
+                }
+                hot_pc[j] = e->pc; hot_opcode[j] = e->opcode; hot_count[j] = e->count; break;
+            }
+        }
+    }
+    memset(g_z80_pc_samples, 0, sizeof(g_z80_pc_samples));
     g_silent_sample_count = g_fm_sample_count = g_pcm_sample_count = 0;
     g_audio_fast_returns = g_audio_sample_path_calls = g_audio_samples_total = 0;
     g_z80_profile_us = 0;
@@ -2349,6 +2397,13 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     unsigned long long z80_start_us = audio_profile.active ? z80_profile_clock_us() : 0;
     unsigned long long z80_steps = 0;
     while ((long)(audio->cpu.cyc - start) < cycles) {
+        if (audio_profile.active) {
+            const unsigned int pc = audio->cpu.pc;
+            struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
+            if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
+            e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
+            e->count++;
+        }
         if (audio->i1.irq && audio->cpu.iff1) {"""
         if sound_text.count(loop_anchor) != 1:
             raise RuntimeError("Cannot install Z80 profiler: instruction loop anchor changed.")
@@ -3165,7 +3220,8 @@ static unsigned long long g_cpu_compiled_us, g_cpu_mcu_us, g_cpu_sound_us;
 static unsigned int g_cpu_phase_calls, g_cpu_sound_calls;
 extern void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us);
 extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls, unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples);
-extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples);
+extern void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts);
+extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples, unsigned int *hot_pc, unsigned int *hot_opcode, unsigned int *hot_count);
 static unsigned long long cpu_profile_clock_us(void)
 {
     struct timeval tv;
@@ -3227,8 +3283,11 @@ static unsigned long long cpu_profile_clock_us(void)
     if (++g_cpu_phase_calls >= 2u) {
         { unsigned int z80_us = 0, z80_steps = 0, audio_us = 0, audio_calls = 0;
           unsigned int silent_samples = 0, fm_samples = 0, pcm_samples = 0;
+          unsigned int hot_pc[3] = {0}, hot_opcode[3] = {0}, hot_count[3] = {0};
           s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, 0,
-                                 &silent_samples, &fm_samples, &pcm_samples);
+                                 &silent_samples, &fm_samples, &pcm_samples,
+                                 hot_pc, hot_opcode, hot_count);
+          naomi_z80_hotspots_update(hot_pc, hot_opcode, hot_count);
           audio_calls = g_cpu_sound_calls;
           naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
                                  (unsigned int)g_cpu_mcu_us, audio_us);
