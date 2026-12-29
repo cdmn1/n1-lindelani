@@ -3259,7 +3259,7 @@ static unsigned long long g_cpu_compiled_us, g_cpu_mcu_us, g_cpu_sound_us;
 static unsigned int g_cpu_phase_calls, g_cpu_sound_calls;
 extern void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us);
 extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls, unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples);
-extern void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts);
+extern void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts, unsigned int jr_taken, unsigned int jr_not_taken, unsigned int jr_target, unsigned int jr_disp);
 extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples, unsigned int *hot_pc, unsigned int *hot_opcode, unsigned int *hot_count, unsigned int *jr_taken, unsigned int *jr_not_taken, unsigned int *jr_target, unsigned int *jr_disp);
 static unsigned long long cpu_profile_clock_us(void)
 {
