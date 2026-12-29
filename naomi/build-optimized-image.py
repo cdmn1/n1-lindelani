@@ -3601,7 +3601,7 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
     if ("LINDELANI_WORKRAM_FLAG_WATCH_V1" not in s18_text
             or "g_moondancer_watch_reads++" not in s18_text
             or "g_moondancer_watch_negative_reads++" not in s18_text
-            or "g_moondancer_watch_set_pc = mw68k_profile_current_pc" not in s18_text
+            or "g_moondancer_watch_set_pc = mw68k_profile_instruction_pc" not in s18_text
             or "g_moondancer_watch_set_op[i] = s18_fetch16" not in s18_text
             or "LINDELANI_IRQ4_WRITE_TRACE_V1" not in s18_text
             or "s18_irq4_trace_write(m, 1);" not in s18_text):
