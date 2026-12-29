@@ -2784,7 +2784,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         if sound_text.count(reg_anchor) != 1:
             raise RuntimeError("Cannot install YM1 timer trace: register-write anchor changed.")
         sound_text = sound_text.replace(reg_anchor, reg_new, 1)
-        snapshot_anchor = """static void rf_reg_write(s18_audio *a, unsigned offset, uint8_t data);"""
+        snapshot_anchor = """static uint8_t rf_mem_read(s18_audio *a, uint16_t addr);"""
         snapshot_new = snapshot_anchor + """
 
 extern "C" void s18_audio_timer_snapshot(unsigned int *timer_value,
