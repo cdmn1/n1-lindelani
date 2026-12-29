@@ -2644,6 +2644,7 @@ static void z80_map_memory(s18_audio *a)
     static uint8_t g_8051_irq_priority;
     static uint32_t g_8051_irq_count;
     static uint32_t g_8051_irq_pc_samples[4096];
+    static uint8_t g_8051_irq_trace_active;
     void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts)
     {
         unsigned int i, j;
@@ -2737,6 +2738,7 @@ static void z80_map_memory(s18_audio *a)
         g_8051_irq_vector = (uint16_t)dest_ip;
         g_8051_irq_priority = hi ? 1u : 0u;
         g_8051_irq_count++;
+        if (dest_ip == 0x003u) g_8051_irq_trace_active = 1;
 
     """
     if mcu_core_text.count(irq_anchor) != 1:
@@ -2780,8 +2782,10 @@ static void z80_map_memory(s18_audio *a)
                             }
                         }
                     }
-                    if (aCPU->mInterruptActive && g_8051_irq_vector == 0x003u && profile_pc < 4096u)
+                    if (g_8051_irq_trace_active && profile_pc < 4096u)
                         g_8051_irq_pc_samples[profile_pc]++;
+                    if (g_8051_irq_trace_active && profile_opcode == 0x32u)
+                        g_8051_irq_trace_active = 0;
                     if ((++g_8051_profile_divider & 31u) == 0) {
                         if (profile_pc < 4096u)
                             g_8051_pc_samples[profile_pc]++;
