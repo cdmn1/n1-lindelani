@@ -2071,7 +2071,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         flags=re.S,
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
-    hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+    hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *op0, unsigned int *op1);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
@@ -2138,13 +2138,12 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 8, 128, rgb(255, 255, 255),
                 "MPF:%u TICKS / %u CALLS", mcu_poll_ticks, mcu_poll_calls);
             {
-                unsigned int cpu_keys[3], cpu_counts[3];
-                mw68k_profile_snapshot(cpu_keys, cpu_counts);
+                unsigned int cpu_keys[3], cpu_counts[3], cpu_op0[3], cpu_op1[3];
+                mw68k_profile_snapshot(cpu_keys, cpu_counts, cpu_op0, cpu_op1);
                 video_draw_debug_text(
                     8, 136, rgb(255, 255, 255),
-                    "MBK:%08X=%u %08X=%u %08X=%u",
-                    cpu_keys[0], cpu_counts[0], cpu_keys[1], cpu_counts[1],
-                    cpu_keys[2], cpu_counts[2]);
+                    "MBK:%08X=%u OP:%04X %04X",
+                    cpu_keys[0], cpu_counts[0], cpu_op0[0], cpu_op1[0]);
             }
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
@@ -3159,10 +3158,10 @@ static unsigned long long cpu_profile_clock_us(void)
         raise RuntimeError("Pinned recomp.c failed its hot-block sampler anchors.")
     include_anchor = '#include "fd1094.h"\n'
     sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V1 */
-static struct { uint32_t key, count; } g_m68k_hot_blocks[4096];
+static struct { uint32_t key, count; uint16_t op0, op1; } g_m68k_hot_blocks[4096];
 static uint32_t g_m68k_hot_divider;
 
-static void mw68k_profile_sample(uint32_t key)
+static void mw68k_profile_sample(s18_t *m, uint32_t key)
 {
     /* One sample per 64 translated block entries keeps instrumentation cheap. */
     if ((++g_m68k_hot_divider & 63u) != 0u)
@@ -3171,31 +3170,38 @@ static void mw68k_profile_sample(uint32_t key)
     if (g_m68k_hot_blocks[slot].key != key) {
         g_m68k_hot_blocks[slot].key = key;
         g_m68k_hot_blocks[slot].count = 0;
+        g_m68k_hot_blocks[slot].op0 = s18_fetch16(m, key & 0x00FFFFFFu);
+        g_m68k_hot_blocks[slot].op1 = s18_fetch16(m, (key & 0x00FFFFFFu) + 2u);
     }
     g_m68k_hot_blocks[slot].count++;
 }
 
-void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts)
+void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
+                            unsigned int *op0, unsigned int *op1)
 {
     unsigned int top_keys[3] = {0, 0, 0};
     unsigned int top_counts[3] = {0, 0, 0};
+    unsigned int top_op0[3] = {0, 0, 0};
+    unsigned int top_op1[3] = {0, 0, 0};
     for (unsigned int i = 0; i < 4096u; ++i) {
         unsigned int count = g_m68k_hot_blocks[i].count;
         if (count > top_counts[0]) {
-            top_counts[2] = top_counts[1]; top_keys[2] = top_keys[1];
-            top_counts[1] = top_counts[0]; top_keys[1] = top_keys[0];
-            top_counts[0] = count; top_keys[0] = g_m68k_hot_blocks[i].key;
+            top_counts[2] = top_counts[1]; top_keys[2] = top_keys[1]; top_op0[2] = top_op0[1]; top_op1[2] = top_op1[1];
+            top_counts[1] = top_counts[0]; top_keys[1] = top_keys[0]; top_op0[1] = top_op0[0]; top_op1[1] = top_op1[0];
+            top_counts[0] = count; top_keys[0] = g_m68k_hot_blocks[i].key; top_op0[0] = g_m68k_hot_blocks[i].op0; top_op1[0] = g_m68k_hot_blocks[i].op1;
         } else if (count > top_counts[1]) {
-            top_counts[2] = top_counts[1]; top_keys[2] = top_keys[1];
-            top_counts[1] = count; top_keys[1] = g_m68k_hot_blocks[i].key;
+            top_counts[2] = top_counts[1]; top_keys[2] = top_keys[1]; top_op0[2] = top_op0[1]; top_op1[2] = top_op1[1];
+            top_counts[1] = count; top_keys[1] = g_m68k_hot_blocks[i].key; top_op0[1] = g_m68k_hot_blocks[i].op0; top_op1[1] = g_m68k_hot_blocks[i].op1;
         } else if (count > top_counts[2]) {
-            top_counts[2] = count; top_keys[2] = g_m68k_hot_blocks[i].key;
+            top_counts[2] = count; top_keys[2] = g_m68k_hot_blocks[i].key; top_op0[2] = g_m68k_hot_blocks[i].op0; top_op1[2] = g_m68k_hot_blocks[i].op1;
         }
         g_m68k_hot_blocks[i].count = 0;
     }
     for (unsigned int i = 0; i < 3u; ++i) {
         if (keys) keys[i] = top_keys[i];
         if (counts) counts[i] = top_counts[i];
+        if (op0) op0[i] = top_op0[i];
+        if (op1) op1[i] = top_op1[i];
     }
 }
 """
@@ -3204,7 +3210,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts)
     recomp_text = recomp_text.replace(include_anchor, include_anchor + "\n" + sampler_code, 1)
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
     loop_patch = loop_anchor + """        mw68k_profile_sample(
-            ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu));
+            m, ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu));
 """
     if recomp_text.count(loop_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: compiled-run loop anchor changed.")
