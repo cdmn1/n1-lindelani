@@ -2196,19 +2196,15 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                                set_pre_op, set_op);
                     video_draw_debug_text(
                         8, 200, rgb(255, 255, 255),
-                        "MR:%04X R:%u NEG:%u PC:%06X",
-                        watch_value, watch_reads, negative_reads, negative_pc);
-                    video_draw_debug_text(
-                        8, 208, rgb(255, 255, 255),
                         "WSET:PC:%06X %04X>%04X",
                         set_pc, set_old, set_new);
                     video_draw_debug_text(
-                        8, 216, rgb(255, 255, 255),
+                        8, 208, rgb(255, 255, 255),
                         "WPRE:%04X %04X %04X %04X %04X %04X",
                         set_pre_op[0], set_pre_op[1], set_pre_op[2],
                         set_pre_op[3], set_pre_op[4], set_pre_op[5]);
                     video_draw_debug_text(
-                        8, 224, rgb(255, 255, 255),
+                        8, 216, rgb(255, 255, 255),
                         "WSOP:%04X %04X %04X %04X %04X %04X",
                         set_op[0], set_op[1], set_op[2],
                         set_op[3], set_op[4], set_op[5]);
