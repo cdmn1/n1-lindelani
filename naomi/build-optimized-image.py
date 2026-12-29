@@ -3459,6 +3459,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
         !(m->workram[0x202Cu] & 0x80u)) {
         int wait_cycles = ((cycles + 25) / 26) * 26;
         s->cycles += wait_cycles;
+        s->link_fn = 0;
         return 1;
     }
 
