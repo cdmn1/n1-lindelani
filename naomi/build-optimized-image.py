@@ -2078,6 +2078,11 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         "",
         framebuffer_text,
     )
+    framebuffer_text = re.sub(
+        r"extern void s18_workram_watch_snapshot\([^;]*\);\\s*",
+        "",
+        framebuffer_text,
+    )
     hotspot_decl_anchor = "int naomi_present_argb8888("
     hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);
 extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *writes, unsigned int *read_pc, unsigned int *writer_pc, unsigned int *old_value, unsigned int *new_value, unsigned int *writer_op);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
