@@ -2079,7 +2079,8 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         framebuffer_text,
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
-    hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+    hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);
+extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *writes, unsigned int *read_pc, unsigned int *writer_pc, unsigned int *old_value, unsigned int *new_value);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
@@ -2182,6 +2183,20 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     8, 192, rgb(255, 255, 255),
                     "OP3B:%04X %04X %04X",
                     cpu_op3[2], cpu_op4[2], cpu_op5[2]);
+                {
+                    unsigned int watch_value, watch_reads, watch_writes;
+                    unsigned int read_pc, writer_pc, old_value, new_value;
+                    s18_workram_watch_snapshot(&watch_value, &watch_reads, &watch_writes,
+                                               &read_pc, &writer_pc, &old_value, &new_value);
+                    video_draw_debug_text(
+                        8, 200, rgb(255, 255, 255),
+                        "MR:%04X R:%u PC:%06X",
+                        watch_value, watch_reads, read_pc);
+                    video_draw_debug_text(
+                        8, 208, rgb(255, 255, 255),
+                        "MW:%u PC:%06X %04X>%04X",
+                        watch_writes, writer_pc, old_value, new_value);
+                }
             }
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
@@ -3199,6 +3214,7 @@ static unsigned long long cpu_profile_clock_us(void)
 #define LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u
 static struct { uint32_t key, samples, cycles, host_us; uint16_t op[6]; } g_m68k_hot_blocks[4096];
 static uint32_t g_m68k_hot_divider;
+volatile uint32_t mw68k_profile_current_pc;
 static unsigned long long mw68k_profile_clock_us(void) { struct timeval tv; gettimeofday(&tv, 0); return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec; }
 static int mw68k_profile_should_sample(void) { return ((++g_m68k_hot_divider & 63u) == 0u); }
 static uint32_t g_m68k_profile_frames;
@@ -3292,6 +3308,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     recomp_text = recomp_text.replace(include_anchor, include_anchor + "#include <sys/time.h>\\n" + sampler_code, 1)
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
     loop_patch = loop_anchor + """        uint32_t profile_key = ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu);
+        mw68k_profile_current_pc = profile_key & 0x00FFFFFFu;
         int64_t profile_cycles_before = s->cycles;
         int profile_this = mw68k_profile_should_sample();
         unsigned long long profile_host_before = profile_this ? mw68k_profile_clock_us() : 0;
@@ -3395,6 +3412,61 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
         "/* LINDELANI_MAPPER_WORD_OFFSETS_V1 */\n/* Bus                                                                 */",
         1,
     )
+    read16_work_anchor = """    if (address >= 0xFFC000) {
+        return be16(&m->workram[address & 0x3FFF]);
+    }
+"""
+    write16_work_anchor = """    if (address >= 0xFFC000) {
+        set_be16(&m->workram[address & 0x3FFF], data);
+        return;
+    }"""
+    if s18_text.count(read16_work_anchor) != 1 or s18_text.count(write16_work_anchor) != 1:
+        raise RuntimeError("Cannot install work-RAM flag watchpoint: bus anchors changed.")
+    watch_state = """/* LINDELANI_WORKRAM_FLAG_WATCH_V1 */
+extern volatile uint32_t mw68k_profile_current_pc;
+static unsigned int g_moondancer_watch_reads, g_moondancer_watch_writes;
+static unsigned int g_moondancer_watch_value, g_moondancer_watch_read_pc;
+static unsigned int g_moondancer_watch_writer_pc, g_moondancer_watch_old, g_moondancer_watch_new;
+void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
+                                unsigned int *writes, unsigned int *read_pc,
+                                unsigned int *writer_pc, unsigned int *old_value,
+                                unsigned int *new_value)
+{
+    if (value) *value = g_moondancer_watch_value;
+    if (reads) *reads = g_moondancer_watch_reads;
+    if (writes) *writes = g_moondancer_watch_writes;
+    if (read_pc) *read_pc = g_moondancer_watch_read_pc;
+    if (writer_pc) *writer_pc = g_moondancer_watch_writer_pc;
+    if (old_value) *old_value = g_moondancer_watch_old;
+    if (new_value) *new_value = g_moondancer_watch_new;
+    g_moondancer_watch_reads = g_moondancer_watch_writes = 0;
+}
+"""
+    read16_work_repl = """    if (address >= 0xFFC000) {
+        uint16_t value = be16(&m->workram[address & 0x3FFF]);
+        if (address == 0xFFE02C) {
+            g_moondancer_watch_reads++;
+            g_moondancer_watch_value = value;
+            g_moondancer_watch_read_pc = mw68k_profile_current_pc;
+        }
+        return value;
+    }
+"""
+    write16_work_repl = """    if (address >= 0xFFC000) {
+        if (address == 0xFFE02C) {
+            g_moondancer_watch_old = be16(&m->workram[address & 0x3FFF]);
+            g_moondancer_watch_new = data;
+            g_moondancer_watch_writer_pc = mw68k_profile_current_pc;
+            g_moondancer_watch_writes++;
+        }
+        set_be16(&m->workram[address & 0x3FFF], data);
+        return;
+    }"""
+    s18_text = s18_text.replace(read16_work_anchor, read16_work_repl, 1)
+    s18_text = s18_text.replace(write16_work_anchor, write16_work_repl, 1)
+    s18_text = s18_text.replace("/* Bus                                                                 */",
+                                watch_state + "\\n/* Bus                                                                 */", 1)
+
     s18_source.write_text(s18_text, encoding="utf-8", newline="\n")
     print("VERIFIED: 315-5195 reads/writes use word offsets and the connected low byte lane.")
 
