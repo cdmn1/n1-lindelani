@@ -2151,9 +2151,9 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
     # Older builds left ZJ/ZB rows at y=216 while the new ZIO row was installed
     # at y=192, causing overlapping text and stale format arguments to remain.
     framebuffer_text = re.sub(
-        r"\\n?\\s*video_draw_debug_text\\(\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*"
-        r"rgb\\(255,\\s*255,\\s*255\\),\\s*"
-        r'"(?:ZJ:|ZB:|ZIO:|ZP:)[^"]*",.*?\\);',
+        r"\n?\s*video_draw_debug_text\(\s*\d+\s*,\s*\d+\s*,\s*"
+        r"rgb\(255,\s*255,\s*255\),\s*"
+        r'"(?:ZJ:|ZB:|ZIO:|ZP:)[^"]*",.*?\);',
         "",
         framebuffer_text,
         flags=re.S,
