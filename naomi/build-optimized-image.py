@@ -2166,6 +2166,22 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     "OP:%04X %04X %04X %04X %04X %04X",
                     cpu_op0[0], cpu_op1[0], cpu_op2[0],
                     cpu_op3[0], cpu_op4[0], cpu_op5[0]);
+                video_draw_debug_text(
+                    8, 168, rgb(255, 255, 255),
+                    "OP2A:%04X %04X %04X",
+                    cpu_op0[1], cpu_op1[1], cpu_op2[1]);
+                video_draw_debug_text(
+                    8, 176, rgb(255, 255, 255),
+                    "OP2B:%04X %04X %04X",
+                    cpu_op3[1], cpu_op4[1], cpu_op5[1]);
+                video_draw_debug_text(
+                    8, 184, rgb(255, 255, 255),
+                    "OP3A:%04X %04X %04X",
+                    cpu_op0[2], cpu_op1[2], cpu_op2[2]);
+                video_draw_debug_text(
+                    8, 192, rgb(255, 255, 255),
+                    "OP3B:%04X %04X %04X",
+                    cpu_op3[2], cpu_op4[2], cpu_op5[2]);
             }
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
