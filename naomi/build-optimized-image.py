@@ -2320,7 +2320,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"MFLG:%03X %02X>%02X N:%u"' not in framebuffer_text
             or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
             or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
-            or '"ZJ:%04X D:%02X T:%u N:%u"' not in framebuffer_text
+            or '"ZIO:LD A,%02X IN A,(%02X)"' not in framebuffer_text
             or '"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"' not in framebuffer_text):
         raise RuntimeError("8051 hotspot overlay verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
