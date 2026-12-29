@@ -2103,11 +2103,16 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         hot_code = """
 /* LINDELANI_Z80_HOTSPOTS_V1 */
 static unsigned int z80_hot_pc[3], z80_hot_opcode[3], z80_hot_count[3];
-void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts)
+static unsigned int z80_jr_taken, z80_jr_not_taken, z80_jr_target, z80_jr_disp;
+void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts,
+                               unsigned int jr_taken, unsigned int jr_not_taken,
+                               unsigned int jr_target, unsigned int jr_disp)
 {
     for (unsigned int i = 0; i < 3; ++i) {
         z80_hot_pc[i] = pcs[i]; z80_hot_opcode[i] = ops[i]; z80_hot_count[i] = counts[i];
     }
+    z80_jr_taken = jr_taken; z80_jr_not_taken = jr_not_taken;
+    z80_jr_target = jr_target; z80_jr_disp = jr_disp;
 }
 """
         cb_anchor = "void naomi_cpu_phase_update("
@@ -2177,6 +2182,10 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
                 z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
                 z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);
+            video_draw_debug_text(
+                8, 232, rgb(255, 255, 255),
+                "ZJ:%04X D:%02X T:%u N:%u",
+                z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
             unsigned int hot_bit_address, hot_relative;
             unsigned int flag_change_pc, flag_before, flag_after, flag_change_count;
@@ -2344,12 +2353,17 @@ static unsigned int g_audio_fast_returns, g_audio_sample_path_calls, g_audio_sam
 /* LINDELANI_Z80_PC_HISTOGRAM_V1 */
 struct z80_pc_sample { unsigned int pc, count, opcode; };
 static struct z80_pc_sample g_z80_pc_samples[4096];
+/* LINDELANI_Z80_JR_TRACE_V1: targeted trace of the hot JR NC at 01EF. */
+static unsigned int g_z80_jr_taken, g_z80_jr_not_taken;
+static unsigned int g_z80_jr_target, g_z80_jr_disp;
 extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps,
                                         unsigned int *total_us, unsigned int *calls,
                                         unsigned int *silent_samples, unsigned int *fm_samples,
                                         unsigned int *pcm_samples,
                                         unsigned int *hot_pc, unsigned int *hot_opcode,
-                                        unsigned int *hot_count)
+                                        unsigned int *hot_count,
+                                        unsigned int *jr_taken, unsigned int *jr_not_taken,
+                                        unsigned int *jr_target, unsigned int *jr_disp)
 {
     if (elapsed_us) *elapsed_us = (unsigned int)g_z80_profile_us;
     if (steps) *steps = (unsigned int)g_z80_profile_steps;
@@ -2360,6 +2374,10 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     if (silent_samples) *silent_samples = g_silent_sample_count;
     if (fm_samples) *fm_samples = g_fm_sample_count;
     if (pcm_samples) *pcm_samples = g_pcm_sample_count;
+    if (jr_taken) *jr_taken = g_z80_jr_taken;
+    if (jr_not_taken) *jr_not_taken = g_z80_jr_not_taken;
+    if (jr_target) *jr_target = g_z80_jr_target;
+    if (jr_disp) *jr_disp = g_z80_jr_disp;
     if (hot_pc && hot_opcode && hot_count) {
         for (unsigned int j = 0; j < 3; ++j) hot_pc[j] = hot_opcode[j] = hot_count[j] = 0;
         for (unsigned int i = 0; i < 4096; ++i) {
@@ -2373,6 +2391,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         }
     }
     memset(g_z80_pc_samples, 0, sizeof(g_z80_pc_samples));
+    g_z80_jr_taken = g_z80_jr_not_taken = g_z80_jr_target = g_z80_jr_disp = 0;
     g_silent_sample_count = g_fm_sample_count = g_pcm_sample_count = 0;
     g_audio_fast_returns = g_audio_sample_path_calls = g_audio_samples_total = 0;
     g_z80_profile_us = 0;
@@ -2418,7 +2437,21 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
             e->count++;
         }
+        const unsigned int trace_jr = audio_profile.active &&
+            audio->cpu.pc == 0x01EFu &&
+            audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)audio->cpu.pc) == 0x30u;
+        unsigned int jr_target = 0, jr_disp = 0;
+        if (trace_jr) {
+            jr_disp = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(audio->cpu.pc + 1u));
+            jr_target = (unsigned int)((uint16_t)(audio->cpu.pc + 2u + (int8_t)jr_disp));
+            g_z80_jr_target = jr_target;
+            g_z80_jr_disp = jr_disp;
+        }
         z80_step(&audio->cpu);
+        if (trace_jr) {
+            if (audio->cpu.pc == jr_target) g_z80_jr_taken++;
+            else g_z80_jr_not_taken++;
+        }
         z80_steps++;
     }
     if (audio_profile.active) {
@@ -3227,7 +3260,7 @@ static unsigned int g_cpu_phase_calls, g_cpu_sound_calls;
 extern void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us);
 extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls, unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples);
 extern void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts);
-extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples, unsigned int *hot_pc, unsigned int *hot_opcode, unsigned int *hot_count);
+extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples, unsigned int *hot_pc, unsigned int *hot_opcode, unsigned int *hot_count, unsigned int *jr_taken, unsigned int *jr_not_taken, unsigned int *jr_target, unsigned int *jr_disp);
 static unsigned long long cpu_profile_clock_us(void)
 {
     struct timeval tv;
@@ -3290,10 +3323,13 @@ static unsigned long long cpu_profile_clock_us(void)
         { unsigned int z80_us = 0, z80_steps = 0, audio_us = 0, audio_calls = 0;
           unsigned int silent_samples = 0, fm_samples = 0, pcm_samples = 0;
           unsigned int hot_pc[3] = {0}, hot_opcode[3] = {0}, hot_count[3] = {0};
+          unsigned int jr_taken = 0, jr_not_taken = 0, jr_target = 0, jr_disp = 0;
           s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, 0,
                                  &silent_samples, &fm_samples, &pcm_samples,
-                                 hot_pc, hot_opcode, hot_count);
-          naomi_z80_hotspots_update(hot_pc, hot_opcode, hot_count);
+                                 hot_pc, hot_opcode, hot_count,
+                                 &jr_taken, &jr_not_taken, &jr_target, &jr_disp);
+          naomi_z80_hotspots_update(hot_pc, hot_opcode, hot_count,
+                                    jr_taken, jr_not_taken, jr_target, jr_disp);
           audio_calls = g_cpu_sound_calls;
           naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
                                  (unsigned int)g_cpu_mcu_us, audio_us);
