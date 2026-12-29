@@ -3467,8 +3467,9 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     if recomp_text.count(wait_anchor) != 1:
         raise RuntimeError("Cannot install 68000 interrupt-wait fast path: pinned run entry changed.")
     recomp_text = recomp_text.replace(wait_anchor, wait_patch, 1)
-    if ("LINDELANI_M68K_INTERRUPT_WAIT_FASTPATH_V1" not in __file__
-            and "TST.W $E02C / BPL.S $003086" not in recomp_text):
+    if ("TST.W $E02C / BPL.S $003086" not in recomp_text
+            or "int wait_cycles = ((cycles + 25) / 26) * 26;" not in recomp_text
+            or "s->link_fn = 0;" not in recomp_text):
         raise RuntimeError("68000 interrupt-wait fast path verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
     print("VERIFIED: 68000 hot-block sampler V6 installed (120-frame windows, sampled host execution time, sample counts and six decrypted words).")
