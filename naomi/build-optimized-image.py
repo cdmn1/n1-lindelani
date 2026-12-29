@@ -2154,13 +2154,13 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                        cpu_op3, cpu_op4, cpu_op5);
                 video_draw_debug_text(
                     8, 136, rgb(255, 255, 255),
-                    "MBC1:%08X=%u N:%u", cpu_keys[0], cpu_counts[0], cpu_samples[0]);
+                    "MBT1:%08X=%u us N:%u", cpu_keys[0], cpu_counts[0], cpu_samples[0]);
                 video_draw_debug_text(
                     8, 144, rgb(255, 255, 255),
-                    "MBC2:%08X=%u N:%u", cpu_keys[1], cpu_counts[1], cpu_samples[1]);
+                    "MBT2:%08X=%u us N:%u", cpu_keys[1], cpu_counts[1], cpu_samples[1]);
                 video_draw_debug_text(
                     8, 152, rgb(255, 255, 255),
-                    "MBC3:%08X=%u N:%u", cpu_keys[2], cpu_counts[2], cpu_samples[2]);
+                    "MBT3:%08X=%u us N:%u", cpu_keys[2], cpu_counts[2], cpu_samples[2]);
                 video_draw_debug_text(
                     8, 160, rgb(255, 255, 255),
                     "OP:%04X %04X %04X %04X %04X %04X",
@@ -3195,16 +3195,16 @@ static unsigned long long cpu_profile_clock_us(void)
     if "int mw68k_run_compiled(" not in recomp_text or "while (s->cycles - start < cycles) {" not in recomp_text:
         raise RuntimeError("Pinned recomp.c failed its hot-block sampler anchors.")
     include_anchor = '#include "fd1094.h"\n'
-    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V5 */
+    sampler_code = """/* LINDELANI_M68K_BLOCK_PROFILE_V6 */
 #define LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u
-static struct { uint32_t key, samples, cycles; uint16_t op[6]; } g_m68k_hot_blocks[4096];
-static uint32_t g_m68k_hot_divider;
+static struct { uint32_t key, samples, cycles, host_us; uint16_t op[6]; } g_m68k_hot_blocks[4096];
+static uint32_t g_m68k_hot_divider;\nstatic unsigned long long mw68k_profile_clock_us(void) { struct timeval tv; gettimeofday(&tv, 0); return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec; }\nstatic int mw68k_profile_should_sample(void) { return ((++g_m68k_hot_divider & 63u) == 0u); }
 static uint32_t g_m68k_profile_frames;
 static unsigned int g_m68k_published_keys[3];
 static unsigned int g_m68k_published_costs[3];\nstatic unsigned int g_m68k_published_samples[3];
 static unsigned int g_m68k_published_op[6][3];
 
-static void mw68k_profile_sample(s18_t *m, uint32_t key, uint32_t cycles)
+static void mw68k_profile_sample(s18_t *m, uint32_t key, uint32_t cycles, uint32_t host_us)
 {
     /* One sample per 64 translated block executions; rank over a fixed
      * 120-frame window so rankings do not fluctuate from frame to frame. */
@@ -3214,13 +3214,13 @@ static void mw68k_profile_sample(s18_t *m, uint32_t key, uint32_t cycles)
     if (g_m68k_hot_blocks[slot].key != key) {
         g_m68k_hot_blocks[slot].key = key;
         g_m68k_hot_blocks[slot].samples = 0;
-        g_m68k_hot_blocks[slot].cycles = 0;
+        g_m68k_hot_blocks[slot].cycles = 0;\n        g_m68k_hot_blocks[slot].host_us = 0;
         for (unsigned int i = 0; i < 6u; ++i)
             g_m68k_hot_blocks[slot].op[i] =
                 s18_fetch16(m, (key & 0x00FFFFFFu) + i * 2u);
     }
     g_m68k_hot_blocks[slot].samples++;
-    g_m68k_hot_blocks[slot].cycles += cycles;
+    g_m68k_hot_blocks[slot].cycles += cycles;\n    g_m68k_hot_blocks[slot].host_us += host_us;
 }
 
 void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned int *samples,
@@ -3258,7 +3258,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
                 for (unsigned int k = 0; k < 6u; ++k)
                     top_op[k][rank] = g_m68k_hot_blocks[i].op[k];
             }
-            g_m68k_hot_blocks[i].cycles = 0;
+            g_m68k_hot_blocks[i].cycles = 0;\n            g_m68k_hot_blocks[i].host_us = 0;
             g_m68k_hot_blocks[i].samples = 0;
         }
         for (unsigned int i = 0; i < 3u; ++i) {
@@ -3285,7 +3285,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
 """
     if recomp_text.count(include_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: recomp.c include anchor changed.")
-    recomp_text = recomp_text.replace(include_anchor, include_anchor + "\n" + sampler_code, 1)
+    recomp_text = recomp_text.replace(include_anchor, include_anchor + "#include <sys/time.h>\\n" + sampler_code, 1)
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
     loop_patch = loop_anchor + """        uint32_t profile_key = ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu);
         int64_t profile_cycles_before = s->cycles;
@@ -3297,7 +3297,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
         raise RuntimeError("Cannot install 68000 cycle sampler: block execution anchors changed.")
     recomp_text = recomp_text.replace(
         "                ins->fn(m, s);\n",
-        "                ins->fn(m, s);\n                mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\n",
+        "                ins->fn(m, s);\n                if (profile_this) mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before), (uint32_t)(mw68k_profile_clock_us() - profile_host_before));\n",
         1,
     )
     recomp_text = recomp_text.replace(
@@ -3305,10 +3305,10 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
         "        bfn(m, s);\n        mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\n",
         1,
     )
-    if "LINDELANI_M68K_BLOCK_PROFILE_V5" not in recomp_text or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
+    if "LINDELANI_M68K_BLOCK_PROFILE_V6" not in recomp_text or "LINDELANI_M68K_PROFILE_WINDOW_FRAMES 120u" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
         raise RuntimeError("68000 hot-block sampler verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: 68000 hot-block sampler V5 installed (120-frame windows, sample counts and six decrypted words for the top three blocks).")
+    print("VERIFIED: 68000 hot-block sampler V6 installed (120-frame windows, sampled host execution time, sample counts and six decrypted words).")
 
     # The source tree is restored and instrumented above on every run. Do not
     # trust an existing sound.o: stale objects would silently omit the current
