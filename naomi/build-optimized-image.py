@@ -2130,6 +2130,25 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
         # Keeping it out of the audio-row anchor avoids nesting it inside the
         # subsequently injected 8051/68000 overlay block on rebuilds.
 
+    # Remove obsolete 68000 work-RAM watchpoint rows left in framebuffer.c
+    # by earlier builds. In particular WPRE occupied the same y=192 row as ZJ,
+    # hiding the Z80 branch trace even after the builder stopped emitting WPRE.
+    framebuffer_text = re.sub(
+        r"\n?\s*video_draw_debug_text\(\s*8,\s*(?:192|200|208),\s*"
+        r"rgb\(255,\s*255,\s*255\),\s*"
+        r'"(?:WPRE:|WSET:|WSOP:)[^"]*",.*?\);',
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
+    framebuffer_text = re.sub(
+        r"\n?\s*video_draw_debug_text\(\s*8,\s*216,\s*"
+        r"rgb\(255,\s*255,\s*255\),\s*"
+        r'"(?:RET:|EX:)[^"]*",.*?\);',
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
     # Expose sampled 8051 hotspots in the same on-screen diagnostic overlay.
     # framebuffer.c may already contain the previous profiler declaration/call
     # after a failed build; normalise those first so retries remain idempotent.
