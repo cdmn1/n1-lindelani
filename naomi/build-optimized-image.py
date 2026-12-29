@@ -1868,7 +1868,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         # a prior run may have installed the fields but not the callback or
         # visible CPU row. Repair missing pieces instead of aborting.
         if "void naomi_cpu_phase_update" not in framebuffer_text:
-            cpu_callback_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\\n"
+            cpu_callback_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\n"
             cpu_callback = """void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us)
 {
     cpu_compiled_us = compiled_us;
@@ -2967,7 +2967,7 @@ static void profile_report(void)
                       (unsigned)g_profile_last_miss_pc);
     fprintf(stderr,
             "LINDELANI PERF: compiled=%llu cycles (%u%%), interpreter=%llu cycles, "
-            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\\n",
+            "compiled_calls=%llu fallback_calls=%llu last_miss=%06X blocks=%u\n",
             (unsigned long long)g_profile_compiled_cycles, pct,
             (unsigned long long)g_profile_fallback_cycles,
             (unsigned long long)g_profile_compiled_calls,
@@ -2980,7 +2980,7 @@ static void profile_report(void)
         (
             '        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;\n',
             '''        g_use_recomp = (!no && mw_block_count > 0) ? 1 : 0;
-        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\\n",
+        fprintf(stderr, "LINDELANI PERF: recompiler=%s blocks=%u\n",
                 g_use_recomp ? "enabled" : "disabled", (unsigned)mw_block_count);
         fflush(stderr);
         naomi_perf_update(g_use_recomp ? 1u : 0u, (unsigned)mw_block_count,
@@ -3250,22 +3250,22 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
     if recomp_text.count(loop_anchor) != 1:
         raise RuntimeError("Cannot install 68000 sampler: compiled-run loop anchor changed.")
     recomp_text = recomp_text.replace(loop_anchor, loop_patch, 1)
-    if recomp_text.count("                ins->fn(m, s);\\n") != 1 or recomp_text.count("        bfn(m, s);\\n") != 1:
+    if recomp_text.count("                ins->fn(m, s);\n") != 1 or recomp_text.count("        bfn(m, s);\n") != 1:
         raise RuntimeError("Cannot install 68000 cycle sampler: block execution anchors changed.")
     recomp_text = recomp_text.replace(
-        "                ins->fn(m, s);\\n",
-        "                ins->fn(m, s);\\n                mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\\n",
+        "                ins->fn(m, s);\n",
+        "                ins->fn(m, s);\n                mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\n",
         1,
     )
     recomp_text = recomp_text.replace(
-        "        bfn(m, s);\\n",
-        "        bfn(m, s);\\n        mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\\n",
+        "        bfn(m, s);\n",
+        "        bfn(m, s);\n        mw68k_profile_sample(m, profile_key, (uint32_t)(s->cycles - profile_cycles_before));\n",
         1,
     )
     if "LINDELANI_M68K_BLOCK_PROFILE_V3" not in recomp_text or "mw68k_profile_snapshot(" not in recomp_text:
         raise RuntimeError("68000 hot-block sampler verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: 68000 hot-block sampler V2 installed (six decrypted words, sampled emulated-cycle cost per block).")
+    print("VERIFIED: 68000 hot-block sampler V3 installed (six decrypted words, sampled emulated-cycle cost per block).")
 
     # The source tree is restored and instrumented above on every run. Do not
     # trust an existing sound.o: stale objects would silently omit the current
