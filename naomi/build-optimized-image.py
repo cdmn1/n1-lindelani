@@ -3293,9 +3293,9 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
     with urllib.request.urlopen(s18_request, timeout=30) as response:
         s18_text = response.read().decode("utf-8")
 
-    read8_anchor = "    return s18_mapper_read(m, address);\\n"
-    read16_anchor = "    return (uint16_t)(0xFF00 | s18_mapper_read(m, address));\\n"
-    write8_anchor = "    s18_mapper_write(m, address, data);\\n"
+    read8_anchor = "    return s18_mapper_read(m, address);\n"
+    read16_anchor = "    return (uint16_t)(0xFF00 | s18_mapper_read(m, address));\n"
+    write8_anchor = "    s18_mapper_write(m, address, data);\n"
     if (s18_text.count(read8_anchor) != 1
             or s18_text.count(read16_anchor) != 1
             or s18_text.count(write8_anchor) != 1):
@@ -3303,21 +3303,21 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
 
     s18_text = s18_text.replace(
         read8_anchor,
-        "    /* 315-5195 is connected to the low byte lane only. */\\n"
-        "    return (address & 1u) ? s18_mapper_read(m, address >> 1) : 0xFF;\\n",
+        "    /* 315-5195 is connected to the low byte lane only. */\n"
+        "    return (address & 1u) ? s18_mapper_read(m, address >> 1) : 0xFF;\n",
         1,
     )
     s18_text = s18_text.replace(
         read16_anchor,
-        "    /* 16-bit bus handlers receive a word offset, not a byte address. */\\n"
-        "    return (uint16_t)(0xFF00u | s18_mapper_read(m, address >> 1));\\n",
+        "    /* 16-bit bus handlers receive a word offset, not a byte address. */\n"
+        "    return (uint16_t)(0xFF00u | s18_mapper_read(m, address >> 1));\n",
         1,
     )
     s18_text = s18_text.replace(
         write8_anchor,
-        "    /* Ignore the disconnected high byte lane. */\\n"
-        "    if (address & 1u)\\n"
-        "        s18_mapper_write(m, address >> 1, data);\\n",
+        "    /* Ignore the disconnected high byte lane. */\n"
+        "    if (address & 1u)\n"
+        "        s18_mapper_write(m, address >> 1, data);\n",
         1,
     )
     if ("s18_mapper_read(m, address >> 1)" not in s18_text
@@ -3327,10 +3327,10 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
         raise RuntimeError("315-5195 word-offset patch verification failed.")
     s18_text = s18_text.replace(
         "/* Bus                                                                 */",
-        "/* LINDELANI_MAPPER_WORD_OFFSETS_V1 */\\n/* Bus                                                                 */",
+        "/* LINDELANI_MAPPER_WORD_OFFSETS_V1 */\n/* Bus                                                                 */",
         1,
     )
-    s18_source.write_text(s18_text, encoding="utf-8", newline="\\n")
+    s18_source.write_text(s18_text, encoding="utf-8", newline="\n")
     print("VERIFIED: 315-5195 byte/word accesses now use correct low-lane word offsets.")
 
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
