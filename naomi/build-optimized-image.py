@@ -2154,9 +2154,15 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                        cpu_op3, cpu_op4, cpu_op5);
                 video_draw_debug_text(
                     8, 136, rgb(255, 255, 255),
-                    "MBC:%08X=%u", cpu_keys[0], cpu_counts[0]);
+                    "MBC1:%08X=%u", cpu_keys[0], cpu_counts[0]);
                 video_draw_debug_text(
                     8, 144, rgb(255, 255, 255),
+                    "MBC2:%08X=%u", cpu_keys[1], cpu_counts[1]);
+                video_draw_debug_text(
+                    8, 152, rgb(255, 255, 255),
+                    "MBC3:%08X=%u", cpu_keys[2], cpu_counts[2]);
+                video_draw_debug_text(
+                    8, 160, rgb(255, 255, 255),
                     "OP:%04X %04X %04X %04X %04X %04X",
                     cpu_op0[0], cpu_op1[0], cpu_op2[0],
                     cpu_op3[0], cpu_op4[0], cpu_op5[0]);
