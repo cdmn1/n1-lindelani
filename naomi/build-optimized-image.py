@@ -2145,7 +2145,7 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
         count=1,
         flags=re.S,
     )
-    if zio_replacements == 0 and "ZIO:LD A,%02X IN A,(%02X)" not in framebuffer_text:
+    if zio_replacements == 0 and "ZJ:%04X D:%02X T:%u N:%u" not in framebuffer_text:
         raise RuntimeError("Cannot upgrade existing Z80 I/O diagnostic row.")
     # Remove every stale Z80 diagnostic row regardless of its old coordinates.
     # Older builds left ZJ/ZB rows at y=216 while the new ZIO row was installed
