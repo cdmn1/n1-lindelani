@@ -2214,10 +2214,6 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     8, 184, rgb(255, 255, 255),
                     "OP3A:%04X %04X %04X",
                     cpu_op0[2], cpu_op1[2], cpu_op2[2]);
-                video_draw_debug_text(
-                    8, 192, rgb(255, 255, 255),
-                    "OP3B:%04X %04X %04X",
-                    cpu_op3[2], cpu_op4[2], cpu_op5[2]);
                 {
                     unsigned int watch_value, watch_reads, negative_reads, negative_pc;
                     unsigned int set_pc, set_old, set_new, set_pre_op[6], set_op[6];
@@ -2230,18 +2226,24 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                                context_stack);
                     s18_irq4_watch_snapshot(&irq_sets, &irq_clears, &irq_invalid, &irq_last_pc);
                     video_draw_debug_text(
+                        8, 192, rgb(255, 255, 255),
+                        "WPRE:%04X %04X %04X %04X %04X %04X",
+                        set_pre_op[0], set_pre_op[1], set_pre_op[2],
+                        set_pre_op[3], set_pre_op[4], set_pre_op[5]);
+                    video_draw_debug_text(
                         8, 200, rgb(255, 255, 255),
-                        "WSET:PC:%06X %04X>%04X",
-                        set_pc, set_old, set_new);
+                        "WSET:%06X %04X>%04X D1:%X A7:%06X",
+                        set_pc, set_old, set_new, context_d1, context_a7);
                     video_draw_debug_text(
                         8, 208, rgb(255, 255, 255),
-                        "WCTX:D1:%08X A7:%06X PC:%06X",
-                        context_d1, context_a7, context_pc);
+                        "WSOP:%04X %04X %04X %04X %04X %04X",
+                        set_op[0], set_op[1], set_op[2],
+                        set_op[3], set_op[4], set_op[5]);
                     video_draw_debug_text(
                         8, 216, rgb(255, 255, 255),
-                        "WSR:%04X I4:%08X S:%u C:%u X:%u P:%06X",
-                        context_sr, context_irq4, irq_sets, irq_clears,
-                        irq_invalid, irq_last_pc);
+                        "I4:%08X S:%u C:%u X:%u P:%06X SR:%04X",
+                        context_irq4, irq_sets, irq_clears,
+                        irq_invalid, irq_last_pc, context_sr);
                 }
             }
         }"""
