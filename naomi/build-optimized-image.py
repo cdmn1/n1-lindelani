@@ -2149,7 +2149,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 unsigned int cpu_keys[3], cpu_counts[3], cpu_samples[3];
                 unsigned int cpu_op0[3], cpu_op1[3], cpu_op2[3];
                 unsigned int cpu_op3[3], cpu_op4[3], cpu_op5[3];
-                mw68k_profile_snapshot(cpu_keys, cpu_counts,
+                mw68k_profile_snapshot(cpu_keys, cpu_counts, cpu_samples,
                                        cpu_op0, cpu_op1, cpu_op2,
                                        cpu_op3, cpu_op4, cpu_op5);
                 video_draw_debug_text(
@@ -3223,7 +3223,7 @@ static void mw68k_profile_sample(s18_t *m, uint32_t key, uint32_t cycles)
     g_m68k_hot_blocks[slot].cycles += cycles;
 }
 
-void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
+void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned int *samples,
                             unsigned int *op0, unsigned int *op1,
                             unsigned int *op2, unsigned int *op3,
                             unsigned int *op4, unsigned int *op5)
@@ -3233,6 +3233,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
     if (++g_m68k_profile_frames >= LINDELANI_M68K_PROFILE_WINDOW_FRAMES) {
         unsigned int top_keys[3] = {0, 0, 0};
         unsigned int top_costs[3] = {0, 0, 0};
+        unsigned int top_samples[3] = {0, 0, 0};
         unsigned int top_op[6][3] = {{0}};
         for (unsigned int i = 0; i < 4096u; ++i) {
             unsigned int cost = g_m68k_hot_blocks[i].cycles;
@@ -3247,11 +3248,13 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
                 for (unsigned int j = 2u; j > rank; --j) {
                     top_costs[j] = top_costs[j - 1u];
                     top_keys[j] = top_keys[j - 1u];
+                    top_samples[j] = top_samples[j - 1u];
                     for (unsigned int k = 0; k < 6u; ++k)
                         top_op[k][j] = top_op[k][j - 1u];
                 }
                 top_costs[rank] = cost;
                 top_keys[rank] = g_m68k_hot_blocks[i].key;
+                top_samples[rank] = g_m68k_hot_blocks[i].samples;
                 for (unsigned int k = 0; k < 6u; ++k)
                     top_op[k][rank] = g_m68k_hot_blocks[i].op[k];
             }
@@ -3261,6 +3264,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
         for (unsigned int i = 0; i < 3u; ++i) {
             g_m68k_published_keys[i] = top_keys[i];
             g_m68k_published_costs[i] = top_costs[i];
+            g_m68k_published_samples[i] = top_samples[i];
             for (unsigned int k = 0; k < 6u; ++k)
                 g_m68k_published_op[k][i] = top_op[k][i];
         }
@@ -3269,6 +3273,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs,
     for (unsigned int i = 0; i < 3u; ++i) {
         if (keys) keys[i] = g_m68k_published_keys[i];
         if (costs) costs[i] = g_m68k_published_costs[i];
+        if (samples) samples[i] = g_m68k_published_samples[i];
         if (op0) op0[i] = g_m68k_published_op[0][i];
         if (op1) op1[i] = g_m68k_published_op[1][i];
         if (op2) op2[i] = g_m68k_published_op[2][i];
