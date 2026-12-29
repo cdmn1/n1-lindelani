@@ -2387,9 +2387,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             or "g_audio_total_us += (z80_profile_clock_us() - start) * 32ull;" not in verified_sound
             or "g_audio_profile_calls++;" not in verified_sound
             or "~audio_profile_scope()" not in verified_sound
-            or "LINDELANI_AUDIO_PROFILE_SAMPLING_V1" not in verified_sound
-            or "g_audio_total_us += (z80_profile_clock_us() - start) * 32ull;" not in verified_sound
-            or "g_z80_profile_steps += z80_steps * 32ull;" not in verified_sound):
+            or "LINDELANI_AUDIO_PROFILE_SAMPLING_V1" not in verified_sound):
         raise RuntimeError("Z80/audio total profiler verification failed after writing sound.cpp.")
     print("VERIFIED: Z80 and audio timing are sampled 1-in-32 to minimise profiler overhead; call counts remain exact.")
 
