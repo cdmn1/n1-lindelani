@@ -3440,6 +3440,35 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
             or "g_mw68k_last_irq_vector = vector;" not in recomp_text
             or "void mw68k_irq_snapshot(" not in recomp_text):
         raise RuntimeError("68000 hot-block sampler / IRQ4 trace verification failed.")
+    # LINDELANI_M68K_INTERRUPT_WAIT_FASTPATH_V1: this exact ROM loop polls
+    # work RAM $E02C until IRQ4 decrements it below zero. Keep IRQ sampling
+    # at the existing 200-cycle boundary, but skip the repeated TST/BPL pair.
+    wait_anchor = """    if (s->stopped)
+        return 1;
+
+    int64_t start = s->cycles;"""
+    wait_patch = """    if (s->stopped)
+        return 1;
+
+    /* MoonDancer first-text IRQ wait: TST.W $E02C / BPL.S $003086.
+     * IRQ4 is still accepted at the normal entry boundary above. Advance
+     * the same number of 26-cycle polling iterations, then let the caller
+     * run MCU/audio for those cycles and sample any newly raised IRQ. */
+    if ((s->pc & 0x00FFFFFFu) == 0x003086u &&
+        (s->sr & 0x0700u) < 0x0400u &&
+        !(m->workram[0x202Cu] & 0x80u)) {
+        int wait_cycles = ((cycles + 25) / 26) * 26;
+        s->cycles += wait_cycles;
+        return 1;
+    }
+
+    int64_t start = s->cycles;"""
+    if recomp_text.count(wait_anchor) != 1:
+        raise RuntimeError("Cannot install 68000 interrupt-wait fast path: pinned run entry changed.")
+    recomp_text = recomp_text.replace(wait_anchor, wait_patch, 1)
+    if ("LINDELANI_M68K_INTERRUPT_WAIT_FASTPATH_V1" not in __file__
+            and "TST.W $E02C / BPL.S $003086" not in recomp_text):
+        raise RuntimeError("68000 interrupt-wait fast path verification failed.")
     recomp_source.write_text(recomp_text, encoding="utf-8", newline="\n")
     print("VERIFIED: 68000 hot-block sampler V6 installed (120-frame windows, sampled host execution time, sample counts and six decrypted words).")
 
