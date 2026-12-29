@@ -2103,7 +2103,7 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
         cb_anchor = "void naomi_cpu_phase_update("
         if framebuffer_text.count(cb_anchor) != 1:
             raise RuntimeError("Cannot install Z80 hotspot callback: CPU callback anchor changed.")
-        framebuffer_text = framebuffer_text.replace(cb_anchor, hot_code + "\\n" + cb_anchor, 1)
+        framebuffer_text = framebuffer_text.replace(cb_anchor, hot_code + "\n" + cb_anchor, 1)
         audio_row = "            (unsigned long)z80_profile_calls);"
         if framebuffer_text.count(audio_row) != 1:
             raise RuntimeError("Cannot install Z80 hotspot overlay: audio row anchor changed.")
