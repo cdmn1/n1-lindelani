@@ -2190,7 +2190,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
                 z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);
             video_draw_debug_text(
-                168, 208, rgb(255, 255, 255),
+                8, 192, rgb(255, 255, 255),
                 "ZJ:%04X D:%02X T:%u N:%u",
                 z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
@@ -2288,20 +2288,6 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                                &context_pc, &context_sr, &context_irq4,
                                                context_stack, &return_sr, &return_pc);
                     s18_irq4_watch_snapshot(&irq_sets, &irq_clears, &irq_invalid, &irq_last_pc);
-                    video_draw_debug_text(
-                        8, 192, rgb(255, 255, 255),
-                        "WPRE:%04X %04X %04X %04X %04X %04X",
-                        set_pre_op[0], set_pre_op[1], set_pre_op[2],
-                        set_pre_op[3], set_pre_op[4], set_pre_op[5]);
-                    video_draw_debug_text(
-                        8, 200, rgb(255, 255, 255),
-                        "WSET:%06X %04X>%04X D1:%X A7:%06X",
-                        set_pc, set_old, set_new, context_d1, context_a7);
-                    video_draw_debug_text(
-                        8, 208, rgb(255, 255, 255),
-                        "WSOP:%04X %04X %04X %04X %04X %04X",
-                        set_op[0], set_op[1], set_op[2],
-                        set_op[3], set_op[4], set_op[5]);
                     /* RET/IRQ trace was superseded by the targeted Z80 branch trace. */
                 }
             }
