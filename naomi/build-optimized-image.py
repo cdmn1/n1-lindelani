@@ -2071,7 +2071,9 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         flags=re.S,
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
-    hotspot_decl = """extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
+    hotspot_decl = """extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
+                                unsigned int *priority, unsigned int *count);
+extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                      unsigned int *ops, unsigned int *op_counts,
                                      unsigned int *hot_bit_address, unsigned int *hot_relative,
                                      unsigned int *flag_change_pc, unsigned int *flag_before,
@@ -2090,6 +2092,8 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             unsigned int hot_bit_address, hot_relative;
             unsigned int flag_change_pc, flag_before, flag_after, flag_change_count;
             unsigned int flag_set_pc, flag_set_count, flag_clear_pc, flag_clear_count;
+            unsigned int irq_from, irq_vector, irq_priority, irq_count;
+            em8051_irq_snapshot(&irq_from, &irq_vector, &irq_priority, &irq_count);
             em8051_profile_snapshot(pcs, pc_counts, ops, op_counts,
                                     &hot_bit_address, &hot_relative,
                                     &flag_change_pc, &flag_before, &flag_after,
@@ -2115,6 +2119,10 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
                 8, 104, rgb(255, 255, 255),
                 "MSET:%03X=%u MCLR:%03X=%u",
                 flag_set_pc, flag_set_count, flag_clear_pc, flag_clear_count);
+            video_draw_debug_text(
+                8, 112, rgb(255, 255, 255),
+                "MINT:%03X>%03X P:%u N:%u",
+                irq_from, irq_vector, irq_priority, irq_count);
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
         raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
@@ -2623,6 +2631,18 @@ static void z80_map_memory(s18_audio *a)
     static uint32_t g_8051_flag_change_count;
     static uint16_t g_8051_flag_set_pc, g_8051_flag_clear_pc;
     static uint32_t g_8051_flag_set_count, g_8051_flag_clear_count;
+    /* LINDELANI_8051_IRQ_TRACE_V1 */
+    static uint16_t g_8051_irq_from, g_8051_irq_vector;
+    static uint8_t g_8051_irq_priority;
+    static uint32_t g_8051_irq_count;
+    void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
+                             unsigned int *priority, unsigned int *count)
+    {
+        if (from) *from = g_8051_irq_from;
+        if (vector) *vector = g_8051_irq_vector;
+        if (priority) *priority = g_8051_irq_priority;
+        if (count) *count = g_8051_irq_count;
+    }
 
     void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                  unsigned int *ops, unsigned int *op_counts,
@@ -2687,6 +2707,18 @@ static void z80_map_memory(s18_audio *a)
     mcu_core_text = mcu_core_text.replace(
         include_anchor, include_anchor + profile_globals, 1
     )
+
+    irq_anchor = "    // some interrupt occurs; perform LCALL\\n";
+    irq_replacement = irq_anchor + """    /* LINDELANI_8051_IRQ_TRACE_V1 */
+        g_8051_irq_from = aCPU->mPC;
+        g_8051_irq_vector = (uint16_t)dest_ip;
+        g_8051_irq_priority = hi ? 1u : 0u;
+        g_8051_irq_count++;
+
+    """
+    if mcu_core_text.count(irq_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 IRQ trace: interrupt entry anchor changed.")
+    mcu_core_text = mcu_core_text.replace(irq_anchor, irq_replacement, 1)
 
     timer_anchor = "static void timer_tick(struct em8051 *aCPU)\n{\n"
     timer_replacement = timer_anchor + """    /* LINDELANI_8051_TIMER_IDLE_FASTPATH_V1 */
