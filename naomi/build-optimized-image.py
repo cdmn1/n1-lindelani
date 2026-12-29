@@ -2200,14 +2200,14 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                         set_pc, set_old, set_new);
                     video_draw_debug_text(
                         8, 208, rgb(255, 255, 255),
-                        "WPRE:%04X %04X %04X %04X %04X %04X",
-                        set_pre_op[0], set_pre_op[1], set_pre_op[2],
-                        set_pre_op[3], set_pre_op[4], set_pre_op[5]);
+                        "WCTX:D1:%08X A7:%06X S0:%08X",
+                        g_moondancer_watch_d1, g_moondancer_watch_a7,
+                        g_moondancer_watch_stack[0]);
                     video_draw_debug_text(
                         8, 216, rgb(255, 255, 255),
-                        "WSOP:%04X %04X %04X %04X %04X %04X",
-                        set_op[0], set_op[1], set_op[2],
-                        set_op[3], set_op[4], set_op[5]);
+                        "WSTK:%08X %08X %08X",
+                        g_moondancer_watch_stack[1], g_moondancer_watch_stack[2],
+                        g_moondancer_watch_stack[3]);
                 }
             }
         }"""
@@ -3227,6 +3227,11 @@ static unsigned long long cpu_profile_clock_us(void)
 static struct { uint32_t key, samples, cycles, host_us; uint16_t op[6]; } g_m68k_hot_blocks[4096];
 static uint32_t g_m68k_hot_divider;
 volatile uint32_t mw68k_profile_current_pc;
+static mw68k_t *g_mw68k_profile_state;
+void mw68k_profile_context(unsigned int *d1, unsigned int *a7) {
+    if (d1) *d1 = g_mw68k_profile_state ? g_mw68k_profile_state->d[1] : 0;
+    if (a7) *a7 = g_mw68k_profile_state ? g_mw68k_profile_state->a[7] : 0;
+}
 static unsigned long long mw68k_profile_clock_us(void) { struct timeval tv; gettimeofday(&tv, 0); return (unsigned long long)tv.tv_sec * 1000000ull + (unsigned long long)tv.tv_usec; }
 static int mw68k_profile_should_sample(void) { return ((++g_m68k_hot_divider & 63u) == 0u); }
 static uint32_t g_m68k_profile_frames;
@@ -3321,6 +3326,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
     loop_anchor = "    while (s->cycles - start < cycles) {\n"
     loop_patch = loop_anchor + """        uint32_t profile_key = ((uint32_t)fd1094_state(&m->fd) << 24) | (s->pc & 0x00FFFFFFu);
         mw68k_profile_current_pc = profile_key & 0x00FFFFFFu;
+        g_mw68k_profile_state = s;
         int64_t profile_cycles_before = s->cycles;
         int profile_this = mw68k_profile_should_sample();
         unsigned long long profile_host_before = profile_this ? mw68k_profile_clock_us() : 0;
@@ -3436,10 +3442,12 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *costs, unsigned in
         raise RuntimeError("Cannot install work-RAM flag watchpoint: bus anchors changed.")
     watch_state = """/* LINDELANI_WORKRAM_FLAG_WATCH_V1 */
 extern volatile uint32_t mw68k_profile_current_pc;
+extern void mw68k_profile_context(unsigned int *d1, unsigned int *a7);
 static unsigned int g_moondancer_watch_reads, g_moondancer_watch_negative_reads;
 static unsigned int g_moondancer_watch_value, g_moondancer_watch_read_pc, g_moondancer_watch_negative_pc;
 static unsigned int g_moondancer_watch_set_pc, g_moondancer_watch_set_old, g_moondancer_watch_set_new;
 static unsigned int g_moondancer_watch_set_pre_op[6], g_moondancer_watch_set_op[6];
+static unsigned int g_moondancer_watch_d1, g_moondancer_watch_a7, g_moondancer_watch_stack[4];
 void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
                                 unsigned int *negative_reads, unsigned int *negative_pc,
                                 unsigned int *set_pc, unsigned int *set_old,
@@ -3477,6 +3485,10 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
                 g_moondancer_watch_set_old = be16(&m->workram[address & 0x3FFF]);
                 g_moondancer_watch_set_new = data;
                 g_moondancer_watch_set_pc = mw68k_profile_current_pc;
+                mw68k_profile_context(&g_moondancer_watch_d1, &g_moondancer_watch_a7);
+                for (unsigned int i = 0; i < 4; i++)
+                    g_moondancer_watch_stack[i] = (g_moondancer_watch_a7 >= 0xFFC000u && g_moondancer_watch_a7 <= 0xFFFFF0u)
+                        ? s18_read32(m, g_moondancer_watch_a7 + i * 4u) : 0;
                 for (unsigned int i = 0; i < 6; i++) {
                     g_moondancer_watch_set_pre_op[i] = s18_fetch16(m, (mw68k_profile_current_pc - 12u + i * 2u) & 0x00FFFFFFu);
                     g_moondancer_watch_set_op[i] = s18_fetch16(m, (mw68k_profile_current_pc + i * 2u) & 0x00FFFFFFu);
