@@ -2074,7 +2074,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     # in framebuffer.c. Remove every generated declaration before inserting the
     # current four-argument signature, so retries cannot create conflicting types.
     framebuffer_text = re.sub(
-        r"extern void mw68k_profile_snapshot\\([^;]*\\);\\s*",
+        r"extern void mw68k_profile_snapshot\([^;]*\);\s*",
         "",
         framebuffer_text,
     )
