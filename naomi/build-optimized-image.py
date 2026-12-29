@@ -2239,8 +2239,8 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);
             video_draw_debug_text(
                 8, 192, rgb(255, 255, 255),
-                "ZIO:LD A,%02X IN A,(%02X)",
-                z80_jr_taken, z80_jr_not_taken);
+                "ZJ:%04X D:%02X T:%u N:%u",
+                z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);
             {
                 unsigned int yt_value, yt_control, yt_status, yt_remaining;
                 unsigned int yt_reads, yt_low, yt_high, yt_transitions, yt_delta;
@@ -2361,7 +2361,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"MFLG:%03X %02X>%02X N:%u"' not in framebuffer_text
             or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
             or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
-            or '"ZIO:LD A,%02X IN A,(%02X)"' not in framebuffer_text
+            or '"ZJ:%04X D:%02X T:%u N:%u"' not in framebuffer_text
             or '"YT:%04X C:%02X S:%02X T:%d R:%u L:%u H:%u X:%u D:%u"' not in framebuffer_text
             or "s18_audio_timer_snapshot(&yt_value" not in framebuffer_text
             or '"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"' not in framebuffer_text):
