@@ -2071,7 +2071,8 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         flags=re.S,
     )
     hotspot_decl_anchor = "int naomi_present_argb8888("
-    hotspot_decl = """extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
+    hotspot_decl = """extern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
 extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
@@ -2095,6 +2096,8 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             unsigned int flag_set_pc, flag_set_count, flag_clear_pc, flag_clear_count;
             unsigned int irq_from, irq_vector, irq_priority, irq_count;
             unsigned int irq_pcs[3], irq_pc_counts[3];
+            unsigned int mcu_poll_ticks, mcu_poll_calls;
+            s18_mcu_poll_fast_snapshot(&mcu_poll_ticks, &mcu_poll_calls);
             em8051_irq_pc_snapshot(irq_pcs, irq_pc_counts);
             em8051_irq_snapshot(&irq_from, &irq_vector, &irq_priority, &irq_count);
             em8051_profile_snapshot(pcs, pc_counts, ops, op_counts,
@@ -2131,6 +2134,9 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                 "MISR:%03X=%u %03X=%u %03X=%u",
                 irq_pcs[0], irq_pc_counts[0], irq_pcs[1], irq_pc_counts[1],
                 irq_pcs[2], irq_pc_counts[2]);
+            video_draw_debug_text(
+                8, 128, rgb(255, 255, 255),
+                "MPF:%u TICKS / %u CALLS", mcu_poll_ticks, mcu_poll_calls);
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
         raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
@@ -2823,8 +2829,63 @@ static void z80_map_memory(s18_audio *a)
         mcu_text = response.read().decode("utf-8")
     if "tick(&mcu->cpu);" not in mcu_text or "for (int i = 0; i < ticks; i++)" not in mcu_text:
         raise RuntimeError("Pinned upstream 8051 MCU scheduler failed verification.")
+    poll_fastpath = """
+/* LINDELANI_8051_POLL_FASTFORWARD_V1 */
+static unsigned int g_mcu_poll_fast_ticks;
+static unsigned int g_mcu_poll_fast_calls;
+void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls)
+{
+    if (ticks) *ticks = g_mcu_poll_fast_ticks;
+    if (calls) *calls = g_mcu_poll_fast_calls;
+    g_mcu_poll_fast_ticks = 0;
+    g_mcu_poll_fast_calls = 0;
+}
+static int mcu_poll_fastforwardable(s18_mcu_t *mcu)
+{
+    struct em8051 *cpu = &mcu->cpu;
+    unsigned int pc = cpu->mPC & cpu->mCodeMemMaxIdx;
+    uint8_t tcon = cpu->mSFR[REG_TCON];
+    if (pc != 0x016Au || cpu->mTickDelay != 1u) return 0;
+    if (cpu->mCodeMem[pc] != 0x20u ||
+        cpu->mCodeMem[(pc + 1u) & cpu->mCodeMemMaxIdx] != 0x00u ||
+        cpu->mCodeMem[(pc + 2u) & cpu->mCodeMemMaxIdx] != 0xFDu) return 0;
+    if (!(cpu->mLowerData[0x20] & 0x01u)) return 0;
+    if (cpu->mInterruptActive || cpu->serial_interrupt_trigger) return 0;
+    if (cpu->mSFR[REG_PCON] & 0x03u) return 0;
+    if (tcon & (TCONMASK_TR0 | TCONMASK_TR1 | TCONMASK_IE0 |
+                TCONMASK_IE1 | TCONMASK_TF0 | TCONMASK_TF1)) return 0;
+    if (mcu->int0_pending || mcu->int1_pending) return 0;
+    return 1;
+}
+"""
+    if "LINDELANI_8051_POLL_FASTFORWARD_V1" in mcu_text:
+        raise RuntimeError("8051 polling fast-forward patch was unexpectedly already present.")
+    mcu_text = mcu_text.replace(
+        "static s18_mcu_t *g_mcu;\n",
+        "static s18_mcu_t *g_mcu;\n" + poll_fastpath,
+        1,
+    )
+    loop_anchor = """        tick(&mcu->cpu);"""
+    loop_replacement = """        /* The firmware's verified JB 00,FD loop leaves the complete MCU
+         * state unchanged on every tick. With timers and all interrupt
+         * sources idle, consume the rest of this scheduler slice in one go.
+         * External INT0/INT1 are latched between s18_mcu_run() calls, so the
+         * next call will take the normal path as soon as one is pending. */
+        if (mcu_poll_fastforwardable(mcu)) {
+            g_mcu_poll_fast_ticks += (unsigned int)(ticks - i);
+            g_mcu_poll_fast_calls++;
+            break;
+        }
+        tick(&mcu->cpu);"""
+    if mcu_text.count(loop_anchor) != 1:
+        raise RuntimeError("Cannot install 8051 polling fast-forward: tick loop anchor changed.")
+    mcu_text = mcu_text.replace(loop_anchor, loop_replacement, 1)
+    if ("LINDELANI_8051_POLL_FASTFORWARD_V1" not in mcu_text
+            or "mcu_poll_fastforwardable(mcu)" not in mcu_text
+            or "g_mcu_poll_fast_ticks += (unsigned int)(ticks - i);" not in mcu_text):
+        raise RuntimeError("8051 polling fast-forward verification failed.")
     mcu_source.write_text(mcu_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: canonical upstream MCU scheduler restored; no experimental instruction runner remains.")
+    print("VERIFIED: exact idle JB polling loop can fast-forward only while all interrupts/timers are inactive.")
 
     # Always start from the exact pinned, public CPU glue so profiling cannot
     # silently miss because a stale/modified local file has different anchors.
