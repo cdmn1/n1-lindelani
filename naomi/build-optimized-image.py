@@ -3487,7 +3487,9 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
                                 watch_state + "\n/* Bus                                                                 */", 1)
     if ("LINDELANI_WORKRAM_FLAG_WATCH_V1" not in s18_text
             or "g_moondancer_watch_reads++" not in s18_text
-            or "g_moondancer_watch_writer_pc = mw68k_profile_current_pc" not in s18_text):
+            or "g_moondancer_watch_negative_reads++" not in s18_text
+            or "g_moondancer_watch_set_pc = mw68k_profile_current_pc" not in s18_text
+            or "g_moondancer_watch_set_op[i] = s18_fetch16" not in s18_text):
         raise RuntimeError("Work-RAM flag watchpoint verification failed.")
 
     s18_source.write_text(s18_text, encoding="utf-8", newline="\n")
