@@ -2135,8 +2135,8 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
     # run, so changing its template alone would leave the previous ZJ format.
     zio_line = """            video_draw_debug_text(
                 8, 192, rgb(255, 255, 255),
-                "ZIO:LD A,%02X IN A,(%02X)",
-                z80_jr_taken, z80_jr_not_taken);"""
+                "ZJ:%04X D:%02X T:%u N:%u",
+                z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);"""
     framebuffer_text, zio_replacements = re.subn(
         r'            video_draw_debug_text\(\s*8,\s*192,\s*rgb\(255,\s*255,\s*255\),\s*'
         r'"(?:ZJ:|ZIO:)[^"]*",\s*.*?\);',
