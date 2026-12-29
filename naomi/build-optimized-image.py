@@ -3465,7 +3465,7 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
     s18_text = s18_text.replace(read16_work_anchor, read16_work_repl, 1)
     s18_text = s18_text.replace(write16_work_anchor, write16_work_repl, 1)
     s18_text = s18_text.replace("/* Bus                                                                 */",
-                                watch_state + "\\n/* Bus                                                                 */", 1)
+                                watch_state + "\n/* Bus                                                                 */", 1)
 
     s18_source.write_text(s18_text, encoding="utf-8", newline="\n")
     print("VERIFIED: 315-5195 reads/writes use word offsets and the connected low byte lane.")
