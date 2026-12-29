@@ -2266,7 +2266,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"MFLG:%03X %02X>%02X N:%u"' not in framebuffer_text
             or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
             or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
-            or '"IRQ:%u V:%06X PC:%06X SR:%04X N:%u"' not in framebuffer_text):
+            or '"RET:%04X>%06X IRQ:%u V:%06X"' not in framebuffer_text):
         raise RuntimeError("8051 hotspot overlay verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
