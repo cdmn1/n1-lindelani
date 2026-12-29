@@ -2147,6 +2147,17 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
     )
     if zio_replacements == 0 and "ZIO:LD A,%02X IN A,(%02X)" not in framebuffer_text:
         raise RuntimeError("Cannot upgrade existing Z80 I/O diagnostic row.")
+    # Remove every stale Z80 diagnostic row regardless of its old coordinates.
+    # Older builds left ZJ/ZB rows at y=216 while the new ZIO row was installed
+    # at y=192, causing overlapping text and stale format arguments to remain.
+    framebuffer_text = re.sub(
+        r"\\n?\\s*video_draw_debug_text\\(\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*"
+        r"rgb\\(255,\\s*255,\\s*255\\),\\s*"
+        r'"(?:ZJ:|ZB:|ZIO:|ZP:)[^"]*",.*?\\);',
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
     # Remove obsolete 68000 work-RAM watchpoint rows left in framebuffer.c
     # by earlier builds. In particular WPRE occupied the same y=192 row as ZJ,
     # hiding the Z80 branch trace even after the builder stopped emitting WPRE.
