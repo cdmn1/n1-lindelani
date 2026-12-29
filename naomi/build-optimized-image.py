@@ -2092,9 +2092,9 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     # Remove the malformed standalone ZP call left by earlier failed builds.
     # The current Z80 line is emitted inside the consolidated overlay block.
     framebuffer_text = re.sub(
-        r"\\n?\\s*video_draw_debug_text\\(8, 72, rgb\\(255, 255, 255\\),\\s*"
+        r"\n?\s*video_draw_debug_text\(8, 72, rgb\(255, 255, 255\),\s*"
         r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",.*?'
-        r"z80_hot_count\\[2\\]\\);?",
+        r"z80_hot_count\[2\]\);?",
         "",
         framebuffer_text,
         flags=re.S,
