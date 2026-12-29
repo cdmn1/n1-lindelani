@@ -2708,7 +2708,7 @@ static void z80_map_memory(s18_audio *a)
         include_anchor, include_anchor + profile_globals, 1
     )
 
-    irq_anchor = "    // some interrupt occurs; perform LCALL\\n";
+    irq_anchor = "    // some interrupt occurs; perform LCALL\n";
     irq_replacement = irq_anchor + """    /* LINDELANI_8051_IRQ_TRACE_V1 */
         g_8051_irq_from = aCPU->mPC;
         g_8051_irq_vector = (uint16_t)dest_ip;
