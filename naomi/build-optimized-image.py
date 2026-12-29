@@ -2397,13 +2397,6 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     unsigned long long z80_start_us = audio_profile.active ? z80_profile_clock_us() : 0;
     unsigned long long z80_steps = 0;
     while ((long)(audio->cpu.cyc - start) < cycles) {
-        if (audio_profile.active) {
-            const unsigned int pc = audio->cpu.pc;
-            struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
-            if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
-            e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
-            e->count++;
-        }
         if (audio->i1.irq && audio->cpu.iff1) {"""
         if sound_text.count(loop_anchor) != 1:
             raise RuntimeError("Cannot install Z80 profiler: instruction loop anchor changed.")
@@ -2412,7 +2405,14 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     }
 
     /* Muted mode:"""
-        step_new = """        z80_step(&audio->cpu);
+        step_new = """        if (audio_profile.active) {
+            const unsigned int pc = audio->cpu.pc;
+            struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
+            if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
+            e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
+            e->count++;
+        }
+        z80_step(&audio->cpu);
         z80_steps++;
     }
     if (audio_profile.active) {
