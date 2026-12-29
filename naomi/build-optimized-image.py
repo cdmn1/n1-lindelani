@@ -3466,6 +3466,10 @@ void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads,
     s18_text = s18_text.replace(write16_work_anchor, write16_work_repl, 1)
     s18_text = s18_text.replace("/* Bus                                                                 */",
                                 watch_state + "\n/* Bus                                                                 */", 1)
+    if ("LINDELANI_WORKRAM_FLAG_WATCH_V1" not in s18_text
+            or "g_moondancer_watch_reads++" not in s18_text
+            or "g_moondancer_watch_writer_pc = mw68k_profile_current_pc" not in s18_text):
+        raise RuntimeError("Work-RAM flag watchpoint verification failed.")
 
     s18_source.write_text(s18_text, encoding="utf-8", newline="\n")
     print("VERIFIED: 315-5195 reads/writes use word offsets and the connected low byte lane.")
