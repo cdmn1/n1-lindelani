@@ -3331,7 +3331,7 @@ void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts,
         1,
     )
     s18_source.write_text(s18_text, encoding="utf-8", newline="\n")
-    print("VERIFIED: 315-5195 byte/word accesses now use correct low-lane word offsets.")
+    print("VERIFIED: 315-5195 reads/writes use word offsets and the connected low byte lane.")
 
     print("Compiling the ROM-derived translations into the native NAOMI executable...")
     run_msys2(
