@@ -2207,7 +2207,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                         context_d1, context_a7, context_pc);
                     video_draw_debug_text(
                         8, 216, rgb(255, 255, 255),
-                        "WSR:%04X I4:%u B:%06X %06X",
+                        "WSR:%04X I4:%08X B:%06X %06X",
                         context_sr, context_irq4, context_stack[1],
                         context_stack[2]);
                 }
