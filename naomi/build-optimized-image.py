@@ -115,31 +115,37 @@ def main() -> int:
     # $001F6E flag/countdown routine. This file never leaves the user's PC.
     import re
     generated_text = generated.read_text(encoding="utf-8")
-    if "LINDELANI_M68K_INSN_TRACE_V1" not in generated_text:
-        instruction_comment = re.compile(
-            r"(?m)^(?P<indent>[ \t]*)/\*\s*(?P<pc>[0-9A-Fa-f]{6})"
-            r"\s+\[[0-9A-Fa-f]{2}\][^\r\n]*\*/\s*$"
+    # Clean any prior failed injection, then instrument only comments emitted
+    # inside translated function bodies (the generator indents these by 4).
+    generated_text = generated_text.replace("/* LINDELANI_M68K_INSN_TRACE_V1 */\\n", "")
+    generated_text = re.sub(
+        r"(?m)^    mw68k_profile_instruction_pc = 0x[0-9A-Fa-f]{6}u;\\n", "",
+        generated_text
+    )
+    instruction_comment = re.compile(
+        r"(?m)^(?P<indent>    )/\\*\\s*(?P<pc>[0-9A-Fa-f]{6})"
+        r"\\s+\\[[0-9A-Fa-f]{2}\\][^\\r\\n]*\\*/\\s*$"
+    )
+    traced = []
+    def trace_instruction(match):
+        pc = int(match.group("pc"), 16)
+        if 0x001F40 <= pc <= 0x001FA0:
+            traced.append(pc)
+            indent = match.group("indent")
+            return (match.group(0) + "\\n" + indent +
+                    "mw68k_profile_instruction_pc = 0x%06Xu;" % pc)
+        return match.group(0)
+    generated_text = instruction_comment.sub(trace_instruction, generated_text)
+    if not traced or 0x001F6E not in traced:
+        raise RuntimeError(
+            "Cannot instrument local generated_game.c: expected $001F6E instruction not found."
         )
-        traced = []
-        def trace_instruction(match):
-            pc = int(match.group("pc"), 16)
-            if 0x001F40 <= pc <= 0x001FA0:
-                traced.append(pc)
-                indent = match.group("indent")
-                return (match.group(0) + "\n" + indent +
-                        "mw68k_profile_instruction_pc = 0x%06Xu;" % pc)
-            return match.group(0)
-        generated_text = instruction_comment.sub(trace_instruction, generated_text)
-        if not traced or 0x001F6E not in traced:
-            raise RuntimeError(
-                "Cannot instrument local generated_game.c: expected $001F6E instruction not found."
-            )
-        generated_text = "/* LINDELANI_M68K_INSN_TRACE_V1 */\n" + (
-            "extern volatile unsigned int mw68k_profile_instruction_pc;\n" +
-            generated_text
-        )
-        generated.write_text(generated_text, encoding="utf-8", newline="\n")
-        print("VERIFIED: exact 68000 instruction PCs instrumented locally around $001F6E.")
+    generated_text = "/* LINDELANI_M68K_INSN_TRACE_V1 */\\n" + (
+        "extern volatile unsigned int mw68k_profile_instruction_pc;\\n" +
+        generated_text
+    )
+    generated.write_text(generated_text, encoding="utf-8", newline="\\n")
+    print("VERIFIED: exact 68000 instruction PCs instrumented locally around $001F6E.")
     marker = source_dir / ".lindelani-patchset"
     if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != "19":
         raise SystemExit("MoonDancer source bundle is missing or has an unexpected patch-set revision.")
