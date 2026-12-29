@@ -2825,7 +2825,7 @@ extern "C" void s18_audio_timer_snapshot(unsigned int *timer_value,
         if sound_text.count(snapshot_anchor) != 1:
             raise RuntimeError("Cannot install YM1 timer trace: snapshot insertion anchor changed.")
         sound_text = sound_text.replace(snapshot_anchor, snapshot_new, 1)
-        sound_source.write_text(sound_text, encoding="utf-8", newline="\\n")
+        sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
         verified_sound = sound_source.read_text(encoding="utf-8")
     if ("LINDELANI_YM1_TIMER_TRACE_V1" not in verified_sound
             or "a->ym1.read(port & 3)" not in verified_sound
