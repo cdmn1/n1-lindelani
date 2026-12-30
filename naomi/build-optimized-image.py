@@ -2229,6 +2229,13 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
         raise RuntimeError("Cannot install 8051 hotspot display: framebuffer function anchor changed.")
     framebuffer_text = framebuffer_text.replace(hotspot_decl_anchor, hotspot_decl + hotspot_decl_anchor, 1)
     hotspot_overlay_anchor = """            (unsigned long)z80_profile_calls);"""
+    # Remove obsolete YM timer diagnostic rows left by earlier local builds.
+    framebuffer_text = re.sub(
+        r'\s*video_draw_debug_text\(\s*8,\s*240,\s*rgb\(255,\s*255,\s*255\),\s*"YT:[^"]+".*?\);',
+        '',
+        framebuffer_text,
+        flags=re.S,
+    )
     hotspot_overlay = hotspot_overlay_anchor + """
         {
             video_draw_debug_text(
@@ -2248,10 +2255,10 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     &yt_remaining, &yt_reads, &yt_low, &yt_high,
                     &yt_transitions, &yt_delta);
                 video_draw_debug_text(
-                    8, 232, rgb(255, 255, 255),
-                    "TA:%03X C:%02X S:%02X rem:%u rd:%u lo:%u hi:%u tr:%u dt:%u",
-                    yt_value, yt_control, yt_status, yt_remaining,
-                    yt_reads, yt_low, yt_high, yt_transitions, yt_delta);
+                    8, 200, rgb(255, 255, 255),
+                    "TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u",
+                    yt_value, yt_status, yt_remaining,
+                    yt_reads, yt_high, yt_transitions, yt_delta);
             }
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
             unsigned int hot_bit_address, hot_relative;
@@ -2362,7 +2369,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
             or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
             or '"ZJ:%04X D:%02X T:%u N:%u"' not in framebuffer_text
-            or '"TA:%03X C:%02X S:%02X rem:%u rd:%u lo:%u hi:%u tr:%u dt:%u"' not in framebuffer_text
+            or '"TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u"' not in framebuffer_text
             or "s18_audio_timer_snapshot(&yt_value" not in framebuffer_text
             or '"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"' not in framebuffer_text):
         raise RuntimeError("8051 hotspot overlay verification failed.")
