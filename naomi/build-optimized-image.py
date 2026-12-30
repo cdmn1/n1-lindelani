@@ -2511,13 +2511,74 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         if (audio->cpu.nmi_pending ||
             (audio->cpu.int_pending && audio->cpu.iff1)) {
             z80_step(&audio->cpu);
+        } else if (audio->cpu.pc == 0x01EAu &&
+                   !audio->cpu.iff_delay &&
+                   !audio->cpu.int_pending && !audio->cpu.nmi_pending &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EAu) == 0x3Eu &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EBu) == 0xFFu &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01ECu) == 0xDBu &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EDu) == 0x80u &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EEu) == 0x1Fu &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EFu) == 0x30u &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01F0u) == 0xF9u) {
+            /* LINDELANI_YM1_TIMER_A_POLL_FASTPATH_V1
+             * This exact loop is LD A,FF / IN A,(80) / RRA / JR NC,-7.
+             * YM timers are advanced only after this Z80 cycle slice (i1.tick),
+             * so Timer-A status cannot change while this loop is being run.
+             * Batch only when status bit 0 is clear; preserve the final Z80
+             * register/flag state, refresh counter and exact 34-T-state loops. */
+            const uint8_t timer_status = audio->ym1.read(0);
+            if ((timer_status & 1u) == 0u) {
+                const unsigned long remaining =
+                    (unsigned long)(cycles - (long)(audio->cpu.cyc - start));
+                const unsigned long iterations = (remaining + 33ul) / 34ul;
+                if (iterations) {
+                    const uint8_t result = (uint8_t)((timer_status >> 1) |
+                        (audio->cpu.cf ? 0x80u : 0u));
+                    audio->cpu.a = result;
+                    audio->cpu.cf = 0;
+                    audio->cpu.nf = 0;
+                    audio->cpu.hf = 0;
+                    audio->cpu.xf = (result >> 3) & 1u;
+                    audio->cpu.yf = (result >> 5) & 1u;
+                    audio->cpu.pc = 0x01EAu;
+                    audio->cpu.mem_ptr = 0x01EAu;
+                    audio->cpu.r = (uint8_t)((audio->cpu.r & 0x80u) |
+                        ((audio->cpu.r + iterations * 4ul) & 0x7Fu));
+                    audio->cpu.cyc += iterations * 34ul;
+                    z80_steps += iterations * 4ul;
+                    g_z80_jr_taken += (unsigned int)iterations;
+                    g_z80_jr_target = 0x01EAu;
+                    g_z80_jr_disp = 0xF9u;
+                    audio->diag_ym1_status = timer_status;
+                    audio->diag_ym1_reads += (unsigned int)iterations;
+                    audio->diag_ym1_low += (unsigned int)iterations;
+                    continue;
+                }
+            }
+            if (audio_profile.active) {
+                const unsigned int pc = audio->cpu.pc;
+                struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
+                if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
+                e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
+                e->count++;
+            }
+            (void)z80_step_no_interrupts(&audio->cpu);
         } else {
+            if (audio_profile.active) {
+                const unsigned int pc = audio->cpu.pc;
+                struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
+                if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
+                e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
+                e->count++;
+            }
             (void)z80_step_no_interrupts(&audio->cpu);
         }
-        if (trace_jr) {
-            /* JR NC leaves carry unchanged: clear means branch taken. */
-            if (audio->cpu.cf) g_z80_jr_not_taken++;
-            else g_z80_jr_taken++;
+        if (trace_jr && audio->cpu.pc != 0x01EAu) {
+            /* The non-taken branch exits the timer polling loop. */
+            g_z80_jr_not_taken++;
+        } else if (trace_jr) {
+            g_z80_jr_taken++;
         }
         z80_steps++;
     }
