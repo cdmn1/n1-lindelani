@@ -2429,6 +2429,12 @@ static unsigned int g_audio_fast_returns, g_audio_sample_path_calls, g_audio_sam
 /* LINDELANI_Z80_PC_HISTOGRAM_V1 */
 struct z80_pc_sample { unsigned int pc, count, opcode; };
 static struct z80_pc_sample g_z80_pc_samples[4096];
+/* LINDELANI_Z80_PROFILE_READ_V1: mirror the interpreter's direct page-map path. */
+static inline uint8_t z80_profile_read(z80 *cpu, uint16_t addr)
+{
+    uint8_t *page = cpu->read_pages[addr >> 8];
+    return page ? page[addr & 0xFFu] : cpu->read_byte(cpu->userdata, addr);
+}
 /* LINDELANI_Z80_CONTEXT_TRACE_V1: capture bytes around PCs 00CF/00D1. */
 static uint8_t g_z80_context_bytes[16];
 static unsigned int g_z80_context_valid;
@@ -2520,12 +2526,12 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             if (pc == 0x00CFu || pc == 0x00D1u) {
                 for (unsigned int i = 0; i < 16; ++i)
                     g_z80_context_bytes[i] =
-                        audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00C8u + i));
+                        z80_profile_read(&audio->cpu, (uint16_t)(0x00C8u + i));
                 g_z80_context_valid = 1;
             }
             struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
             if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
-            e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
+            e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
             e->count++;
         }
         const unsigned int trace_jr = audio_profile.active &&
