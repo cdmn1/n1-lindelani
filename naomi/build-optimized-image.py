@@ -2534,7 +2534,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
                 const unsigned long iterations = (remaining + 33ul) / 34ul;
                 if (iterations) {
                     const uint8_t result = (uint8_t)((timer_status >> 1) |
-                        (audio->cpu.cf ? 0x80u : 0u));
+                        ((iterations == 1ul && audio->cpu.cf) ? 0x80u : 0u));
                     audio->cpu.a = result;
                     audio->cpu.cf = 0;
                     audio->cpu.nf = 0;
