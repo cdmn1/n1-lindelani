@@ -2111,15 +2111,19 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
 /* LINDELANI_Z80_HOTSPOTS_V1 */
 static unsigned int z80_hot_pc[3], z80_hot_opcode[3], z80_hot_count[3];
 static unsigned int z80_jr_taken, z80_jr_not_taken, z80_jr_target, z80_jr_disp;
+static unsigned int z80_context[16], z80_context_valid;
 void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts,
                                unsigned int jr_taken, unsigned int jr_not_taken,
-                               unsigned int jr_target, unsigned int jr_disp)
+                               unsigned int jr_target, unsigned int jr_disp,
+                               unsigned int *context, unsigned int context_valid)
 {
     for (unsigned int i = 0; i < 3; ++i) {
         z80_hot_pc[i] = pcs[i]; z80_hot_opcode[i] = ops[i]; z80_hot_count[i] = counts[i];
     }
     z80_jr_taken = jr_taken; z80_jr_not_taken = jr_not_taken;
     z80_jr_target = jr_target; z80_jr_disp = jr_disp;
+    z80_context_valid = context_valid;
+    if (context) for (unsigned int i = 0; i < 16; ++i) z80_context[i] = context[i];
 }
 """
         cb_anchor = "void naomi_cpu_phase_update("
@@ -2240,6 +2244,16 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
     )
     hotspot_overlay = hotspot_overlay_anchor + """
         {
+            if (z80_context_valid) {
+                video_draw_debug_text(8, 224, rgb(80, 220, 220),
+                    "ZC:%02X %02X %02X %02X %02X %02X %02X %02X",
+                    z80_context[0], z80_context[1], z80_context[2], z80_context[3],
+                    z80_context[4], z80_context[5], z80_context[6], z80_context[7]);
+                video_draw_debug_text(8, 232, rgb(80, 220, 220),
+                    "ZC:%02X %02X %02X %02X %02X %02X %02X %02X",
+                    z80_context[8], z80_context[9], z80_context[10], z80_context[11],
+                    z80_context[12], z80_context[13], z80_context[14], z80_context[15]);
+            }
             video_draw_debug_text(
                 8, 216, rgb(80, 220, 220),
                 "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
@@ -3531,7 +3545,8 @@ static unsigned long long g_cpu_compiled_us, g_cpu_mcu_us, g_cpu_sound_us;
 static unsigned int g_cpu_phase_calls, g_cpu_sound_calls;
 extern void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us);
 extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls, unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples);
-extern void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts, unsigned int jr_taken, unsigned int jr_not_taken, unsigned int jr_target, unsigned int jr_disp);
+extern void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts, unsigned int jr_taken, unsigned int jr_not_taken, unsigned int jr_target, unsigned int jr_disp, unsigned int *context, unsigned int context_valid);
+extern void s18_audio_context_snapshot(unsigned int *bytes, unsigned int *valid);
 extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples, unsigned int *hot_pc, unsigned int *hot_opcode, unsigned int *hot_count, unsigned int *jr_taken, unsigned int *jr_not_taken, unsigned int *jr_target, unsigned int *jr_disp);
 static unsigned long long cpu_profile_clock_us(void)
 {
@@ -3596,12 +3611,15 @@ static unsigned long long cpu_profile_clock_us(void)
           unsigned int silent_samples = 0, fm_samples = 0, pcm_samples = 0;
           unsigned int hot_pc[3] = {0}, hot_opcode[3] = {0}, hot_count[3] = {0};
           unsigned int jr_taken = 0, jr_not_taken = 0, jr_target = 0, jr_disp = 0;
+          unsigned int z80_context[16] = {0}, z80_context_valid = 0;
+          s18_audio_context_snapshot(z80_context, &z80_context_valid);
           s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, 0,
                                  &silent_samples, &fm_samples, &pcm_samples,
                                  hot_pc, hot_opcode, hot_count,
                                  &jr_taken, &jr_not_taken, &jr_target, &jr_disp);
           naomi_z80_hotspots_update(hot_pc, hot_opcode, hot_count,
-                                    jr_taken, jr_not_taken, jr_target, jr_disp);
+                                    jr_taken, jr_not_taken, jr_target, jr_disp,
+                                    z80_context, z80_context_valid);
           audio_calls = g_cpu_sound_calls;
           naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
                                  (unsigned int)g_cpu_mcu_us, audio_us);
