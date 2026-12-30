@@ -2558,7 +2558,8 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
                     continue;
                 }
             }
-            if (audio_profile.active) {
+            if (audio_profile.active &&
+                !(audio->cpu.pc >= 0x01EAu && audio->cpu.pc <= 0x01F0u)) {
                 const unsigned int pc = audio->cpu.pc;
                 struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
                 if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
