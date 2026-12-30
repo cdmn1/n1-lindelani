@@ -2229,9 +2229,11 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
         raise RuntimeError("Cannot install 8051 hotspot display: framebuffer function anchor changed.")
     framebuffer_text = framebuffer_text.replace(hotspot_decl_anchor, hotspot_decl + hotspot_decl_anchor, 1)
     hotspot_overlay_anchor = """            (unsigned long)z80_profile_calls);"""
-    # Remove obsolete YM timer diagnostic rows left by earlier local builds.
+    # Remove obsolete YM timer and duplicate 8051 diagnostic rows left by
+    # earlier local builds. The current rows are re-added below in one block.
     framebuffer_text = re.sub(
-        r'\s*video_draw_debug_text\(\s*8,\s*240,\s*rgb\(255,\s*255,\s*255\),\s*"YT:[^"]+".*?\);',
+        r'\s*video_draw_debug_text\(\s*\d+\s*,\s*\d+\s*,\s*'
+        r'rgb\(255,\s*255,\s*255\),\s*"(?:YT:|TA:|MPC:|MOP:|MISR:|MPF:)[^"]+".*?\);',
         '',
         framebuffer_text,
         flags=re.S,
