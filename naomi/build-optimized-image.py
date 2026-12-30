@@ -2798,7 +2798,10 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         verified_sound = sound_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1" not in verified_sound
             or "(void)z80_step_no_interrupts(&audio->cpu);" not in verified_sound
-            or "audio->cpu.nmi_pending ||" not in verified_sound):
+            or "audio->cpu.nmi_pending ||" not in verified_sound
+            or "LINDELANI_YM1_TIMER_A_POLL_FASTPATH_V1" not in verified_sound
+            or "audio->cpu.cyc += iterations * 34ul;" not in verified_sound
+            or "g_z80_jr_taken += (unsigned int)iterations;" not in verified_sound):
         raise RuntimeError("Z80 scheduler fast-path verification failed.")
     print("VERIFIED: Z80 interrupt arbitration is skipped on ordinary instructions.")
 
