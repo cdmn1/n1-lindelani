@@ -2134,7 +2134,7 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
     # The consolidated 8051 overlay is intentionally not re-injected on every
     # run, so changing its template alone would leave the previous ZJ format.
     zio_line = """            video_draw_debug_text(
-                8, 192, rgb(255, 255, 255),
+                8, 192, rgb(80, 220, 220),
                 "ZJ:%04X D:%02X T:%u N:%u",
                 z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);"""
     framebuffer_text, zio_replacements = re.subn(
@@ -2241,13 +2241,13 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
     hotspot_overlay = hotspot_overlay_anchor + """
         {
             video_draw_debug_text(
-                8, 216, rgb(255, 255, 255),
+                8, 216, rgb(80, 220, 220),
                 "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
                 z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
                 z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
                 z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);
             video_draw_debug_text(
-                8, 192, rgb(255, 255, 255),
+                8, 192, rgb(80, 220, 220),
                 "ZJ:%04X D:%02X T:%u N:%u",
                 z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);
             {
@@ -2257,7 +2257,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     &yt_remaining, &yt_reads, &yt_low, &yt_high,
                     &yt_transitions, &yt_delta);
                 video_draw_debug_text(
-                    8, 200, rgb(255, 255, 255),
+                    8, 200, rgb(80, 220, 220),
                     "TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u",
                     yt_value, yt_status, yt_remaining,
                     yt_reads, yt_high, yt_transitions, yt_delta);
@@ -2335,11 +2335,11 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     "OP2A:%04X %04X %04X",
                     cpu_op0[1], cpu_op1[1], cpu_op2[1]);
                 video_draw_debug_text(
-                    8, 176, rgb(255, 255, 255),
+                    8, 176, rgb(80, 220, 220),
                     "OP2B:%04X %04X %04X",
                     cpu_op3[1], cpu_op4[1], cpu_op5[1]);
                 video_draw_debug_text(
-                    8, 184, rgb(255, 255, 255),
+                    8, 184, rgb(80, 220, 220),
                     "OP3A:%04X %04X %04X",
                     cpu_op0[2], cpu_op1[2], cpu_op2[2]);
                 {
