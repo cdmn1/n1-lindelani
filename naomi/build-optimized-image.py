@@ -2259,8 +2259,8 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
     # MBT3 was removed from the current display but can survive in framebuffer.c
     # from earlier builds. Remove that exact call regardless of its position/color.
     framebuffer_text = re.sub(
-        r'\\s*video_draw_debug_text\\(\\s*\\d+\\s*,\\s*\\d+\\s*,\\s*'
-        r'rgb\\([^)]*\\),\\s*"MBT3:[^"]+".*?\\);',
+        r'\s*video_draw_debug_text\(\s*\d+\s*,\s*\d+\s*,\s*'
+        r'rgb\([^)]*\),\s*"MBT3:[^"]+".*?\);',
         '',
         framebuffer_text,
         flags=re.S,
