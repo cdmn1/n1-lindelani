@@ -2511,7 +2511,7 @@ static unsigned int present_period_us;
     host_text = host_source.read_text(encoding="utf-8")
     header_text = header_source.read_text(encoding="utf-8")
     if "host_frame_start_us" not in host_text:
-        host_pattern = r"(naomi_system18_frame\s*\(void\)\s*\{)"
+        host_pattern = r"(int\\s+naomi_system18_frame\\s*\\([^)]*\\)\\s*\\{)"
         host_match = re.search(host_pattern, host_text)
         if not host_match:
             raise RuntimeError("BUILD 1231B: cannot locate naomi_system18_frame() in extracted system18_host.c.")
