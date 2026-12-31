@@ -2779,13 +2779,13 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
             raise RuntimeError("Cannot split presentation timing: vblank/timer block changed.")
         framebuffer_text = framebuffer_text.replace(old_wait, new_wait, 1)
 
-        old_row = re.compile(
-            r'        video_draw_debug_text\(\n'
-            r'            8, 16, rgb\(0, 255, 255\),\n'
-            r'            "(?:B:1231F H:%lu J:%lu I:%lu T:%lu|HOST:%lu JVS:%lu IN:%lu TAIL:%lu us)",\n'
-            r'.*?\);',
-            re.S,
-        )
+        old_row = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "B:1231F H:%lu J:%lu I:%lu T:%lu",
+            (unsigned long)timing_host_us,
+            (unsigned long)timing_jvs_us,
+            (unsigned long)timing_input_us,
+            (unsigned long)timing_tail_us);"""
         new_row = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
             "B:1231F SET:%lu OVL:%lu VB:%lu TW:%lu",
@@ -2793,9 +2793,9 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
             (unsigned long)timing_overlay_us,
             (unsigned long)timing_vblank_us,
             (unsigned long)timing_timer_us);"""
-        framebuffer_text, replacements = old_row.subn(new_row, framebuffer_text, count=1)
-        if replacements != 1:
+        if framebuffer_text.count(old_row) != 1:
             raise RuntimeError("Cannot split presentation timing: build/host overlay row changed.")
+        framebuffer_text = framebuffer_text.replace(old_row, new_row, 1)
 
         framebuffer_text = framebuffer_text.replace(
             "int naomi_present_argb8888(const uint32_t *source,",
