@@ -2072,9 +2072,9 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     # significant workload. Keep the top three timing rows live, but draw the
     # detailed profiler rows only once every 30 frames to measure the overhead.
     if "LINDELANI_DIAGNOSTIC_THROTTLE_V1" not in framebuffer_text:
-        include_anchor = '#include <sys/time.h>\n'
+        include_anchor = '#include <naomi/video.h>\n'
         if framebuffer_text.count(include_anchor) != 1:
-            raise RuntimeError("Cannot throttle diagnostics: framebuffer include anchor changed.")
+            raise RuntimeError("Cannot throttle diagnostics: video header anchor changed.")
         throttle = """
 /* LINDELANI_DIAGNOSTIC_THROTTLE_V1 */
 static unsigned int diagnostic_overlay_frame;
