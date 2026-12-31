@@ -2459,7 +2459,7 @@ static unsigned int g_audio_profile_sequence;
 static unsigned int g_silent_sample_count, g_fm_sample_count, g_pcm_sample_count;
 static unsigned int g_audio_fast_returns, g_audio_sample_path_calls, g_audio_samples_total;
 /* LINDELANI_Z80_PC_HISTOGRAM_V1 */
-struct z80_pc_sample { unsigned short count; unsigned char opcode; unsigned char reserved; };
+struct z80_pc_sample { unsigned short count; unsigned char opcode; unsigned char reserved; unsigned char context[16]; };
 static struct z80_pc_sample g_z80_pc_samples[65536];
 /* LINDELANI_Z80_PROFILE_READ_V1: mirror the interpreter's direct page-map path. */
 static inline uint8_t z80_profile_read(z80 *cpu, uint16_t addr)
@@ -2467,7 +2467,7 @@ static inline uint8_t z80_profile_read(z80 *cpu, uint16_t addr)
     uint8_t *page = cpu->read_pages[addr >> 8];
     return page ? page[addr & 0xFFu] : cpu->read_byte(cpu->userdata, addr);
 }
-/* LINDELANI_Z80_CONTEXT_TRACE_V1: capture bytes around PCs 00CF/00D1. */
+/* LINDELANI_Z80_CONTEXT_TRACE_V2: context is retained per sampled PC. */
 static uint8_t g_z80_context_bytes[16];
 static unsigned int g_z80_context_valid;
 extern "C" void s18_audio_context_snapshot(unsigned int *bytes, unsigned int *valid)
@@ -2512,6 +2512,13 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
                 hot_pc[j] = i; hot_opcode[j] = e->opcode; hot_count[j] = e->count; break;
             }
         }
+        if (hot_count[0] != 0) {
+            const struct z80_pc_sample *top = &g_z80_pc_samples[hot_pc[0]];
+            for (unsigned int i = 0; i < 16; ++i) g_z80_context_bytes[i] = top->context[i];
+            g_z80_context_valid = 1;
+        } else {
+            g_z80_context_valid = 0;
+        }
     }
     memset(g_z80_pc_samples, 0, sizeof(g_z80_pc_samples));
     g_z80_jr_taken = g_z80_jr_not_taken = g_z80_jr_target = g_z80_jr_disp = 0;
@@ -2555,14 +2562,10 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     /* Muted mode:"""
         step_new = """        if (audio_profile.active) {
             const unsigned int pc = audio->cpu.pc;
-            if (pc == 0x00E2u || pc == 0x00E4u) {
-                for (unsigned int i = 0; i < 16; ++i)
-                    g_z80_context_bytes[i] =
-                        z80_profile_read(&audio->cpu, (uint16_t)(0x00D8u + i));
-                g_z80_context_valid = 1;
-            }
             struct z80_pc_sample *e = &g_z80_pc_samples[pc];
             e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
+            for (unsigned int i = 0; i < 16; ++i)
+                e->context[i] = z80_profile_read(&audio->cpu, (uint16_t)(pc - 4u + i));
             if (e->count != 0xFFFFu) e->count++;
         }
         const unsigned int trace_jr = audio_profile.active &&
@@ -2627,28 +2630,20 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             if (audio_profile.active &&
                 !(audio->cpu.pc >= 0x01EAu && audio->cpu.pc <= 0x01F0u)) {
                 const unsigned int pc = audio->cpu.pc;
-                if (pc == 0x00E2u || pc == 0x00E4u) {
-                    for (unsigned int i = 0; i < 16; ++i)
-                        g_z80_context_bytes[i] =
-                            audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00D8u + i));
-                    g_z80_context_valid = 1;
-                }
                 struct z80_pc_sample *e = &g_z80_pc_samples[pc];
                 e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
+                for (unsigned int i = 0; i < 16; ++i)
+                    e->context[i] = z80_profile_read(&audio->cpu, (uint16_t)(pc - 4u + i));
                 if (e->count != 0xFFFFu) e->count++;
             }
             (void)z80_step_no_interrupts(&audio->cpu);
         } else {
             if (audio_profile.active) {
                 const unsigned int pc = audio->cpu.pc;
-                if (pc == 0x00E2u || pc == 0x00E4u) {
-                    for (unsigned int i = 0; i < 16; ++i)
-                        g_z80_context_bytes[i] =
-                            audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00D8u + i));
-                    g_z80_context_valid = 1;
-                }
                 struct z80_pc_sample *e = &g_z80_pc_samples[pc];
                 e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
+                for (unsigned int i = 0; i < 16; ++i)
+                    e->context[i] = z80_profile_read(&audio->cpu, (uint16_t)(pc - 4u + i));
                 if (e->count != 0xFFFFu) e->count++;
             }
             (void)z80_step_no_interrupts(&audio->cpu);
