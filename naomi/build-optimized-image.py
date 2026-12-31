@@ -2511,7 +2511,7 @@ static unsigned int present_period_us;
     host_text = host_source.read_text(encoding="utf-8")
     header_text = header_source.read_text(encoding="utf-8")
     if "host_frame_start_us" not in host_text:
-        host_pattern = r"(int\\s+naomi_system18_frame\\s*\\(void\\)\\s*\\{\\s*s18_inputs_t\\s+inputs\\s*;\\s*uint32_t\\s*\\*pixels\\s*;)"
+        host_pattern = r"(naomi_system18_frame\s*\(void\)\s*\{)"
         host_match = re.search(host_pattern, host_text)
         if not host_match:
             raise RuntimeError("Cannot install host timing: frame function declaration not found.")
@@ -2565,6 +2565,9 @@ static unsigned int present_period_us;
             "/* LINDELANI_HOST_FRAME_TIMING_V1 */\nint naomi_system18_frame(void)\n", 1
         )
         host_source.write_text(host_text, encoding="utf-8", newline="\n")
+    if "LINDELANI_HOST_FRAME_TIMING_V1" not in host_text:
+        host_text = host_text.replace("int naomi_system18_frame(void)", "/* LINDELANI_HOST_FRAME_TIMING_V1 */\nint naomi_system18_frame(void)", 1)
+        host_source.write_text(host_text, encoding="utf-8")
     if "LINDELANI_HOST_FRAME_TIMING_V1" in host_text and "host_input_us" not in host_text:
         host_text = host_text.replace(
             "    unsigned int host_jvs_us = 0;\\n",
