@@ -2712,7 +2712,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
                 ? present_period_us - timing_run_us - timing_audio_us - timing_render_us : 0u));"""
         new_avg = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
-            "HOST:%lu JVS:%lu IN:%lu TAIL:%lu us",
+            "B:1231F H:%lu J:%lu I:%lu T:%lu",
             (unsigned long)timing_host_us,
             (unsigned long)timing_jvs_us,
             (unsigned long)timing_input_us,
