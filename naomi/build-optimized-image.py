@@ -2067,14 +2067,17 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
-    # The diagnostic overlay currently draws more than twenty text rows on
-    # every frame. On the NAOMI's uncached framebuffer this may itself be a
-    # significant workload. Keep the top three timing rows live, but draw the
-    # detailed profiler rows only once every 30 frames to measure the overhead.
-    if "LINDELANI_DIAGNOSTIC_THROTTLE_V1" not in framebuffer_text:
-        include_anchor = '#include <naomi/video.h>\n'
-        if framebuffer_text.count(include_anchor) != 1:
-            raise RuntimeError("Cannot throttle diagnostics: video header anchor changed.")
+    # Throttle verbose overlay drawing only after all headers have declared
+    # video_draw_debug_text. framebuffer.h may itself include video.h, so an
+    # insertion immediately after the direct video.h include is not safe.
+    throttle_marker = "/* LINDELANI_DIAGNOSTIC_THROTTLE_V1 */"
+    framebuffer_text = re.sub(
+        r'\n?/\* LINDELANI_DIAGNOSTIC_THROTTLE_V1 \*/.*?while \(0\)\n',
+        '',
+        framebuffer_text,
+        flags=re.S,
+    )
+    if throttle_marker not in framebuffer_text:
         throttle = """
 /* LINDELANI_DIAGNOSTIC_THROTTLE_V1 */
 static unsigned int diagnostic_overlay_frame;
@@ -2084,7 +2087,12 @@ static unsigned int diagnostic_overlay_enabled;
         video_draw_debug_text((x), (y), __VA_ARGS__); \\
 } while (0)
 """
-        framebuffer_text = framebuffer_text.replace(include_anchor, include_anchor + throttle, 1)
+        throttle_anchor = "static int framebuffer_cleared;\\n"
+        if framebuffer_text.count(throttle_anchor) != 1:
+            raise RuntimeError("Cannot throttle diagnostics: framebuffer globals anchor changed.")
+        framebuffer_text = framebuffer_text.replace(
+            throttle_anchor, throttle + "\\n" + throttle_anchor, 1
+        )
     if ("LINDELANI_DIAGNOSTIC_THROTTLE_V1" not in framebuffer_text
             or "diagnostic_overlay_enabled" not in framebuffer_text):
         raise RuntimeError("Diagnostic overlay throttle verification failed.")
