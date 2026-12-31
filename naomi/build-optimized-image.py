@@ -2078,14 +2078,15 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         throttle = """
 /* LINDELANI_DIAGNOSTIC_THROTTLE_V1 */
 static unsigned int diagnostic_overlay_frame;
+static unsigned int diagnostic_overlay_enabled;
 #define video_draw_debug_text(x, y, ...) do { \\
-    if ((y) <= 16 || (++diagnostic_overlay_frame % 30u) == 0u) \\
+    if ((y) <= 16 || diagnostic_overlay_enabled) \\
         video_draw_debug_text((x), (y), __VA_ARGS__); \\
 } while (0)
 """
         framebuffer_text = framebuffer_text.replace(include_anchor, include_anchor + throttle, 1)
     if ("LINDELANI_DIAGNOSTIC_THROTTLE_V1" not in framebuffer_text
-            or "++diagnostic_overlay_frame % 30u" not in framebuffer_text):
+            or "diagnostic_overlay_enabled" not in framebuffer_text):
         raise RuntimeError("Diagnostic overlay throttle verification failed.")
     # Migrate all historical overlay formats to include audio call count.
     framebuffer_text = framebuffer_text.replace(
@@ -2438,6 +2439,7 @@ static unsigned int present_period_us;
 {
 """
         present_probe = present_anchor + """    unsigned long long present_entry_us = frame_clock_us();
+    diagnostic_overlay_enabled = (++diagnostic_overlay_frame % 30u) == 0u;
     if (last_present_entry_us)
         present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);
     last_present_entry_us = present_entry_us;
