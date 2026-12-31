@@ -2427,8 +2427,8 @@ static unsigned int g_audio_profile_sequence;
 static unsigned int g_silent_sample_count, g_fm_sample_count, g_pcm_sample_count;
 static unsigned int g_audio_fast_returns, g_audio_sample_path_calls, g_audio_samples_total;
 /* LINDELANI_Z80_PC_HISTOGRAM_V1 */
-struct z80_pc_sample { unsigned int pc, count, opcode; };
-static struct z80_pc_sample g_z80_pc_samples[4096];
+struct z80_pc_sample { unsigned short count; unsigned char opcode; unsigned char reserved; };
+static struct z80_pc_sample g_z80_pc_samples[65536];
 /* LINDELANI_Z80_PROFILE_READ_V1: mirror the interpreter's direct page-map path. */
 static inline uint8_t z80_profile_read(z80 *cpu, uint16_t addr)
 {
@@ -2471,13 +2471,13 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     if (jr_disp) *jr_disp = g_z80_jr_disp;
     if (hot_pc && hot_opcode && hot_count) {
         for (unsigned int j = 0; j < 3; ++j) hot_pc[j] = hot_opcode[j] = hot_count[j] = 0;
-        for (unsigned int i = 0; i < 4096; ++i) {
+        for (unsigned int i = 0; i < 65536; ++i) {
             const struct z80_pc_sample *e = &g_z80_pc_samples[i];
             for (unsigned int j = 0; j < 3; ++j) if (e->count > hot_count[j]) {
                 for (unsigned int k = 2; k > j; --k) {
                     hot_pc[k] = hot_pc[k-1]; hot_opcode[k] = hot_opcode[k-1]; hot_count[k] = hot_count[k-1];
                 }
-                hot_pc[j] = e->pc; hot_opcode[j] = e->opcode; hot_count[j] = e->count; break;
+                hot_pc[j] = i; hot_opcode[j] = e->opcode; hot_count[j] = e->count; break;
             }
         }
     }
@@ -2529,10 +2529,9 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
                         z80_profile_read(&audio->cpu, (uint16_t)(0x00C8u + i));
                 g_z80_context_valid = 1;
             }
-            struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
-            if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
+            struct z80_pc_sample *e = &g_z80_pc_samples[pc];
             e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
-            e->count++;
+            if (e->count != 0xFFFFu) e->count++;
         }
         const unsigned int trace_jr = audio_profile.active &&
             audio->cpu.pc == 0x01EFu &&
