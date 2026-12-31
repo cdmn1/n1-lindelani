@@ -2568,6 +2568,51 @@ static unsigned int present_period_us;
             "/* LINDELANI_HOST_FRAME_TIMING_V1 */\nint naomi_system18_frame(void)\n", 1
         )
         host_source.write_text(host_text, encoding="utf-8", newline="\n")
+    if "LINDELANI_HOST_FRAME_TIMING_V1" in host_text and "host_input_us" not in host_text:
+        host_text = host_text.replace(
+            "    unsigned int host_jvs_us = 0;\\n",
+            "    unsigned int host_jvs_us = 0;\\n"
+            "    unsigned int host_input_us = 0;\\n"
+            "    unsigned int host_tail_us = 0;\\n", 1)
+        old_inputs = """    host_jvs_us = (unsigned int)(host_clock_us() - host_jvs_start_us);
+
+    s18_set_inputs(&machine, &inputs);
+"""
+        new_inputs = """    host_jvs_us = (unsigned int)(host_clock_us() - host_jvs_start_us);
+
+    unsigned long long host_input_start_us = host_clock_us();
+    s18_set_inputs(&machine, &inputs);
+    host_input_us = (unsigned int)(host_clock_us() - host_input_start_us);
+"""
+        if host_text.count(old_inputs) != 1:
+            raise RuntimeError("Cannot upgrade legacy host input timing.")
+        host_text = host_text.replace(old_inputs, new_inputs, 1)
+        old_present = """    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+                               S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
+        return -1;
+    }
+
+    naomi_host_frame_timing_update(
+        (unsigned int)(host_clock_us() - host_frame_start_us), host_jvs_us);
+"""
+        new_present = """    unsigned long long host_tail_start_us = host_clock_us();
+    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+                               S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
+        return -1;
+    }
+    host_tail_us = (unsigned int)(host_clock_us() - host_tail_start_us);
+
+    naomi_host_frame_timing_update(
+        (unsigned int)(host_clock_us() - host_frame_start_us), host_jvs_us,
+        host_input_us, host_tail_us);
+"""
+        if host_text.count(old_present) != 1:
+            raise RuntimeError("Cannot upgrade legacy host presentation timing.")
+        host_text = host_text.replace(old_present, new_present, 1)
+        host_source.write_text(host_text, encoding="utf-8", newline="\\n")
+
     if "void naomi_host_frame_timing_update" not in header_text:
         header_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\n                               unsigned int render_us);\n"
         if header_text.count(header_anchor) != 1:
