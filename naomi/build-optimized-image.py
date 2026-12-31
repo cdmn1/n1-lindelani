@@ -13,7 +13,7 @@ import subprocess
 import sys
 import urllib.request
 
-BUILD_ID = "1231D"
+BUILD_ID = "1231E"
 
 RELEASE_ASSET = (
     "https://github.com/cdmn1/n1-lindelani/releases/download/"
@@ -2508,6 +2508,25 @@ static unsigned int present_period_us;
     header_source = root / "framebuffer.h"
     if not host_source.is_file() or not header_source.is_file():
         raise RuntimeError("Cannot install host timing: public host/header source missing.")
+    # Some Windows ZIP extraction paths leave this tracked C source as a
+    # zero-byte placeholder. Restore the exact public base file before patching.
+    if host_source.stat().st_size == 0:
+        print("Restoring empty system18_host.c from the pinned Lindelani source revision...")
+        host_url = (
+            "https://raw.githubusercontent.com/cdmn1/n1-lindelani/"
+            "1e673e25f42ea22ada6aa0ea815a881442d71ede/naomi/system18_host.c"
+        )
+        host_request = urllib.request.Request(
+            host_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+        )
+        with urllib.request.urlopen(host_request, timeout=30) as response:
+            restored_host = response.read().decode("utf-8")
+        if ("int naomi_system18_frame(void)" not in restored_host
+                or "s18_run_frame(&machine);" not in restored_host
+                or "naomi_present_argb8888(" not in restored_host):
+            raise RuntimeError("Pinned system18_host.c failed its content verification.")
+        host_source.write_text(restored_host, encoding="utf-8", newline="\\n")
+        print(f"VERIFIED: restored system18_host.c ({host_source.stat().st_size} bytes).")
     host_text = host_source.read_text(encoding="utf-8")
     header_text = header_source.read_text(encoding="utf-8")
     if "host_frame_start_us" not in host_text:
