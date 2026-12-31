@@ -2473,7 +2473,9 @@ static unsigned int present_period_us;
         framebuffer_text = framebuffer_text.replace(old_period_overlay, new_period_overlay, 1)
     if ("LINDELANI_PRESENT_PERIOD_V1" not in framebuffer_text
             or "present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);" not in framebuffer_text
-            or '"FRAME:%lu FPS:%u UNACC:%lu us"' not in framebuffer_text):
+            or ('"FRAME:%lu FPS:%u UNACC:%lu us"' not in framebuffer_text
+                and '"HOST:%lu JVS:%lu IN:%lu TAIL:%lu us"' not in framebuffer_text
+                and '"HOST:%lu JVS:%lu OTHER:%lu us"' not in framebuffer_text)):
         raise RuntimeError("Whole-frame presentation timer verification failed.")
     zp_rows = re.findall(
         r'video_draw_debug_text\(\s*8,\s*152,\s*rgb\(80,\s*220,\s*220\),\s*'
