@@ -13,7 +13,7 @@ import subprocess
 import sys
 import urllib.request
 
-BUILD_ID = "1231E"
+BUILD_ID = "1231F"
 
 RELEASE_ASSET = (
     "https://github.com/cdmn1/n1-lindelani/releases/download/"
@@ -2477,7 +2477,7 @@ static unsigned int present_period_us;
     if ("LINDELANI_PRESENT_PERIOD_V1" not in framebuffer_text
             or "present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);" not in framebuffer_text
             or ('"FRAME:%lu FPS:%u UNACC:%lu us"' not in framebuffer_text
-                and '"B:1231A H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text
+                and '"B:1231F H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text
                 and '"HOST:%lu JVS:%lu OTHER:%lu us"' not in framebuffer_text)):
         raise RuntimeError("Whole-frame presentation timer verification failed.")
     zp_rows = re.findall(
@@ -2678,7 +2678,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
                   timing_render_us - timing_convert_us - timing_wait_us : 0u));"""
         new_overlay = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
-            "B:1231A H:%lu J:%lu I:%lu T:%lu",
+            "B:1231F H:%lu J:%lu I:%lu T:%lu",
             (unsigned long)timing_host_us,
             (unsigned long)timing_jvs_us,
             (unsigned long)timing_input_us,
@@ -2722,9 +2722,94 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
         framebuffer_text = framebuffer_text.replace(old_avg, new_avg, 1)
     if ("LINDELANI_HOST_FRAME_TIMING_V1" not in host_text
             or "naomi_host_frame_timing_update(" not in host_text
-            or '"B:1231A H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text):
+            or '"B:1231F H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text):
         raise RuntimeError("Host frame timing verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
+    # Split the presentation tail into setup, framebuffer conversion, diagnostic
+    # overlay, vblank synchronization and the explicit 807 us pacing delay.
+    # The outer TAIL measurement includes all five; FB ends before debug text.
+    if "LINDELANI_PRESENTATION_PHASES_V1" not in framebuffer_text:
+        old_globals = "static unsigned int timing_convert_us, timing_wait_us;\n"
+        new_globals = old_globals + (
+            "static unsigned int timing_setup_us, timing_overlay_us, "
+            "timing_vblank_us, timing_timer_us;\n"
+        )
+        if framebuffer_text.count(old_globals) != 1:
+            raise RuntimeError("Cannot split presentation timing: framebuffer globals changed.")
+        framebuffer_text = framebuffer_text.replace(old_globals, new_globals, 1)
+
+        convert_anchor = "    unsigned long long convert_start_us = frame_clock_us();\n"
+        convert_new = convert_anchor + (
+            "    timing_setup_us = (unsigned int)(convert_start_us - present_entry_us);\n"
+        )
+        if framebuffer_text.count(convert_anchor) != 1:
+            raise RuntimeError("Cannot split presentation timing: conversion start changed.")
+        framebuffer_text = framebuffer_text.replace(convert_anchor, convert_new, 1)
+
+        overlay_anchor = "    if (perf_ready) {\n"
+        overlay_new = "    unsigned long long overlay_start_us = frame_clock_us();\n" + overlay_anchor
+        if framebuffer_text.count(overlay_anchor) != 1:
+            raise RuntimeError("Cannot split presentation timing: diagnostic overlay anchor changed.")
+        framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_new, 1)
+
+        wait_anchor = "    unsigned long long wait_start_us = frame_clock_us();\n"
+        wait_new = (
+            "    timing_overlay_us = (unsigned int)(frame_clock_us() - overlay_start_us);\n"
+            + wait_anchor
+        )
+        if framebuffer_text.count(wait_anchor) != 1:
+            raise RuntimeError("Cannot split presentation timing: wait start changed.")
+        framebuffer_text = framebuffer_text.replace(wait_anchor, wait_new, 1)
+
+        old_wait = """    video_display_on_vblank();
+    /* libnaomi's default output is 60 Hz; System 18 runs at 57.23 Hz.
+     * Add the nominal 807 us period difference after each vblank. */
+    timer_wait(807);
+    timing_wait_us = (unsigned int)(frame_clock_us() - wait_start_us);"""
+        new_wait = """    unsigned long long vblank_start_us = frame_clock_us();
+    video_display_on_vblank();
+    timing_vblank_us = (unsigned int)(frame_clock_us() - vblank_start_us);
+    /* libnaomi's default output is 60 Hz; System 18 runs at 57.23 Hz.
+     * Add the nominal 807 us period difference after each vblank. */
+    unsigned long long timer_start_us = frame_clock_us();
+    timer_wait(807);
+    timing_timer_us = (unsigned int)(frame_clock_us() - timer_start_us);
+    timing_wait_us = timing_vblank_us + timing_timer_us;"""
+        if framebuffer_text.count(old_wait) != 1:
+            raise RuntimeError("Cannot split presentation timing: vblank/timer block changed.")
+        framebuffer_text = framebuffer_text.replace(old_wait, new_wait, 1)
+
+        old_row = re.compile(
+            r'        video_draw_debug_text\(\n'
+            r'            8, 16, rgb\(0, 255, 255\),\n'
+            r'            "(?:B:1231F H:%lu J:%lu I:%lu T:%lu|HOST:%lu JVS:%lu IN:%lu TAIL:%lu us)",\n'
+            r'.*?\);',
+            re.S,
+        )
+        new_row = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "B:1231F SET:%lu OVL:%lu VB:%lu TW:%lu",
+            (unsigned long)timing_setup_us,
+            (unsigned long)timing_overlay_us,
+            (unsigned long)timing_vblank_us,
+            (unsigned long)timing_timer_us);"""
+        framebuffer_text, replacements = old_row.subn(new_row, framebuffer_text, count=1)
+        if replacements != 1:
+            raise RuntimeError("Cannot split presentation timing: build/host overlay row changed.")
+
+        framebuffer_text = framebuffer_text.replace(
+            "int naomi_present_argb8888(const uint32_t *source,",
+            "/* LINDELANI_PRESENTATION_PHASES_V1 */\nint naomi_present_argb8888(const uint32_t *source,",
+            1
+        )
+    if ("LINDELANI_PRESENTATION_PHASES_V1" not in framebuffer_text
+            or "timing_setup_us = (unsigned int)(convert_start_us - present_entry_us);" not in framebuffer_text
+            or "timing_overlay_us = (unsigned int)(frame_clock_us() - overlay_start_us);" not in framebuffer_text
+            or "timing_vblank_us = (unsigned int)(frame_clock_us() - vblank_start_us);" not in framebuffer_text
+            or "timing_timer_us = (unsigned int)(frame_clock_us() - timer_start_us);" not in framebuffer_text
+            or '"B:1231F SET:%lu OVL:%lu VB:%lu TW:%lu"' not in framebuffer_text):
+        raise RuntimeError("Presentation phase timing verification failed.")
+
     print("VERIFIED: complete host-frame and JVS input timings installed.")
 
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
