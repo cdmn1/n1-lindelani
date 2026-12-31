@@ -2067,6 +2067,26 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
+    # The diagnostic overlay currently draws more than twenty text rows on
+    # every frame. On the NAOMI's uncached framebuffer this may itself be a
+    # significant workload. Keep the top three timing rows live, but draw the
+    # detailed profiler rows only once every 30 frames to measure the overhead.
+    if "LINDELANI_DIAGNOSTIC_THROTTLE_V1" not in framebuffer_text:
+        include_anchor = '#include <sys/time.h>\n'
+        if framebuffer_text.count(include_anchor) != 1:
+            raise RuntimeError("Cannot throttle diagnostics: framebuffer include anchor changed.")
+        throttle = """
+/* LINDELANI_DIAGNOSTIC_THROTTLE_V1 */
+static unsigned int diagnostic_overlay_frame;
+#define video_draw_debug_text(x, y, ...) do { \\
+    if ((y) <= 16 || (++diagnostic_overlay_frame % 30u) == 0u) \\
+        video_draw_debug_text((x), (y), __VA_ARGS__); \\
+} while (0)
+"""
+        framebuffer_text = framebuffer_text.replace(include_anchor, include_anchor + throttle, 1)
+    if ("LINDELANI_DIAGNOSTIC_THROTTLE_V1" not in framebuffer_text
+            or "++diagnostic_overlay_frame % 30u" not in framebuffer_text):
+        raise RuntimeError("Diagnostic overlay throttle verification failed.")
     # Migrate all historical overlay formats to include audio call count.
     framebuffer_text = framebuffer_text.replace(
         '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
