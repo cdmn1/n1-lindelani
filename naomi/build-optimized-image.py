@@ -2206,8 +2206,7 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
     # started with different declarations, so anchor it to the stable Z80 call
     # count instead of assuming the first statement inside the block.
     framebuffer_text, old_overlay_blocks = re.subn(
-        r"(\(unsigned long\)z80_profile_calls\);)\s*\{\s*"
-        r"if \(z80_context_valid\).*?\n        \}",
+        r"(\(unsigned long\)z80_profile_calls\);)\s*\{.*?\n        \}",
         r"\1",
         framebuffer_text,
         flags=re.S,
@@ -2396,18 +2395,23 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
         r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"',
         framebuffer_text,
     )
-    if ("em8051_profile_snapshot(" not in framebuffer_text
-            or '"MPC:%03X=%u %03X=%u %03X=%u"' not in framebuffer_text
-            or '"MOP:%02X=%u %02X=%u %02X=%u"' not in framebuffer_text
-            or '"MFLG:%03X %02X>%02X N:%u"' not in framebuffer_text
-            or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
-            or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
-            or '"ZJ:%04X D:%02X T:%u N:%u"' not in framebuffer_text
-            or '"TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u"' not in framebuffer_text
-            or "s18_audio_timer_snapshot(&yt_value" not in framebuffer_text
-            or len(zp_rows) != 1
-            or '"MBT3:%08X=%u us N:%u"' in framebuffer_text):
-        raise RuntimeError("8051 hotspot overlay verification failed.")
+    overlay_checks = {
+        "8051 profiler": "em8051_profile_snapshot(" in framebuffer_text,
+        "8051 PC row": '"MPC:%03X=%u %03X=%u %03X=%u"' in framebuffer_text,
+        "8051 opcode row": '"MOP:%02X=%u %02X=%u %02X=%u"' in framebuffer_text,
+        "8051 flag row": '"MFLG:%03X %02X>%02X N:%u"' in framebuffer_text,
+        "8051 set/clear row": '"MSET:%03X=%u MCLR:%03X=%u"' in framebuffer_text,
+        "68000 IRQ snapshot": "mw68k_irq_snapshot(&accepted_irq_level" in framebuffer_text,
+        "Z80 branch row": '"ZJ:%04X D:%02X T:%u N:%u"' in framebuffer_text,
+        "YM timer row": '"TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u"' in framebuffer_text,
+        "YM timer snapshot": "s18_audio_timer_snapshot(&yt_value" in framebuffer_text,
+        "single Z80 hotspot row": len(zp_rows) == 1,
+        "obsolete MBT3 row absent": '"MBT3:%08X=%u us N:%u"' not in framebuffer_text,
+    }
+    failed_overlay_checks = [name for name, passed in overlay_checks.items() if not passed]
+    if failed_overlay_checks:
+        raise RuntimeError("8051 hotspot overlay verification failed: " +
+                           ", ".join(failed_overlay_checks))
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
 
