@@ -2555,7 +2555,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     /* Muted mode:"""
         step_new = """        if (audio_profile.active) {
             const unsigned int pc = audio->cpu.pc;
-            if (pc == 0x00CFu || pc == 0x00D1u) {
+            if (pc == 0x00E2u || pc == 0x00E4u) {
                 for (unsigned int i = 0; i < 16; ++i)
                     g_z80_context_bytes[i] =
                         z80_profile_read(&audio->cpu, (uint16_t)(0x00D8u + i));
@@ -2627,7 +2627,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             if (audio_profile.active &&
                 !(audio->cpu.pc >= 0x01EAu && audio->cpu.pc <= 0x01F0u)) {
                 const unsigned int pc = audio->cpu.pc;
-                if (pc == 0x00CFu || pc == 0x00D1u) {
+                if (pc == 0x00E2u || pc == 0x00E4u) {
                     for (unsigned int i = 0; i < 16; ++i)
                         g_z80_context_bytes[i] =
                             audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00D8u + i));
@@ -2641,7 +2641,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         } else {
             if (audio_profile.active) {
                 const unsigned int pc = audio->cpu.pc;
-                if (pc == 0x00CFu || pc == 0x00D1u) {
+                if (pc == 0x00E2u || pc == 0x00E4u) {
                     for (unsigned int i = 0; i < 16; ++i)
                         g_z80_context_bytes[i] =
                             audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00D8u + i));
