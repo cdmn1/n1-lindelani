@@ -13,6 +13,8 @@ import subprocess
 import sys
 import urllib.request
 
+BUILD_ID = "1231A"
+
 RELEASE_ASSET = (
     "https://github.com/cdmn1/n1-lindelani/releases/download/"
     "naomi-windows-tools/naomi-windows-toolchain.tar.gz"
@@ -88,6 +90,7 @@ def run_msys2(shell: Path, cwd: Path, command: str) -> None:
 
 
 def main() -> int:
+    print(f"LINDELANI BUILD ID: {BUILD_ID}")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom-zip", type=Path, default=Path("mwalk.zip"))
     parser.add_argument("--rom-dir", type=Path, default=Path("roms/moonwalker"))
@@ -2474,7 +2477,7 @@ static unsigned int present_period_us;
     if ("LINDELANI_PRESENT_PERIOD_V1" not in framebuffer_text
             or "present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);" not in framebuffer_text
             or ('"FRAME:%lu FPS:%u UNACC:%lu us"' not in framebuffer_text
-                and '"HOST:%lu JVS:%lu IN:%lu TAIL:%lu us"' not in framebuffer_text
+                and '"B:1231A H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text
                 and '"HOST:%lu JVS:%lu OTHER:%lu us"' not in framebuffer_text)):
         raise RuntimeError("Whole-frame presentation timer verification failed.")
     zp_rows = re.findall(
@@ -2575,6 +2578,51 @@ static unsigned int present_period_us;
             1
         )
         header_source.write_text(header_text, encoding="utf-8", newline="\n")
+    else:
+        header_text = header_text.replace(
+            "void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us);",
+            "void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us, unsigned int input_us, unsigned int tail_us);")
+        header_source.write_text(header_text, encoding="utf-8", newline="\n")
+    if "LINDELANI_HOST_FRAME_TIMING_V1" in framebuffer_text and "timing_input_us" not in framebuffer_text:
+        old_callback = """static unsigned int timing_host_us, timing_jvs_us;
+void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us)
+{
+    timing_host_us = host_us;
+    timing_jvs_us = jvs_us;
+}
+"""
+        new_callback = """static unsigned int timing_host_us, timing_jvs_us, timing_input_us, timing_tail_us;
+void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
+                                    unsigned int input_us, unsigned int tail_us)
+{
+    timing_host_us = host_us;
+    timing_jvs_us = jvs_us;
+    timing_input_us = input_us;
+    timing_tail_us = tail_us;
+}
+"""
+        if framebuffer_text.count(old_callback) != 1:
+            raise RuntimeError("Cannot upgrade legacy host timing callback.")
+        framebuffer_text = framebuffer_text.replace(old_callback, new_callback, 1)
+        old_overlay = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "HOST:%lu JVS:%lu OTHER:%lu us",
+            (unsigned long)timing_host_us,
+            (unsigned long)timing_jvs_us,
+            (unsigned long)(timing_host_us > timing_run_us + timing_audio_us +
+                timing_render_us + timing_convert_us + timing_wait_us
+                ? timing_host_us - timing_run_us - timing_audio_us -
+                  timing_render_us - timing_convert_us - timing_wait_us : 0u));"""
+        new_overlay = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "B:1231A H:%lu J:%lu I:%lu T:%lu",
+            (unsigned long)timing_host_us,
+            (unsigned long)timing_jvs_us,
+            (unsigned long)timing_input_us,
+            (unsigned long)timing_tail_us);"""
+        if framebuffer_text.count(old_overlay) != 1:
+            raise RuntimeError("Cannot upgrade legacy HOST/OTHER overlay.")
+        framebuffer_text = framebuffer_text.replace(old_overlay, new_overlay, 1)
     if "LINDELANI_HOST_FRAME_TIMING_V1" not in framebuffer_text:
         fb_anchor = "static int framebuffer_cleared;\n"
         fb_new = """/* LINDELANI_HOST_FRAME_TIMING_V1 */
@@ -2611,7 +2659,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
         framebuffer_text = framebuffer_text.replace(old_avg, new_avg, 1)
     if ("LINDELANI_HOST_FRAME_TIMING_V1" not in host_text
             or "naomi_host_frame_timing_update(" not in host_text
-            or '"HOST:%lu JVS:%lu OTHER:%lu us"' not in framebuffer_text):
+            or '"B:1231A H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text):
         raise RuntimeError("Host frame timing verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: complete host-frame and JVS input timings installed.")
