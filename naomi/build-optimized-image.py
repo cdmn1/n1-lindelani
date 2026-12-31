@@ -13,7 +13,7 @@ import subprocess
 import sys
 import urllib.request
 
-BUILD_ID = "1231F"
+BUILD_ID = "1231G"
 
 RELEASE_ASSET = (
     "https://github.com/cdmn1/n1-lindelani/releases/download/"
@@ -2477,8 +2477,8 @@ static unsigned int present_period_us;
     if ("LINDELANI_PRESENT_PERIOD_V1" not in framebuffer_text
             or "present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);" not in framebuffer_text
             or ('"FRAME:%lu FPS:%u UNACC:%lu us"' not in framebuffer_text
-                and '"B:1231F H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text
-                and '"B:1231F SET:%lu OVL:%lu VB:%lu TW:%lu"' not in framebuffer_text
+                and '"B:1231G H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text
+                and '"B:1231G SET:%lu OVL:%lu VB:%lu TW:%lu"' not in framebuffer_text
                 and '"HOST:%lu JVS:%lu OTHER:%lu us"' not in framebuffer_text)):
         raise RuntimeError("Whole-frame presentation timer verification failed.")
     zp_rows = re.findall(
@@ -2679,7 +2679,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
                   timing_render_us - timing_convert_us - timing_wait_us : 0u));"""
         new_overlay = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
-            "B:1231F H:%lu J:%lu I:%lu T:%lu",
+            "B:1231G H:%lu J:%lu I:%lu T:%lu",
             (unsigned long)timing_host_us,
             (unsigned long)timing_jvs_us,
             (unsigned long)timing_input_us,
@@ -2713,7 +2713,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
                 ? present_period_us - timing_run_us - timing_audio_us - timing_render_us : 0u));"""
         new_avg = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
-            "B:1231F H:%lu J:%lu I:%lu T:%lu",
+            "B:1231G H:%lu J:%lu I:%lu T:%lu",
             (unsigned long)timing_host_us,
             (unsigned long)timing_jvs_us,
             (unsigned long)timing_input_us,
@@ -2723,7 +2723,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
         framebuffer_text = framebuffer_text.replace(old_avg, new_avg, 1)
     if ("LINDELANI_HOST_FRAME_TIMING_V1" not in host_text
             or "naomi_host_frame_timing_update(" not in host_text
-            or '"B:1231F H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text):
+            or '"B:1231G H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text):
         raise RuntimeError("Host frame timing verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     # Split the presentation tail into setup, framebuffer conversion, diagnostic
@@ -2778,14 +2778,14 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
 
         old_row = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
-            "B:1231F H:%lu J:%lu I:%lu T:%lu",
+            "B:1231G H:%lu J:%lu I:%lu T:%lu",
             (unsigned long)timing_host_us,
             (unsigned long)timing_jvs_us,
             (unsigned long)timing_input_us,
             (unsigned long)timing_tail_us);"""
         new_row = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
-            "B:1231F SET:%lu OVL:%lu VB:%lu TW:%lu",
+            "B:1231G SET:%lu OVL:%lu VB:%lu TW:%lu",
             (unsigned long)timing_setup_us,
             (unsigned long)timing_overlay_us,
             (unsigned long)timing_vblank_us,
@@ -2804,7 +2804,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
             or "timing_overlay_us = (unsigned int)(frame_clock_us() - overlay_start_us);" not in framebuffer_text
             or "timing_vblank_us = (unsigned int)(frame_clock_us() - vblank_start_us);" not in framebuffer_text
             or "timing_timer_us = (unsigned int)(frame_clock_us() - timer_start_us);" not in framebuffer_text
-            or '"B:1231F SET:%lu OVL:%lu VB:%lu TW:%lu"' not in framebuffer_text):
+            or '"B:1231G SET:%lu OVL:%lu VB:%lu TW:%lu"' not in framebuffer_text):
         raise RuntimeError("Presentation phase timing verification failed.")
 
     print("VERIFIED: complete host-frame and JVS input timings installed.")
