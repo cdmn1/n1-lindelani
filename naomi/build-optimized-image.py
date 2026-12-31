@@ -2753,10 +2753,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
         framebuffer_text = framebuffer_text.replace(overlay_anchor, overlay_new, 1)
 
         wait_anchor = "    unsigned long long wait_start_us = frame_clock_us();\n"
-        wait_new = (
-            "    timing_overlay_us = (unsigned int)(frame_clock_us() - overlay_start_us);\n"
-            + wait_anchor
-        )
+        wait_new = "    timing_overlay_us = (unsigned int)(frame_clock_us() - overlay_start_us);\n"
         if framebuffer_text.count(wait_anchor) != 1:
             raise RuntimeError("Cannot split presentation timing: wait start changed.")
         framebuffer_text = framebuffer_text.replace(wait_anchor, wait_new, 1)
