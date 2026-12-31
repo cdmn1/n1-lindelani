@@ -2582,10 +2582,11 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us)
         framebuffer_text = framebuffer_text.replace(fb_anchor, fb_new, 1)
         old_avg = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
-            "RND 120f AVG:%lu MIN:%lu MAX:%lu us",
-            (unsigned long)render_avg_us,
-            (unsigned long)render_min_us,
-            (unsigned long)render_max_us);"""
+            "FRAME:%lu FPS:%u UNACC:%lu us",
+            (unsigned long)present_period_us,
+            present_period_us ? 1000000u / present_period_us : 0u,
+            (unsigned long)(present_period_us > timing_run_us + timing_audio_us + timing_render_us
+                ? present_period_us - timing_run_us - timing_audio_us - timing_render_us : 0u));"""
         new_avg = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
             "HOST:%lu JVS:%lu OTHER:%lu us",
