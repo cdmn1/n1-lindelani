@@ -2497,6 +2497,114 @@ static unsigned int present_period_us;
     if failed_overlay_checks:
         raise RuntimeError("8051 hotspot overlay verification failed: " +
                            ", ".join(failed_overlay_checks))
+    # Measure the complete host callback and the JVS poll independently.
+    # This separates time inside the callback from time between presentations.
+    host_source = root / "system18_host.c"
+    header_source = root / "framebuffer.h"
+    if not host_source.is_file() or not header_source.is_file():
+        raise RuntimeError("Cannot install host timing: public host/header source missing.")
+    host_text = host_source.read_text(encoding="utf-8")
+    header_text = header_source.read_text(encoding="utf-8")
+    if "LINDELANI_HOST_FRAME_TIMING_V1" not in host_text:
+        host_anchor = """int naomi_system18_frame(void)
+{
+    s18_inputs_t inputs;
+    uint32_t *pixels;
+"""
+        host_new = host_anchor + """    unsigned long long host_frame_start_us = host_clock_us();
+    unsigned int host_jvs_us = 0;
+"""
+        if host_text.count(host_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: frame function anchor changed.")
+        host_text = host_text.replace(host_anchor, host_new, 1)
+        jvs_anchor = """    (void)naomi_jvs_read_inputs(&inputs);
+
+    s18_set_inputs(&machine, &inputs);
+"""
+        jvs_new = """    unsigned long long host_jvs_start_us = host_clock_us();
+    (void)naomi_jvs_read_inputs(&inputs);
+    host_jvs_us = (unsigned int)(host_clock_us() - host_jvs_start_us);
+
+    s18_set_inputs(&machine, &inputs);
+"""
+        if host_text.count(jvs_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: JVS poll anchor changed.")
+        host_text = host_text.replace(jvs_anchor, jvs_new, 1)
+        end_anchor = """    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+                               S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
+        return -1;
+    }
+
+    return 0;
+"""
+        end_new = """    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+                               S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
+        return -1;
+    }
+
+    naomi_host_frame_timing_update(
+        (unsigned int)(host_clock_us() - host_frame_start_us), host_jvs_us);
+    return 0;
+"""
+        if host_text.count(end_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: frame return anchor changed.")
+        host_text = host_text.replace(end_anchor, end_new, 1)
+        host_text = host_text.replace(
+            "int naomi_system18_frame(void)\n",
+            "/* LINDELANI_HOST_FRAME_TIMING_V1 */\nint naomi_system18_frame(void)\n", 1
+        )
+        host_source.write_text(host_text, encoding="utf-8", newline="\n")
+    if "void naomi_host_frame_timing_update" not in header_text:
+        header_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\n                               unsigned int render_us);\n"
+        if header_text.count(header_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: framebuffer header anchor changed.")
+        header_text = header_text.replace(
+            header_anchor,
+            header_anchor + "void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us);\n",
+            1
+        )
+        header_source.write_text(header_text, encoding="utf-8", newline="\n")
+    if "LINDELANI_HOST_FRAME_TIMING_V1" not in framebuffer_text:
+        fb_anchor = "static int framebuffer_cleared;\n"
+        fb_new = """/* LINDELANI_HOST_FRAME_TIMING_V1 */
+static unsigned int timing_host_us, timing_jvs_us;
+void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us)
+{
+    timing_host_us = host_us;
+    timing_jvs_us = jvs_us;
+}
+
+""" + fb_anchor
+        if framebuffer_text.count(fb_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: framebuffer globals anchor changed.")
+        framebuffer_text = framebuffer_text.replace(fb_anchor, fb_new, 1)
+        old_avg = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "RND 120f AVG:%lu MIN:%lu MAX:%lu us",
+            (unsigned long)render_avg_us,
+            (unsigned long)render_min_us,
+            (unsigned long)render_max_us);"""
+        new_avg = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "HOST:%lu JVS:%lu OTHER:%lu us",
+            (unsigned long)timing_host_us,
+            (unsigned long)timing_jvs_us,
+            (unsigned long)(timing_host_us > timing_run_us + timing_audio_us +
+                timing_render_us + timing_convert_us + timing_wait_us
+                ? timing_host_us - timing_run_us - timing_audio_us -
+                  timing_render_us - timing_convert_us - timing_wait_us : 0u));"""
+        if framebuffer_text.count(old_avg) != 1:
+            raise RuntimeError("Cannot install host timing: top timing overlay anchor changed.")
+        framebuffer_text = framebuffer_text.replace(old_avg, new_avg, 1)
+    if ("LINDELANI_HOST_FRAME_TIMING_V1" not in host_text
+            or "naomi_host_frame_timing_update(" not in host_text
+            or '"HOST:%lu JVS:%lu OTHER:%lu us"' not in framebuffer_text):
+        raise RuntimeError("Host frame timing verification failed.")
+    framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
+    print("VERIFIED: complete host-frame and JVS input timings installed.")
+
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
 
