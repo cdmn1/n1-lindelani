@@ -2478,6 +2478,7 @@ static unsigned int present_period_us;
             or "present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);" not in framebuffer_text
             or ('"FRAME:%lu FPS:%u UNACC:%lu us"' not in framebuffer_text
                 and '"B:1231F H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text
+                and '"B:1231F SET:%lu OVL:%lu VB:%lu TW:%lu"' not in framebuffer_text
                 and '"HOST:%lu JVS:%lu OTHER:%lu us"' not in framebuffer_text)):
         raise RuntimeError("Whole-frame presentation timer verification failed.")
     zp_rows = re.findall(
