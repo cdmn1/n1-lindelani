@@ -2510,20 +2510,17 @@ static unsigned int present_period_us;
         raise RuntimeError("Cannot install host timing: public host/header source missing.")
     host_text = host_source.read_text(encoding="utf-8")
     header_text = header_source.read_text(encoding="utf-8")
-    if "LINDELANI_HOST_FRAME_TIMING_V1" not in host_text:
-        host_anchor = """int naomi_system18_frame(void)
-{
-    s18_inputs_t inputs;
-    uint32_t *pixels;
-"""
-        host_new = host_anchor + """    unsigned long long host_frame_start_us = host_clock_us();
+    if "host_frame_start_us" not in host_text:
+        host_pattern = r"(int\\s+naomi_system18_frame\\s*\\(void\\)\\s*\\{\\s*s18_inputs_t\\s+inputs\\s*;\\s*uint32_t\\s*\\*pixels\\s*;)"
+        host_match = re.search(host_pattern, host_text)
+        if not host_match:
+            raise RuntimeError("Cannot install host timing: frame function declaration not found.")
+        host_text = host_text[:host_match.end()] + """
+    unsigned long long host_frame_start_us = host_clock_us();
     unsigned int host_jvs_us = 0;
     unsigned int host_input_us = 0;
     unsigned int host_tail_us = 0;
-"""
-        if host_text.count(host_anchor) != 1:
-            raise RuntimeError("Cannot install host timing: frame function anchor changed.")
-        host_text = host_text.replace(host_anchor, host_new, 1)
+""" + host_text[host_match.end():]
         jvs_anchor = """    (void)naomi_jvs_read_inputs(&inputs);
 
     s18_set_inputs(&machine, &inputs);
