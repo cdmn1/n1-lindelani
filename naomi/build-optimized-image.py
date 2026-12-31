@@ -2399,6 +2399,52 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
         raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
     framebuffer_text = framebuffer_text.replace(hotspot_overlay_anchor, hotspot_overlay, 1)
+    # Measure real presentation cadence independently of the internal phase timers.
+    # This reveals delays outside RUN/AUD/RND, including callback scheduling and
+    # the previous frame's framebuffer/vblank wait. It is intentionally sampled
+    # every present, not inferred from the emulated 57.23 Hz clock.
+    if "LINDELANI_PRESENT_PERIOD_V1" not in framebuffer_text:
+        period_globals = """/* LINDELANI_PRESENT_PERIOD_V1 */
+static unsigned long long last_present_entry_us;
+static unsigned int present_period_us;
+"""
+        globals_anchor = "static unsigned int timing_convert_us, timing_wait_us;\n"
+        if framebuffer_text.count(globals_anchor) != 1:
+            raise RuntimeError("Cannot install whole-frame timer: framebuffer timing globals changed.")
+        framebuffer_text = framebuffer_text.replace(globals_anchor, globals_anchor + period_globals, 1)
+        present_anchor = """int naomi_present_argb8888(const uint32_t *source,
+                           unsigned int source_width,
+                           unsigned int source_height)
+{
+"""
+        present_probe = present_anchor + """    unsigned long long present_entry_us = frame_clock_us();
+    if (last_present_entry_us)
+        present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);
+    last_present_entry_us = present_entry_us;
+"""
+        if framebuffer_text.count(present_anchor) != 1:
+            raise RuntimeError("Cannot install whole-frame timer: present callback signature changed.")
+        framebuffer_text = framebuffer_text.replace(present_anchor, present_probe, 1)
+        old_period_overlay = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "RND 120f AVG:%lu MIN:%lu MAX:%lu us",
+            (unsigned long)render_avg_us,
+            (unsigned long)render_min_us,
+            (unsigned long)render_max_us);"""
+        new_period_overlay = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "FRAME:%lu FPS:%u UNACC:%lu us",
+            (unsigned long)present_period_us,
+            present_period_us ? 1000000u / present_period_us : 0u,
+            (unsigned long)(present_period_us > timing_run_us + timing_audio_us + timing_render_us
+                ? present_period_us - timing_run_us - timing_audio_us - timing_render_us : 0u));"""
+        if framebuffer_text.count(old_period_overlay) != 1:
+            raise RuntimeError("Cannot install whole-frame timer: render-window overlay changed.")
+        framebuffer_text = framebuffer_text.replace(old_period_overlay, new_period_overlay, 1)
+    if ("LINDELANI_PRESENT_PERIOD_V1" not in framebuffer_text
+            or "present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);" not in framebuffer_text
+            or '"FRAME:%lu FPS:%u UNACC:%lu us"' not in framebuffer_text):
+        raise RuntimeError("Whole-frame presentation timer verification failed.")
     zp_rows = re.findall(
         r'video_draw_debug_text\(\s*8,\s*152,\s*rgb\(80,\s*220,\s*220\),\s*'
         r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"',
