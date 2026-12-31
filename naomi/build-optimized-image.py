@@ -2255,7 +2255,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     z80_context[12], z80_context[13], z80_context[14], z80_context[15]);
             }
             video_draw_debug_text(
-                8, 216, rgb(80, 220, 220),
+                8, 40, rgb(80, 220, 220),
                 "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
                 z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
                 z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
