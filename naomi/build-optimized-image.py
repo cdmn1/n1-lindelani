@@ -2099,6 +2099,17 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         framebuffer_text,
         flags=re.S,
     )
+    # Remove every prior ZP overlay call regardless of its old row. Earlier
+    # builds left a second copy near the bottom after the primary row moved.
+    framebuffer_text = re.sub(
+        r"\\n?\\s*video_draw_debug_text\\(\\s*8\\s*,\\s*\\d+\\s*,\\s*"
+        r"rgb\\(80,\\s*220,\\s*220\\),\\s*"
+        r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",.*?'
+        r"z80_hot_count\\[2\\]\\);?",
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
     # Rebuild the callback declaration on every run. This upgrades framebuffer.c
     # left behind by a previous build from the old three-argument callback.
     z80_callback_marker = "/* LINDELANI_Z80_HOTSPOTS_V1 */"
@@ -2255,7 +2266,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     z80_context[12], z80_context[13], z80_context[14], z80_context[15]);
             }
             video_draw_debug_text(
-                8, 40, rgb(80, 220, 220),
+                8, 208, rgb(80, 220, 220),
                 "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
                 z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
                 z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
@@ -2387,7 +2398,9 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"ZJ:%04X D:%02X T:%u N:%u"' not in framebuffer_text
             or '"TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u"' not in framebuffer_text
             or "s18_audio_timer_snapshot(&yt_value" not in framebuffer_text
-            or '"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"' not in framebuffer_text):
+            or '"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"' not in framebuffer_text
+            or not re.search(r'video_draw_debug_text\\(\\s*8,\\s*208,\\s*rgb\\(80,\\s*220,\\s*220\\),\\s*"ZP:', framebuffer_text)
+            or len(re.findall(r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"', framebuffer_text)) != 1):
         raise RuntimeError("8051 hotspot overlay verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
