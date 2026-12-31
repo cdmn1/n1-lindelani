@@ -2087,11 +2087,11 @@ static unsigned int diagnostic_overlay_enabled;
         video_draw_debug_text((x), (y), __VA_ARGS__); \\
 } while (0)
 """
-        throttle_anchor = "static int framebuffer_cleared;\\n"
+        throttle_anchor = "static int framebuffer_cleared;\n"
         if framebuffer_text.count(throttle_anchor) != 1:
             raise RuntimeError("Cannot throttle diagnostics: framebuffer globals anchor changed.")
         framebuffer_text = framebuffer_text.replace(
-            throttle_anchor, throttle + "\\n" + throttle_anchor, 1
+            throttle_anchor, throttle + "\n" + throttle_anchor, 1
         )
     if ("LINDELANI_DIAGNOSTIC_THROTTLE_V1" not in framebuffer_text
             or "diagnostic_overlay_enabled" not in framebuffer_text):
