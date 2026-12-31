@@ -2601,10 +2601,9 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
                             audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00C8u + i));
                     g_z80_context_valid = 1;
                 }
-                struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
-                if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
-                e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
-                e->count++;
+                struct z80_pc_sample *e = &g_z80_pc_samples[pc];
+                e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
+                if (e->count != 0xFFFFu) e->count++;
             }
             (void)z80_step_no_interrupts(&audio->cpu);
         } else {
@@ -2616,10 +2615,9 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
                             audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00C8u + i));
                     g_z80_context_valid = 1;
                 }
-                struct z80_pc_sample *e = &g_z80_pc_samples[pc & 4095u];
-                if (e->count == 0u || e->pc != pc) { e->pc = pc; e->count = 0; }
-                e->opcode = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)pc);
-                e->count++;
+                struct z80_pc_sample *e = &g_z80_pc_samples[pc];
+                e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
+                if (e->count != 0xFFFFu) e->count++;
             }
             (void)z80_step_no_interrupts(&audio->cpu);
         }
