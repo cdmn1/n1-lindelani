@@ -2611,7 +2611,7 @@ static unsigned int present_period_us;
         if host_text.count(old_present) != 1:
             raise RuntimeError("Cannot upgrade legacy host presentation timing.")
         host_text = host_text.replace(old_present, new_present, 1)
-        host_source.write_text(host_text, encoding="utf-8", newline="\\n")
+        host_source.write_text(host_text, encoding="utf-8")
 
     if "void naomi_host_frame_timing_update" not in header_text:
         header_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\n                               unsigned int render_us);\n"
