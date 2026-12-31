@@ -2761,8 +2761,7 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
         old_wait = """    video_display_on_vblank();
     /* libnaomi's default output is 60 Hz; System 18 runs at 57.23 Hz.
      * Add the nominal 807 us period difference after each vblank. */
-    timer_wait(807);
-    timing_wait_us = (unsigned int)(frame_clock_us() - wait_start_us);"""
+    timer_wait(807);"""
         new_wait = """    unsigned long long vblank_start_us = frame_clock_us();
     video_display_on_vblank();
     timing_vblank_us = (unsigned int)(frame_clock_us() - vblank_start_us);
