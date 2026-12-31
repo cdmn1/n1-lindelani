@@ -13,7 +13,7 @@ import subprocess
 import sys
 import urllib.request
 
-BUILD_ID = "1231A"
+BUILD_ID = "1231B"
 
 RELEASE_ASSET = (
     "https://github.com/cdmn1/n1-lindelani/releases/download/"
@@ -2514,7 +2514,7 @@ static unsigned int present_period_us;
         host_pattern = r"(naomi_system18_frame\s*\(void\)\s*\{)"
         host_match = re.search(host_pattern, host_text)
         if not host_match:
-            raise RuntimeError("Cannot install host timing: frame function declaration not found.")
+            raise RuntimeError("BUILD 1231B: cannot locate naomi_system18_frame() in extracted system18_host.c.")
         host_text = host_text[:host_match.end()] + """
     unsigned long long host_frame_start_us = host_clock_us();
     unsigned int host_jvs_us = 0;
