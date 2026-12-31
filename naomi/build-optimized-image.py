@@ -2102,10 +2102,10 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     # Remove every prior ZP overlay call regardless of its old row. Earlier
     # builds left a second copy near the bottom after the primary row moved.
     framebuffer_text = re.sub(
-        r"\\n?\\s*video_draw_debug_text\\(\\s*8\\s*,\\s*\\d+\\s*,\\s*"
-        r"rgb\\(80,\\s*220,\\s*220\\),\\s*"
+        r"\n?\s*video_draw_debug_text\(\s*8\s*,\s*\d+\s*,\s*"
+        r"rgb\(80,\s*220,\s*220\),\s*"
         r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",.*?'
-        r"z80_hot_count\\[2\\]\\);?",
+        r"z80_hot_count\[2\]\);?",
         "",
         framebuffer_text,
         flags=re.S,
@@ -2399,7 +2399,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
             or '"TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u"' not in framebuffer_text
             or "s18_audio_timer_snapshot(&yt_value" not in framebuffer_text
             or '"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"' not in framebuffer_text
-            or not re.search(r'video_draw_debug_text\\(\\s*8,\\s*208,\\s*rgb\\(80,\\s*220,\\s*220\\),\\s*"ZP:', framebuffer_text)
+            or not re.search(r'video_draw_debug_text\(\s*8,\s*208,\s*rgb\(80,\s*220,\s*220\),\s*"ZP:', framebuffer_text)
             or len(re.findall(r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"', framebuffer_text)) != 1):
         raise RuntimeError("8051 hotspot overlay verification failed.")
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
