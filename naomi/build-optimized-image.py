@@ -2513,6 +2513,8 @@ static unsigned int present_period_us;
 """
         host_new = host_anchor + """    unsigned long long host_frame_start_us = host_clock_us();
     unsigned int host_jvs_us = 0;
+    unsigned int host_input_us = 0;
+    unsigned int host_tail_us = 0;
 """
         if host_text.count(host_anchor) != 1:
             raise RuntimeError("Cannot install host timing: frame function anchor changed.")
@@ -2525,7 +2527,9 @@ static unsigned int present_period_us;
     (void)naomi_jvs_read_inputs(&inputs);
     host_jvs_us = (unsigned int)(host_clock_us() - host_jvs_start_us);
 
+    unsigned long long host_input_start_us = host_clock_us();
     s18_set_inputs(&machine, &inputs);
+    host_input_us = (unsigned int)(host_clock_us() - host_input_start_us);
 """
         if host_text.count(jvs_anchor) != 1:
             raise RuntimeError("Cannot install host timing: JVS poll anchor changed.")
@@ -2538,14 +2542,17 @@ static unsigned int present_period_us;
 
     return 0;
 """
-        end_new = """    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+        end_new = """    unsigned long long host_tail_start_us = host_clock_us();
+    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
                                S18_SCREEN_H) != 0) {
         last_error = "NAOMI framebuffer format or orientation is unsupported";
         return -1;
     }
+    host_tail_us = (unsigned int)(host_clock_us() - host_tail_start_us);
 
     naomi_host_frame_timing_update(
-        (unsigned int)(host_clock_us() - host_frame_start_us), host_jvs_us);
+        (unsigned int)(host_clock_us() - host_frame_start_us), host_jvs_us,
+        host_input_us, host_tail_us);
     return 0;
 """
         if host_text.count(end_anchor) != 1:
@@ -2562,18 +2569,21 @@ static unsigned int present_period_us;
             raise RuntimeError("Cannot install host timing: framebuffer header anchor changed.")
         header_text = header_text.replace(
             header_anchor,
-            header_anchor + "void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us);\n",
+            header_anchor + "void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us, unsigned int input_us, unsigned int tail_us);\n",
             1
         )
         header_source.write_text(header_text, encoding="utf-8", newline="\n")
     if "LINDELANI_HOST_FRAME_TIMING_V1" not in framebuffer_text:
         fb_anchor = "static int framebuffer_cleared;\n"
         fb_new = """/* LINDELANI_HOST_FRAME_TIMING_V1 */
-static unsigned int timing_host_us, timing_jvs_us;
-void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us)
+static unsigned int timing_host_us, timing_jvs_us, timing_input_us, timing_tail_us;
+void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
+                                    unsigned int input_us, unsigned int tail_us)
 {
     timing_host_us = host_us;
     timing_jvs_us = jvs_us;
+    timing_input_us = input_us;
+    timing_tail_us = tail_us;
 }
 
 """ + fb_anchor
@@ -2589,13 +2599,11 @@ void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us)
                 ? present_period_us - timing_run_us - timing_audio_us - timing_render_us : 0u));"""
         new_avg = """        video_draw_debug_text(
             8, 16, rgb(0, 255, 255),
-            "HOST:%lu JVS:%lu OTHER:%lu us",
+            "HOST:%lu JVS:%lu IN:%lu TAIL:%lu us",
             (unsigned long)timing_host_us,
             (unsigned long)timing_jvs_us,
-            (unsigned long)(timing_host_us > timing_run_us + timing_audio_us +
-                timing_render_us + timing_convert_us + timing_wait_us
-                ? timing_host_us - timing_run_us - timing_audio_us -
-                  timing_render_us - timing_convert_us - timing_wait_us : 0u));"""
+            (unsigned long)timing_input_us,
+            (unsigned long)timing_tail_us);"""
         if framebuffer_text.count(old_avg) != 1:
             raise RuntimeError("Cannot install host timing: top timing overlay anchor changed.")
         framebuffer_text = framebuffer_text.replace(old_avg, new_avg, 1)
