@@ -2251,7 +2251,7 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
     # earlier local builds. The current rows are re-added below in one block.
     framebuffer_text = re.sub(
         r'\s*video_draw_debug_text\(\s*\d+\s*,\s*\d+\s*,\s*'
-        r'rgb\(255,\s*255,\s*255\),\s*"(?:YT:|TA:|MPC:|MOP:|MISR:|MPF:)[^"]+".*?\);',
+        r'rgb\([^)]*\),\s*"(?:YT:|TA:|MPC:|MOP:|MISR:|MPF:)[^"]+".*?\);',
         '',
         framebuffer_text,
         flags=re.S,
@@ -2558,7 +2558,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
             if (pc == 0x00CFu || pc == 0x00D1u) {
                 for (unsigned int i = 0; i < 16; ++i)
                     g_z80_context_bytes[i] =
-                        z80_profile_read(&audio->cpu, (uint16_t)(0x00C8u + i));
+                        z80_profile_read(&audio->cpu, (uint16_t)(0x00D8u + i));
                 g_z80_context_valid = 1;
             }
             struct z80_pc_sample *e = &g_z80_pc_samples[pc];
@@ -2630,7 +2630,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
                 if (pc == 0x00CFu || pc == 0x00D1u) {
                     for (unsigned int i = 0; i < 16; ++i)
                         g_z80_context_bytes[i] =
-                            audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00C8u + i));
+                            audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00D8u + i));
                     g_z80_context_valid = 1;
                 }
                 struct z80_pc_sample *e = &g_z80_pc_samples[pc];
@@ -2644,7 +2644,7 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
                 if (pc == 0x00CFu || pc == 0x00D1u) {
                     for (unsigned int i = 0; i < 16; ++i)
                         g_z80_context_bytes[i] =
-                            audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00C8u + i));
+                            audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(0x00D8u + i));
                     g_z80_context_valid = 1;
                 }
                 struct z80_pc_sample *e = &g_z80_pc_samples[pc];
