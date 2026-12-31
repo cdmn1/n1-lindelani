@@ -2202,14 +2202,18 @@ void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned in
         framebuffer_text,
         flags=re.S,
     )
-    # Remove any previously injected overlay block before adding the current
-    # version; this also makes retries after a compiler failure safe.
-    framebuffer_text = re.sub(
-        r"\n        \{\n            unsigned int pcs\[3\], pc_counts\[3\], ops\[3\], op_counts\[3\];.*?\n        \}",
-        "",
+    # Remove the complete previously injected diagnostic block. Older versions
+    # started with different declarations, so anchor it to the stable Z80 call
+    # count instead of assuming the first statement inside the block.
+    framebuffer_text, old_overlay_blocks = re.subn(
+        r"(\(unsigned long\)z80_profile_calls\);)\s*\{\s*"
+        r"if \(z80_context_valid\).*?\n        \}",
+        r"\1",
         framebuffer_text,
         flags=re.S,
     )
+    if old_overlay_blocks > 1:
+        raise RuntimeError("Multiple stale diagnostic overlay blocks found.")
     # A previous failed build may have left an older two-argument declaration
     # in framebuffer.c. Remove every generated declaration before inserting the
     # current four-argument signature, so retries cannot create conflicting types.
