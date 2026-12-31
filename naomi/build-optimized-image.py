@@ -2525,7 +2525,7 @@ static unsigned int present_period_us;
                 or "s18_run_frame(&machine);" not in restored_host
                 or "naomi_present_argb8888(" not in restored_host):
             raise RuntimeError("Pinned system18_host.c failed its content verification.")
-        host_source.write_text(restored_host, encoding="utf-8", newline="\\n")
+        host_source.write_text(restored_host, encoding="utf-8")
         print(f"VERIFIED: restored system18_host.c ({host_source.stat().st_size} bytes).")
     host_text = host_source.read_text(encoding="utf-8")
     header_text = header_source.read_text(encoding="utf-8")
