@@ -13,6 +13,8 @@ import subprocess
 import sys
 import urllib.request
 
+BUILD_ID = "1231E"
+
 RELEASE_ASSET = (
     "https://github.com/cdmn1/n1-lindelani/releases/download/"
     "naomi-windows-tools/naomi-windows-toolchain.tar.gz"
@@ -88,6 +90,7 @@ def run_msys2(shell: Path, cwd: Path, command: str) -> None:
 
 
 def main() -> int:
+    print(f"LINDELANI BUILD ID: {BUILD_ID}")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rom-zip", type=Path, default=Path("mwalk.zip"))
     parser.add_argument("--rom-dir", type=Path, default=Path("roms/moonwalker"))
@@ -2067,6 +2070,35 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         if framebuffer_text.count(cpu_overlay_anchor) != 1:
             raise RuntimeError("Cannot install Z80 display: CPU overlay changed.")
         framebuffer_text = framebuffer_text.replace(cpu_overlay_anchor, z80_overlay, 1)
+    # Throttle verbose overlay drawing only after all headers have declared
+    # video_draw_debug_text. framebuffer.h may itself include video.h, so an
+    # insertion immediately after the direct video.h include is not safe.
+    throttle_marker = "/* LINDELANI_DIAGNOSTIC_THROTTLE_V1 */"
+    framebuffer_text = re.sub(
+        r'\n?/\* LINDELANI_DIAGNOSTIC_THROTTLE_V1 \*/.*?while \(0\)\n',
+        '',
+        framebuffer_text,
+        flags=re.S,
+    )
+    if throttle_marker not in framebuffer_text:
+        throttle = """
+/* LINDELANI_DIAGNOSTIC_THROTTLE_V1 */
+static unsigned int diagnostic_overlay_frame;
+static unsigned int diagnostic_overlay_enabled;
+#define video_draw_debug_text(x, y, ...) do { \\
+    if ((y) <= 16 || diagnostic_overlay_enabled) \\
+        video_draw_debug_text((x), (y), __VA_ARGS__); \\
+} while (0)
+"""
+        throttle_anchor = "static int framebuffer_cleared;\n"
+        if framebuffer_text.count(throttle_anchor) != 1:
+            raise RuntimeError("Cannot throttle diagnostics: framebuffer globals anchor changed.")
+        framebuffer_text = framebuffer_text.replace(
+            throttle_anchor, throttle + "\n" + throttle_anchor, 1
+        )
+    if ("LINDELANI_DIAGNOSTIC_THROTTLE_V1" not in framebuffer_text
+            or "diagnostic_overlay_enabled" not in framebuffer_text):
+        raise RuntimeError("Diagnostic overlay throttle verification failed.")
     # Migrate all historical overlay formats to include audio call count.
     framebuffer_text = framebuffer_text.replace(
         '"Z:%lu FAST:%lu PATH:%lu SAMPLES:%lu"',
@@ -2088,6 +2120,110 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
             or '"Z:%lu SL:%lu FM:%lu PC:%lu"' in framebuffer_text
             or '"Z:%lu S:%lu F:%lu P:%lu"' in framebuffer_text):
         raise RuntimeError("Audio branch overlay migration failed: stale counter labels remain.")
+    # Install Z80 PC/opcode hotspot display using the existing sampled audio calls.
+    # Remove the malformed standalone ZP call left by earlier failed builds.
+    # The current Z80 line is emitted inside the consolidated overlay block.
+    framebuffer_text = re.sub(
+        r"\n?\s*video_draw_debug_text\(8, 72, rgb\(255, 255, 255\),\s*"
+        r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",.*?'
+        r"z80_hot_count\[2\]\);?",
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
+    # Remove every prior ZP overlay call regardless of its old row. Earlier
+    # builds left a second copy near the bottom after the primary row moved.
+    framebuffer_text = re.sub(
+        r"\n?\s*video_draw_debug_text\(\s*\d+\s*,\s*\d+\s*,\s*"
+        r"rgb\([^)]*\),\s*"
+        r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",.*?'
+        r"z80_hot_count\[2\]\);?",
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
+    # Rebuild the callback declaration on every run. This upgrades framebuffer.c
+    # left behind by a previous build from the old three-argument callback.
+    z80_callback_marker = "/* LINDELANI_Z80_HOTSPOTS_V1 */"
+    if z80_callback_marker in framebuffer_text:
+        callback_start = framebuffer_text.index(z80_callback_marker)
+        callback_end = framebuffer_text.index("void naomi_cpu_phase_update(", callback_start)
+        framebuffer_text = framebuffer_text[:callback_start] + framebuffer_text[callback_end:]
+    if "LINDELANI_Z80_HOTSPOTS_V1" not in framebuffer_text:
+        hot_code = """
+/* LINDELANI_Z80_HOTSPOTS_V1 */
+static unsigned int z80_hot_pc[3], z80_hot_opcode[3], z80_hot_count[3];
+static unsigned int z80_jr_taken, z80_jr_not_taken, z80_jr_target, z80_jr_disp;
+static unsigned int z80_context[16], z80_context_valid;
+void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts,
+                               unsigned int jr_taken, unsigned int jr_not_taken,
+                               unsigned int jr_target, unsigned int jr_disp,
+                               unsigned int *context, unsigned int context_valid)
+{
+    for (unsigned int i = 0; i < 3; ++i) {
+        z80_hot_pc[i] = pcs[i]; z80_hot_opcode[i] = ops[i]; z80_hot_count[i] = counts[i];
+    }
+    z80_jr_taken = jr_taken; z80_jr_not_taken = jr_not_taken;
+    z80_jr_target = jr_target; z80_jr_disp = jr_disp;
+    z80_context_valid = context_valid;
+    if (context) for (unsigned int i = 0; i < 16; ++i) z80_context[i] = context[i];
+}
+"""
+        cb_anchor = "void naomi_cpu_phase_update("
+        if framebuffer_text.count(cb_anchor) != 1:
+            raise RuntimeError("Cannot install Z80 hotspot callback: CPU callback anchor changed.")
+        framebuffer_text = framebuffer_text.replace(cb_anchor, hot_code + "\n" + cb_anchor, 1)
+        # The Z80 line is inserted into the consolidated diagnostic block below.
+        # Keeping it out of the audio-row anchor avoids nesting it inside the
+        # subsequently injected 8051/68000 overlay block on rebuilds.
+
+    # Upgrade the already-injected Z80 branch row in an existing build tree.
+    # The consolidated 8051 overlay is intentionally not re-injected on every
+    # run, so changing its template alone would leave the previous ZJ format.
+    zio_line = """            video_draw_debug_text(
+                8, 192, rgb(80, 220, 220),
+                "ZJ:%04X D:%02X T:%u N:%u",
+                z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);"""
+    framebuffer_text, zio_replacements = re.subn(
+        r'            video_draw_debug_text\(\s*8,\s*192,\s*rgb\(255,\s*255,\s*255\),\s*'
+        r'"(?:ZJ:|ZIO:)[^"]*",\s*.*?\);',
+        zio_line,
+        framebuffer_text,
+        count=1,
+        flags=re.S,
+    )
+    if zio_replacements == 0 and "ZJ:%04X D:%02X T:%u N:%u" not in framebuffer_text:
+        raise RuntimeError("Cannot upgrade existing Z80 I/O diagnostic row.")
+    # Remove every stale Z80 diagnostic row regardless of its old coordinates.
+    # Older builds left ZJ/ZB rows at y=216 while the new ZIO row was installed
+    # at y=192, causing overlapping text and stale format arguments to remain.
+    framebuffer_text = re.sub(
+        r"\n?\s*video_draw_debug_text\(\s*\d+\s*,\s*\d+\s*,\s*"
+        r"rgb\(255,\s*255,\s*255\),\s*"
+        r'"(?:ZJ:|ZB:|ZIO:|ZP:)[^"]*",.*?\);',
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
+    # Remove obsolete 68000 work-RAM watchpoint rows left in framebuffer.c
+    # by earlier builds. In particular WPRE occupied the same y=192 row as ZJ,
+    # hiding the Z80 branch trace even after the builder stopped emitting WPRE.
+    framebuffer_text = re.sub(
+        r"\n?\s*video_draw_debug_text\(\s*8,\s*(?:192|200|208),\s*"
+        r"rgb\(255,\s*255,\s*255\),\s*"
+        r'"(?:WPRE:|WSET:|WSOP:)[^"]*",.*?\);',
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
+    framebuffer_text = re.sub(
+        r"\n?\s*video_draw_debug_text\(\s*8,\s*216,\s*"
+        r"rgb\(255,\s*255,\s*255\),\s*"
+        r'"(?:RET:|EX:)[^"]*",.*?\);',
+        "",
+        framebuffer_text,
+        flags=re.S,
+    )
     # Expose sampled 8051 hotspots in the same on-screen diagnostic overlay.
     # framebuffer.c may already contain the previous profiler declaration/call
     # after a failed build; normalise those first so retries remain idempotent.
@@ -2098,14 +2234,17 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
         framebuffer_text,
         flags=re.S,
     )
-    # Remove any previously injected overlay block before adding the current
-    # version; this also makes retries after a compiler failure safe.
-    framebuffer_text = re.sub(
-        r"\n        \{\n            unsigned int pcs\[3\], pc_counts\[3\], ops\[3\], op_counts\[3\];.*?\n        \}",
-        "",
+    # Remove the complete previously injected diagnostic block. Older versions
+    # started with different declarations, so anchor it to the stable Z80 call
+    # count instead of assuming the first statement inside the block.
+    framebuffer_text, old_overlay_blocks = re.subn(
+        r"(\(unsigned long\)z80_profile_calls\);)\s*\{.*?\n        \}",
+        r"\1",
         framebuffer_text,
         flags=re.S,
     )
+    if old_overlay_blocks > 1:
+        raise RuntimeError("Multiple stale diagnostic overlay blocks found.")
     # A previous failed build may have left an older two-argument declaration
     # in framebuffer.c. Remove every generated declaration before inserting the
     # current four-argument signature, so retries cannot create conflicting types.
@@ -2123,6 +2262,7 @@ void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigne
     hotspot_decl = """extern void mw68k_profile_snapshot(unsigned int *keys, unsigned int *counts, unsigned int *samples, unsigned int *op0, unsigned int *op1, unsigned int *op2, unsigned int *op3, unsigned int *op4, unsigned int *op5);
 extern void mw68k_irq_snapshot(unsigned int *level, unsigned int *vector, unsigned int *pc, unsigned int *sr, unsigned int *count);
 extern void s18_workram_watch_snapshot(unsigned int *value, unsigned int *reads, unsigned int *negative_reads, unsigned int *negative_pc, unsigned int *set_pc, unsigned int *set_old, unsigned int *set_new, unsigned int *set_pre_op, unsigned int *set_op, unsigned int *context_d1, unsigned int *context_a7, unsigned int *context_pc, unsigned int *context_sr, unsigned int *context_irq4, unsigned int *context_stack, unsigned int *return_sr, unsigned int *return_pc);\nextern void s18_irq4_watch_snapshot(unsigned int *sets, unsigned int *clears, unsigned int *invalid, unsigned int *last_pc);\nextern void s18_mcu_poll_fast_snapshot(unsigned int *ticks, unsigned int *calls);
+extern void s18_audio_timer_snapshot(unsigned int *timer_value, unsigned int *control, unsigned int *status, unsigned int *timer_remaining, unsigned int *reads, unsigned int *low_reads, unsigned int *high_reads, unsigned int *transitions, unsigned int *transition_delta);
 extern void em8051_irq_pc_snapshot(unsigned int *pcs, unsigned int *counts);
 extern void em8051_irq_snapshot(unsigned int *from, unsigned int *vector,
                                 unsigned int *priority, unsigned int *count);
@@ -2139,8 +2279,53 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
         raise RuntimeError("Cannot install 8051 hotspot display: framebuffer function anchor changed.")
     framebuffer_text = framebuffer_text.replace(hotspot_decl_anchor, hotspot_decl + hotspot_decl_anchor, 1)
     hotspot_overlay_anchor = """            (unsigned long)z80_profile_calls);"""
+    # Remove obsolete YM timer and duplicate 8051 diagnostic rows left by
+    # earlier local builds. The current rows are re-added below in one block.
+    framebuffer_text = re.sub(
+        r'\s*video_draw_debug_text\(\s*\d+\s*,\s*\d+\s*,\s*'
+        r'rgb\([^)]*\),\s*"(?:YT:|TA:|MPC:|MOP:|MISR:|MPF:)[^"]+".*?\);',
+        '',
+        framebuffer_text,
+        flags=re.S,
+    )
+    # MBT3 was removed from the current display but can survive in framebuffer.c
+    # from earlier builds. Remove that exact call regardless of its position/color.
+    framebuffer_text = re.sub(
+        r'\s*video_draw_debug_text\(\s*\d+\s*,\s*\d+\s*,\s*'
+        r'rgb\([^)]*\),\s*"MBT3:[^"]+".*?\);',
+        '',
+        framebuffer_text,
+        flags=re.S,
+    )
     hotspot_overlay = hotspot_overlay_anchor + """
         {
+            if (z80_context_valid) {
+                video_draw_debug_text(8, 224, rgb(80, 220, 220),
+                    "ZC:%02X %02X %02X %02X %02X %02X %02X %02X",
+                    z80_context[0], z80_context[1], z80_context[2], z80_context[3],
+                    z80_context[4], z80_context[5], z80_context[6], z80_context[7]);
+                video_draw_debug_text(8, 232, rgb(80, 220, 220),
+                    "ZC:%02X %02X %02X %02X %02X %02X %02X %02X",
+                    z80_context[8], z80_context[9], z80_context[10], z80_context[11],
+                    z80_context[12], z80_context[13], z80_context[14], z80_context[15]);
+            }
+
+            video_draw_debug_text(
+                8, 192, rgb(80, 220, 220),
+                "ZJ:%04X D:%02X T:%u N:%u",
+                z80_jr_target, z80_jr_disp, z80_jr_taken, z80_jr_not_taken);
+            {
+                unsigned int yt_value, yt_control, yt_status, yt_remaining;
+                unsigned int yt_reads, yt_low, yt_high, yt_transitions, yt_delta;
+                s18_audio_timer_snapshot(&yt_value, &yt_control, &yt_status,
+                    &yt_remaining, &yt_reads, &yt_low, &yt_high,
+                    &yt_transitions, &yt_delta);
+                video_draw_debug_text(
+                    8, 200, rgb(80, 220, 220),
+                    "TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u",
+                    yt_value, yt_status, yt_remaining,
+                    yt_reads, yt_high, yt_transitions, yt_delta);
+            }
             unsigned int pcs[3], pc_counts[3], ops[3], op_counts[3];
             unsigned int hot_bit_address, hot_relative;
             unsigned int flag_change_pc, flag_before, flag_after, flag_change_count;
@@ -2202,8 +2387,11 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     8, 144, rgb(255, 255, 255),
                     "MBT2:%08X=%u us N:%u", cpu_keys[1], cpu_counts[1], cpu_samples[1]);
                 video_draw_debug_text(
-                    8, 152, rgb(255, 255, 255),
-                    "MBT3:%08X=%u us N:%u", cpu_keys[2], cpu_counts[2], cpu_samples[2]);
+                    8, 152, rgb(80, 220, 220),
+                    "ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u",
+                    z80_hot_pc[0], z80_hot_opcode[0], z80_hot_count[0],
+                    z80_hot_pc[1], z80_hot_opcode[1], z80_hot_count[1],
+                    z80_hot_pc[2], z80_hot_opcode[2], z80_hot_count[2]);
                 video_draw_debug_text(
                     8, 160, rgb(255, 255, 255),
                     "OP:%04X %04X %04X %04X %04X %04X",
@@ -2214,11 +2402,11 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                     "OP2A:%04X %04X %04X",
                     cpu_op0[1], cpu_op1[1], cpu_op2[1]);
                 video_draw_debug_text(
-                    8, 176, rgb(255, 255, 255),
+                    8, 176, rgb(80, 220, 220),
                     "OP2B:%04X %04X %04X",
                     cpu_op3[1], cpu_op4[1], cpu_op5[1]);
                 video_draw_debug_text(
-                    8, 184, rgb(255, 255, 255),
+                    8, 184, rgb(80, 220, 220),
                     "OP3A:%04X %04X %04X",
                     cpu_op0[2], cpu_op1[2], cpu_op2[2]);
                 {
@@ -2236,38 +2424,309 @@ extern void em8051_profile_snapshot(unsigned int *pcs, unsigned int *pc_counts,
                                                &context_pc, &context_sr, &context_irq4,
                                                context_stack, &return_sr, &return_pc);
                     s18_irq4_watch_snapshot(&irq_sets, &irq_clears, &irq_invalid, &irq_last_pc);
-                    video_draw_debug_text(
-                        8, 192, rgb(255, 255, 255),
-                        "WPRE:%04X %04X %04X %04X %04X %04X",
-                        set_pre_op[0], set_pre_op[1], set_pre_op[2],
-                        set_pre_op[3], set_pre_op[4], set_pre_op[5]);
-                    video_draw_debug_text(
-                        8, 200, rgb(255, 255, 255),
-                        "WSET:%06X %04X>%04X D1:%X A7:%06X",
-                        set_pc, set_old, set_new, context_d1, context_a7);
-                    video_draw_debug_text(
-                        8, 208, rgb(255, 255, 255),
-                        "WSOP:%04X %04X %04X %04X %04X %04X",
-                        set_op[0], set_op[1], set_op[2],
-                        set_op[3], set_op[4], set_op[5]);
-                    video_draw_debug_text(
-                        8, 216, rgb(255, 255, 255),
-                        "RET:%04X>%06X IRQ:%u V:%06X",
-                        return_sr, return_pc, accepted_irq_level, accepted_irq_vector);
+                    /* RET/IRQ trace was superseded by the targeted Z80 branch trace. */
                 }
             }
         }"""
     if framebuffer_text.count(hotspot_overlay_anchor) != 1:
         raise RuntimeError("Cannot install 8051 hotspot display: Z80 overlay anchor changed.")
     framebuffer_text = framebuffer_text.replace(hotspot_overlay_anchor, hotspot_overlay, 1)
-    if ("em8051_profile_snapshot(" not in framebuffer_text
-            or '"MPC:%03X=%u %03X=%u %03X=%u"' not in framebuffer_text
-            or '"MOP:%02X=%u %02X=%u %02X=%u"' not in framebuffer_text
-            or '"MFLG:%03X %02X>%02X N:%u"' not in framebuffer_text
-            or '"MSET:%03X=%u MCLR:%03X=%u"' not in framebuffer_text
-            or "mw68k_irq_snapshot(&accepted_irq_level" not in framebuffer_text
-            or '"RET:%04X>%06X IRQ:%u V:%06X"' not in framebuffer_text):
-        raise RuntimeError("8051 hotspot overlay verification failed.")
+    # Measure real presentation cadence independently of the internal phase timers.
+    # This reveals delays outside RUN/AUD/RND, including callback scheduling and
+    # the previous frame's framebuffer/vblank wait. It is intentionally sampled
+    # every present, not inferred from the emulated 57.23 Hz clock.
+    if "LINDELANI_PRESENT_PERIOD_V1" not in framebuffer_text:
+        period_globals = """/* LINDELANI_PRESENT_PERIOD_V1 */
+static unsigned long long last_present_entry_us;
+static unsigned int present_period_us;
+"""
+        globals_anchor = "static unsigned int timing_convert_us, timing_wait_us;\n"
+        if framebuffer_text.count(globals_anchor) != 1:
+            raise RuntimeError("Cannot install whole-frame timer: framebuffer timing globals changed.")
+        framebuffer_text = framebuffer_text.replace(globals_anchor, globals_anchor + period_globals, 1)
+        present_anchor = """int naomi_present_argb8888(const uint32_t *source,
+                           unsigned int source_width,
+                           unsigned int source_height)
+{
+"""
+        present_probe = present_anchor + """    unsigned long long present_entry_us = frame_clock_us();
+    diagnostic_overlay_enabled = (++diagnostic_overlay_frame % 30u) == 0u;
+    if (last_present_entry_us)
+        present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);
+    last_present_entry_us = present_entry_us;
+"""
+        if framebuffer_text.count(present_anchor) != 1:
+            raise RuntimeError("Cannot install whole-frame timer: present callback signature changed.")
+        framebuffer_text = framebuffer_text.replace(present_anchor, present_probe, 1)
+        old_period_overlay = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "RND 120f AVG:%lu MIN:%lu MAX:%lu us",
+            (unsigned long)render_avg_us,
+            (unsigned long)render_min_us,
+            (unsigned long)render_max_us);"""
+        new_period_overlay = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "FRAME:%lu FPS:%u UNACC:%lu us",
+            (unsigned long)present_period_us,
+            present_period_us ? 1000000u / present_period_us : 0u,
+            (unsigned long)(present_period_us > timing_run_us + timing_audio_us + timing_render_us
+                ? present_period_us - timing_run_us - timing_audio_us - timing_render_us : 0u));"""
+        if framebuffer_text.count(old_period_overlay) != 1:
+            raise RuntimeError("Cannot install whole-frame timer: render-window overlay changed.")
+        framebuffer_text = framebuffer_text.replace(old_period_overlay, new_period_overlay, 1)
+    if ("LINDELANI_PRESENT_PERIOD_V1" not in framebuffer_text
+            or "present_period_us = (unsigned int)(present_entry_us - last_present_entry_us);" not in framebuffer_text
+            or ('"FRAME:%lu FPS:%u UNACC:%lu us"' not in framebuffer_text
+                and '"B:1231A H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text
+                and '"HOST:%lu JVS:%lu OTHER:%lu us"' not in framebuffer_text)):
+        raise RuntimeError("Whole-frame presentation timer verification failed.")
+    zp_rows = re.findall(
+        r'video_draw_debug_text\(\s*8,\s*152,\s*rgb\(80,\s*220,\s*220\),\s*'
+        r'"ZP:%04X/%02X=%u %04X/%02X=%u %04X/%02X=%u"',
+        framebuffer_text,
+    )
+    overlay_checks = {
+        "8051 profiler": "em8051_profile_snapshot(" in framebuffer_text,
+        "8051 PC row": '"MPC:%03X=%u %03X=%u %03X=%u"' in framebuffer_text,
+        "8051 opcode row": '"MOP:%02X=%u %02X=%u %02X=%u"' in framebuffer_text,
+        "8051 flag row": '"MFLG:%03X %02X>%02X N:%u"' in framebuffer_text,
+        "8051 set/clear row": '"MSET:%03X=%u MCLR:%03X=%u"' in framebuffer_text,
+        "68000 IRQ snapshot": "mw68k_irq_snapshot(&accepted_irq_level" in framebuffer_text,
+        "Z80 branch row": '"ZJ:%04X D:%02X T:%u N:%u"' in framebuffer_text,
+        "YM timer row": '"TA:%03X S:%02X rem:%u rd:%u hi:%u tr:%u dt:%u"' in framebuffer_text,
+        "YM timer snapshot": "s18_audio_timer_snapshot(&yt_value" in framebuffer_text,
+        "single Z80 hotspot row": len(zp_rows) == 1,
+        "obsolete MBT3 row absent": '"MBT3:%08X=%u us N:%u"' not in framebuffer_text,
+    }
+    failed_overlay_checks = [name for name, passed in overlay_checks.items() if not passed]
+    if failed_overlay_checks:
+        raise RuntimeError("8051 hotspot overlay verification failed: " +
+                           ", ".join(failed_overlay_checks))
+    # Measure the complete host callback and the JVS poll independently.
+    # This separates time inside the callback from time between presentations.
+    host_source = root / "system18_host.c"
+    header_source = root / "framebuffer.h"
+    if not host_source.is_file() or not header_source.is_file():
+        raise RuntimeError("Cannot install host timing: public host/header source missing.")
+    # Some Windows ZIP extraction paths leave this tracked C source as a
+    # zero-byte placeholder. Restore the exact public base file before patching.
+    if host_source.stat().st_size == 0:
+        print("Restoring empty system18_host.c from the pinned Lindelani source revision...")
+        host_url = (
+            "https://raw.githubusercontent.com/cdmn1/n1-lindelani/"
+            "1e673e25f42ea22ada6aa0ea815a881442d71ede/naomi/system18_host.c"
+        )
+        host_request = urllib.request.Request(
+            host_url, headers={"User-Agent": "n1-lindelani-windows-builder"}
+        )
+        with urllib.request.urlopen(host_request, timeout=30) as response:
+            restored_host = response.read().decode("utf-8")
+        if ("int naomi_system18_frame(void)" not in restored_host
+                or "s18_run_frame(&machine);" not in restored_host
+                or "naomi_present_argb8888(" not in restored_host):
+            raise RuntimeError("Pinned system18_host.c failed its content verification.")
+        host_source.write_text(restored_host, encoding="utf-8")
+        print(f"VERIFIED: restored system18_host.c ({host_source.stat().st_size} bytes).")
+    host_text = host_source.read_text(encoding="utf-8")
+    header_text = header_source.read_text(encoding="utf-8")
+    if "host_frame_start_us" not in host_text:
+        host_match = re.search(r"\bnaomi_system18_frame\s*\([^)]*\)\s*\{", host_text)
+        if not host_match:
+            raise RuntimeError("Cannot install host timing: naomi_system18_frame() was not found in extracted system18_host.c.")
+        host_text = host_text[:host_match.end()] + """
+    unsigned long long host_frame_start_us = host_clock_us();
+    unsigned int host_jvs_us = 0;
+    unsigned int host_input_us = 0;
+    unsigned int host_tail_us = 0;
+""" + host_text[host_match.end():]
+        jvs_anchor = """    (void)naomi_jvs_read_inputs(&inputs);
+
+    s18_set_inputs(&machine, &inputs);
+"""
+        jvs_new = """    unsigned long long host_jvs_start_us = host_clock_us();
+    (void)naomi_jvs_read_inputs(&inputs);
+    host_jvs_us = (unsigned int)(host_clock_us() - host_jvs_start_us);
+
+    unsigned long long host_input_start_us = host_clock_us();
+    s18_set_inputs(&machine, &inputs);
+    host_input_us = (unsigned int)(host_clock_us() - host_input_start_us);
+"""
+        if host_text.count(jvs_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: JVS poll anchor changed.")
+        host_text = host_text.replace(jvs_anchor, jvs_new, 1)
+        end_anchor = """    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+                               S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
+        return -1;
+    }
+
+    return 0;
+"""
+        end_new = """    unsigned long long host_tail_start_us = host_clock_us();
+    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+                               S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
+        return -1;
+    }
+    host_tail_us = (unsigned int)(host_clock_us() - host_tail_start_us);
+
+    naomi_host_frame_timing_update(
+        (unsigned int)(host_clock_us() - host_frame_start_us), host_jvs_us,
+        host_input_us, host_tail_us);
+    return 0;
+"""
+        if host_text.count(end_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: frame return anchor changed.")
+        host_text = host_text.replace(end_anchor, end_new, 1)
+        host_text = host_text.replace(
+            "int naomi_system18_frame(void)\n",
+            "/* LINDELANI_HOST_FRAME_TIMING_V1 */\nint naomi_system18_frame(void)\n", 1
+        )
+        host_source.write_text(host_text, encoding="utf-8", newline="\n")
+    if "LINDELANI_HOST_FRAME_TIMING_V1" not in host_text:
+        host_text = host_text.replace("int naomi_system18_frame(void)", "/* LINDELANI_HOST_FRAME_TIMING_V1 */\nint naomi_system18_frame(void)", 1)
+        host_source.write_text(host_text, encoding="utf-8")
+    if "LINDELANI_HOST_FRAME_TIMING_V1" in host_text and "host_input_us" not in host_text:
+        host_text = host_text.replace(
+            "    unsigned int host_jvs_us = 0;\\n",
+            "    unsigned int host_jvs_us = 0;\\n"
+            "    unsigned int host_input_us = 0;\\n"
+            "    unsigned int host_tail_us = 0;\\n", 1)
+        old_inputs = """    host_jvs_us = (unsigned int)(host_clock_us() - host_jvs_start_us);
+
+    s18_set_inputs(&machine, &inputs);
+"""
+        new_inputs = """    host_jvs_us = (unsigned int)(host_clock_us() - host_jvs_start_us);
+
+    unsigned long long host_input_start_us = host_clock_us();
+    s18_set_inputs(&machine, &inputs);
+    host_input_us = (unsigned int)(host_clock_us() - host_input_start_us);
+"""
+        if host_text.count(old_inputs) != 1:
+            raise RuntimeError("Cannot upgrade legacy host input timing.")
+        host_text = host_text.replace(old_inputs, new_inputs, 1)
+        old_present = """    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+                               S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
+        return -1;
+    }
+
+    naomi_host_frame_timing_update(
+        (unsigned int)(host_clock_us() - host_frame_start_us), host_jvs_us);
+"""
+        new_present = """    unsigned long long host_tail_start_us = host_clock_us();
+    if (naomi_present_argb8888(pixels, (unsigned int)machine.view_w,
+                               S18_SCREEN_H) != 0) {
+        last_error = "NAOMI framebuffer format or orientation is unsupported";
+        return -1;
+    }
+    host_tail_us = (unsigned int)(host_clock_us() - host_tail_start_us);
+
+    naomi_host_frame_timing_update(
+        (unsigned int)(host_clock_us() - host_frame_start_us), host_jvs_us,
+        host_input_us, host_tail_us);
+"""
+        if host_text.count(old_present) != 1:
+            raise RuntimeError("Cannot upgrade legacy host presentation timing.")
+        host_text = host_text.replace(old_present, new_present, 1)
+        host_source.write_text(host_text, encoding="utf-8")
+
+    if "void naomi_host_frame_timing_update" not in header_text:
+        header_anchor = "void naomi_frame_timing_update(unsigned int run_us, unsigned int audio_us,\n                               unsigned int render_us);\n"
+        if header_text.count(header_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: framebuffer header anchor changed.")
+        header_text = header_text.replace(
+            header_anchor,
+            header_anchor + "void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us, unsigned int input_us, unsigned int tail_us);\n",
+            1
+        )
+        header_source.write_text(header_text, encoding="utf-8", newline="\n")
+    else:
+        header_text = header_text.replace(
+            "void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us);",
+            "void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us, unsigned int input_us, unsigned int tail_us);")
+        header_source.write_text(header_text, encoding="utf-8", newline="\n")
+    if "LINDELANI_HOST_FRAME_TIMING_V1" in framebuffer_text and "timing_input_us" not in framebuffer_text:
+        old_callback = """static unsigned int timing_host_us, timing_jvs_us;
+void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us)
+{
+    timing_host_us = host_us;
+    timing_jvs_us = jvs_us;
+}
+"""
+        new_callback = """static unsigned int timing_host_us, timing_jvs_us, timing_input_us, timing_tail_us;
+void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
+                                    unsigned int input_us, unsigned int tail_us)
+{
+    timing_host_us = host_us;
+    timing_jvs_us = jvs_us;
+    timing_input_us = input_us;
+    timing_tail_us = tail_us;
+}
+"""
+        if framebuffer_text.count(old_callback) != 1:
+            raise RuntimeError("Cannot upgrade legacy host timing callback.")
+        framebuffer_text = framebuffer_text.replace(old_callback, new_callback, 1)
+        old_overlay = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "HOST:%lu JVS:%lu OTHER:%lu us",
+            (unsigned long)timing_host_us,
+            (unsigned long)timing_jvs_us,
+            (unsigned long)(timing_host_us > timing_run_us + timing_audio_us +
+                timing_render_us + timing_convert_us + timing_wait_us
+                ? timing_host_us - timing_run_us - timing_audio_us -
+                  timing_render_us - timing_convert_us - timing_wait_us : 0u));"""
+        new_overlay = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "B:1231A H:%lu J:%lu I:%lu T:%lu",
+            (unsigned long)timing_host_us,
+            (unsigned long)timing_jvs_us,
+            (unsigned long)timing_input_us,
+            (unsigned long)timing_tail_us);"""
+        if framebuffer_text.count(old_overlay) != 1:
+            raise RuntimeError("Cannot upgrade legacy HOST/OTHER overlay.")
+        framebuffer_text = framebuffer_text.replace(old_overlay, new_overlay, 1)
+    if "LINDELANI_HOST_FRAME_TIMING_V1" not in framebuffer_text:
+        fb_anchor = "static int framebuffer_cleared;\n"
+        fb_new = """/* LINDELANI_HOST_FRAME_TIMING_V1 */
+static unsigned int timing_host_us, timing_jvs_us, timing_input_us, timing_tail_us;
+void naomi_host_frame_timing_update(unsigned int host_us, unsigned int jvs_us,
+                                    unsigned int input_us, unsigned int tail_us)
+{
+    timing_host_us = host_us;
+    timing_jvs_us = jvs_us;
+    timing_input_us = input_us;
+    timing_tail_us = tail_us;
+}
+
+""" + fb_anchor
+        if framebuffer_text.count(fb_anchor) != 1:
+            raise RuntimeError("Cannot install host timing: framebuffer globals anchor changed.")
+        framebuffer_text = framebuffer_text.replace(fb_anchor, fb_new, 1)
+        old_avg = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "FRAME:%lu FPS:%u UNACC:%lu us",
+            (unsigned long)present_period_us,
+            present_period_us ? 1000000u / present_period_us : 0u,
+            (unsigned long)(present_period_us > timing_run_us + timing_audio_us + timing_render_us
+                ? present_period_us - timing_run_us - timing_audio_us - timing_render_us : 0u));"""
+        new_avg = """        video_draw_debug_text(
+            8, 16, rgb(0, 255, 255),
+            "HOST:%lu JVS:%lu IN:%lu TAIL:%lu us",
+            (unsigned long)timing_host_us,
+            (unsigned long)timing_jvs_us,
+            (unsigned long)timing_input_us,
+            (unsigned long)timing_tail_us);"""
+        if framebuffer_text.count(old_avg) != 1:
+            raise RuntimeError("Cannot install host timing: top timing overlay anchor changed.")
+        framebuffer_text = framebuffer_text.replace(old_avg, new_avg, 1)
+    if ("LINDELANI_HOST_FRAME_TIMING_V1" not in host_text
+            or "naomi_host_frame_timing_update(" not in host_text
+            or '"B:1231A H:%lu J:%lu I:%lu T:%lu"' not in framebuffer_text):
+        raise RuntimeError("Host frame timing verification failed.")
+    framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
+    print("VERIFIED: complete host-frame and JVS input timings installed.")
+
     framebuffer_source.write_text(framebuffer_text, encoding="utf-8", newline="\n")
     print("VERIFIED: CPU, MCU, sound-board and fast-return/sample-path counters installed.")
 
@@ -2301,12 +2760,39 @@ static unsigned long long z80_profile_clock_us(void)
 }
 static unsigned long long g_audio_total_us;
 static unsigned long long g_audio_profile_calls;
+static unsigned int g_audio_profile_sequence;
+#define LINDELANI_AUDIO_PROFILE_SAMPLE_MASK 31u
 static unsigned int g_silent_sample_count, g_fm_sample_count, g_pcm_sample_count;
 static unsigned int g_audio_fast_returns, g_audio_sample_path_calls, g_audio_samples_total;
+/* LINDELANI_Z80_PC_HISTOGRAM_V1 */
+struct z80_pc_sample { unsigned short count; unsigned char opcode; unsigned char reserved; unsigned char context[16]; };
+static struct z80_pc_sample g_z80_pc_samples[65536];
+/* LINDELANI_Z80_PROFILE_READ_V1: mirror the interpreter's direct page-map path. */
+static inline uint8_t z80_profile_read(z80 *cpu, uint16_t addr)
+{
+    uint8_t *page = cpu->read_pages[addr >> 8];
+    return page ? page[addr & 0xFFu] : cpu->read_byte(cpu->userdata, addr);
+}
+/* LINDELANI_Z80_CONTEXT_TRACE_V2: context is retained per sampled PC. */
+static uint8_t g_z80_context_bytes[16];
+static unsigned int g_z80_context_valid;
+extern "C" void s18_audio_context_snapshot(unsigned int *bytes, unsigned int *valid)
+{
+    if (bytes) for (unsigned int i = 0; i < 16; ++i) bytes[i] = g_z80_context_bytes[i];
+    if (valid) *valid = g_z80_context_valid;
+    g_z80_context_valid = 0;
+}
+/* LINDELANI_Z80_JR_TRACE_V1: targeted trace of the hot JR NC at 01EF. */
+static unsigned int g_z80_jr_taken, g_z80_jr_not_taken;
+static unsigned int g_z80_jr_target, g_z80_jr_disp;
 extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps,
                                         unsigned int *total_us, unsigned int *calls,
                                         unsigned int *silent_samples, unsigned int *fm_samples,
-                                        unsigned int *pcm_samples)
+                                        unsigned int *pcm_samples,
+                                        unsigned int *hot_pc, unsigned int *hot_opcode,
+                                        unsigned int *hot_count,
+                                        unsigned int *jr_taken, unsigned int *jr_not_taken,
+                                        unsigned int *jr_target, unsigned int *jr_disp)
 {
     if (elapsed_us) *elapsed_us = (unsigned int)g_z80_profile_us;
     if (steps) *steps = (unsigned int)g_z80_profile_steps;
@@ -2317,6 +2803,31 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     if (silent_samples) *silent_samples = g_silent_sample_count;
     if (fm_samples) *fm_samples = g_fm_sample_count;
     if (pcm_samples) *pcm_samples = g_pcm_sample_count;
+    if (jr_taken) *jr_taken = g_z80_jr_taken;
+    if (jr_not_taken) *jr_not_taken = g_z80_jr_not_taken;
+    if (jr_target) *jr_target = g_z80_jr_target;
+    if (jr_disp) *jr_disp = g_z80_jr_disp;
+    if (hot_pc && hot_opcode && hot_count) {
+        for (unsigned int j = 0; j < 3; ++j) hot_pc[j] = hot_opcode[j] = hot_count[j] = 0;
+        for (unsigned int i = 0; i < 65536; ++i) {
+            const struct z80_pc_sample *e = &g_z80_pc_samples[i];
+            for (unsigned int j = 0; j < 3; ++j) if (e->count > hot_count[j]) {
+                for (unsigned int k = 2; k > j; --k) {
+                    hot_pc[k] = hot_pc[k-1]; hot_opcode[k] = hot_opcode[k-1]; hot_count[k] = hot_count[k-1];
+                }
+                hot_pc[j] = i; hot_opcode[j] = e->opcode; hot_count[j] = e->count; break;
+            }
+        }
+        if (hot_count[0] != 0) {
+            const struct z80_pc_sample *top = &g_z80_pc_samples[hot_pc[0]];
+            for (unsigned int i = 0; i < 16; ++i) g_z80_context_bytes[i] = top->context[i];
+            g_z80_context_valid = 1;
+        } else {
+            g_z80_context_valid = 0;
+        }
+    }
+    memset(g_z80_pc_samples, 0, sizeof(g_z80_pc_samples));
+    g_z80_jr_taken = g_z80_jr_not_taken = g_z80_jr_target = g_z80_jr_disp = 0;
     g_silent_sample_count = g_fm_sample_count = g_pcm_sample_count = 0;
     g_audio_fast_returns = g_audio_sample_path_calls = g_audio_samples_total = 0;
     g_z80_profile_us = 0;
@@ -2330,15 +2841,21 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         sound_text = sound_text.replace(global_anchor, global_new, 1)
         loop_anchor = """    while ((long)(audio->cpu.cyc - start) < cycles) {
         if (audio->i1.irq && audio->cpu.iff1) {"""
-        loop_new = """    struct audio_profile_scope {
+        loop_new = """    /* LINDELANI_AUDIO_PROFILE_SAMPLING_V1: one call in 32 is timed.
+     * Sampling avoids thousands of expensive gettimeofday calls per frame;
+     * sampled durations and instruction counts are scaled to estimate totals. */
+    struct audio_profile_scope {
+        bool active;
         unsigned long long start;
-        audio_profile_scope() : start(z80_profile_clock_us()) {}
+        explicit audio_profile_scope(bool sample)
+            : active(sample), start(sample ? z80_profile_clock_us() : 0) {}
         ~audio_profile_scope() {
-            g_audio_total_us += z80_profile_clock_us() - start;
-            g_audio_profile_calls++;
+            if (active)
+                g_audio_total_us += (z80_profile_clock_us() - start) * 32ull;
         }
-    } audio_profile;
-    unsigned long long z80_start_us = z80_profile_clock_us();
+    } audio_profile((g_audio_profile_sequence++ & LINDELANI_AUDIO_PROFILE_SAMPLE_MASK) == 0u);
+    g_audio_profile_calls++;
+    unsigned long long z80_start_us = audio_profile.active ? z80_profile_clock_us() : 0;
     unsigned long long z80_steps = 0;
     while ((long)(audio->cpu.cyc - start) < cycles) {
         if (audio->i1.irq && audio->cpu.iff1) {"""
@@ -2349,11 +2866,106 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     }
 
     /* Muted mode:"""
-        step_new = """        z80_step(&audio->cpu);
+        step_new = """        if (audio_profile.active) {
+            const unsigned int pc = audio->cpu.pc;
+            struct z80_pc_sample *e = &g_z80_pc_samples[pc];
+            e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
+            for (unsigned int i = 0; i < 16; ++i)
+                e->context[i] = z80_profile_read(&audio->cpu, (uint16_t)(pc - 4u + i));
+            if (e->count != 0xFFFFu) e->count++;
+        }
+        const unsigned int trace_jr = audio_profile.active &&
+            audio->cpu.pc == 0x01EFu &&
+            audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)audio->cpu.pc) == 0x30u;
+        unsigned int jr_target = 0, jr_disp = 0;
+        if (trace_jr) {
+            jr_disp = audio->cpu.read_byte(audio->cpu.userdata, (uint16_t)(audio->cpu.pc + 1u));
+            jr_target = (unsigned int)((uint16_t)(audio->cpu.pc + 2u + (int8_t)jr_disp));
+            g_z80_jr_target = jr_target;
+            g_z80_jr_disp = jr_disp;
+        }
+        /* LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1 */
+        if (audio->cpu.nmi_pending ||
+            (audio->cpu.int_pending && audio->cpu.iff1)) {
+            z80_step(&audio->cpu);
+        } else if (audio->cpu.pc == 0x01EAu &&
+                   !audio->cpu.iff_delay &&
+                   !audio->cpu.int_pending && !audio->cpu.nmi_pending &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EAu) == 0x3Eu &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EBu) == 0xFFu &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01ECu) == 0xDBu &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EDu) == 0x80u &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EEu) == 0x1Fu &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01EFu) == 0x30u &&
+                   audio->cpu.read_byte(audio->cpu.userdata, 0x01F0u) == 0xF9u) {
+            /* LINDELANI_YM1_TIMER_A_POLL_FASTPATH_V1
+             * This exact loop is LD A,FF / IN A,(80) / RRA / JR NC,-7.
+             * YM timers are advanced only after this Z80 cycle slice (i1.tick),
+             * so Timer-A status cannot change while this loop is being run.
+             * Batch only when status bit 0 is clear; preserve the final Z80
+             * register/flag state, refresh counter and exact 34-T-state loops. */
+            const uint8_t timer_status = audio->ym1.read(0);
+            if ((timer_status & 1u) == 0u) {
+                const unsigned long remaining =
+                    (unsigned long)(cycles - (long)(audio->cpu.cyc - start));
+                const unsigned long iterations = (remaining + 33ul) / 34ul;
+                if (iterations) {
+                    const uint8_t result = (uint8_t)((timer_status >> 1) |
+                        ((iterations == 1ul && audio->cpu.cf) ? 0x80u : 0u));
+                    audio->cpu.a = result;
+                    audio->cpu.cf = 0;
+                    audio->cpu.nf = 0;
+                    audio->cpu.hf = 0;
+                    audio->cpu.xf = (result >> 3) & 1u;
+                    audio->cpu.yf = (result >> 5) & 1u;
+                    audio->cpu.pc = 0x01EAu;
+                    audio->cpu.mem_ptr = 0x01EAu;
+                    audio->cpu.r = (uint8_t)((audio->cpu.r & 0x80u) |
+                        ((audio->cpu.r + iterations * 4ul) & 0x7Fu));
+                    audio->cpu.cyc += iterations * 34ul;
+                    z80_steps += iterations * 4ul;
+                    g_z80_jr_taken += (unsigned int)iterations;
+                    g_z80_jr_target = 0x01EAu;
+                    g_z80_jr_disp = 0xF9u;
+                    audio->diag_ym1_status = timer_status;
+                    audio->diag_ym1_reads += (unsigned int)iterations;
+                    audio->diag_ym1_low += (unsigned int)iterations;
+                    continue;
+                }
+            }
+            if (audio_profile.active &&
+                !(audio->cpu.pc >= 0x01EAu && audio->cpu.pc <= 0x01F0u)) {
+                const unsigned int pc = audio->cpu.pc;
+                struct z80_pc_sample *e = &g_z80_pc_samples[pc];
+                e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
+                for (unsigned int i = 0; i < 16; ++i)
+                    e->context[i] = z80_profile_read(&audio->cpu, (uint16_t)(pc - 4u + i));
+                if (e->count != 0xFFFFu) e->count++;
+            }
+            (void)z80_step_no_interrupts(&audio->cpu);
+        } else {
+            if (audio_profile.active) {
+                const unsigned int pc = audio->cpu.pc;
+                struct z80_pc_sample *e = &g_z80_pc_samples[pc];
+                e->opcode = z80_profile_read(&audio->cpu, (uint16_t)pc);
+                for (unsigned int i = 0; i < 16; ++i)
+                    e->context[i] = z80_profile_read(&audio->cpu, (uint16_t)(pc - 4u + i));
+                if (e->count != 0xFFFFu) e->count++;
+            }
+            (void)z80_step_no_interrupts(&audio->cpu);
+        }
+        if (trace_jr && audio->cpu.pc != 0x01EAu) {
+            /* The non-taken branch exits the timer polling loop. */
+            g_z80_jr_not_taken++;
+        } else if (trace_jr) {
+            g_z80_jr_taken++;
+        }
         z80_steps++;
     }
-    g_z80_profile_us += z80_profile_clock_us() - z80_start_us;
-    g_z80_profile_steps += z80_steps;
+    if (audio_profile.active) {
+        g_z80_profile_us += (z80_profile_clock_us() - z80_start_us) * 32ull;
+        g_z80_profile_steps += z80_steps * 32ull;
+    }
 
     /* Muted mode:"""
         if sound_text.count(step_anchor) != 1:
@@ -2372,13 +2984,14 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
     verified_sound = sound_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_PHASE_PROFILE_V1" not in verified_sound
-            or "g_z80_profile_steps += z80_steps;" not in verified_sound
+            or "g_z80_profile_steps += z80_steps * 32ull;" not in verified_sound
             or "struct audio_profile_scope" not in verified_sound
-            or "g_audio_total_us += z80_profile_clock_us() - start;" not in verified_sound
+            or "g_audio_total_us += (z80_profile_clock_us() - start) * 32ull;" not in verified_sound
             or "g_audio_profile_calls++;" not in verified_sound
-            or "~audio_profile_scope()" not in verified_sound):
+            or "~audio_profile_scope()" not in verified_sound
+            or "LINDELANI_AUDIO_PROFILE_SAMPLING_V1" not in verified_sound):
         raise RuntimeError("Z80/audio total profiler verification failed after writing sound.cpp.")
-    print("VERIFIED: Z80 loop time, total audio routine time and call count are aggregated for the frame.")
+    print("VERIFIED: Z80 and audio timing are sampled 1-in-32 to minimise profiler overhead; call counts remain exact.")
 
     # Skip expensive YM3438/RF5C68 sample generation when the sound board has
     # no keyed FM operators, no DAC output and no enabled PCM channels. Keep
@@ -2539,6 +3152,10 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
     # the full step is retained for pending NMI/accepted maskable interrupts.
     if "LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1" not in verified_sound:
         step_anchor = """        z80_step(&audio->cpu);
+        if (trace_jr) {
+            if (audio->cpu.pc == jr_target) g_z80_jr_taken++;
+            else g_z80_jr_not_taken++;
+        }
         z80_steps++;"""
         step_replacement = """        /* LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1 */
         if (audio->cpu.nmi_pending ||
@@ -2547,17 +3164,127 @@ extern "C" void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *s
         } else {
             (void)z80_step_no_interrupts(&audio->cpu);
         }
+        if (trace_jr) {
+            if (audio->cpu.pc == jr_target) g_z80_jr_taken++;
+            else g_z80_jr_not_taken++;
+        }
         z80_steps++;"""
         if sound_text.count(step_anchor) != 1:
-            raise RuntimeError("Cannot install Z80 scheduler fast path: instruction-step anchor changed.")
+            raise RuntimeError("Cannot install Z80 scheduler fast path: combined hotspot/scheduler anchor changed.")
         sound_text = sound_text.replace(step_anchor, step_replacement, 1)
         sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
         verified_sound = sound_source.read_text(encoding="utf-8")
     if ("LINDELANI_Z80_SCHEDULER_IRQ_FASTPATH_V1" not in verified_sound
             or "(void)z80_step_no_interrupts(&audio->cpu);" not in verified_sound
-            or "audio->cpu.nmi_pending ||" not in verified_sound):
+            or "audio->cpu.nmi_pending ||" not in verified_sound
+            or "LINDELANI_YM1_TIMER_A_POLL_FASTPATH_V1" not in verified_sound
+            or "audio->cpu.cyc += iterations * 34ul;" not in verified_sound
+            or "g_z80_jr_taken += (unsigned int)iterations;" not in verified_sound):
         raise RuntimeError("Z80 scheduler fast-path verification failed.")
     print("VERIFIED: Z80 interrupt arbitration is skipped on ordinary instructions.")
+
+    # Capture the YM1 Timer-A polling state without changing emulation timing.
+    if "LINDELANI_YM1_TIMER_TRACE_V1" not in verified_sound:
+        state_anchor = """    int64_t z80_remaining = 0;"""
+        state_new = """    int64_t z80_remaining = 0;
+
+    /* LINDELANI_YM1_TIMER_TRACE_V1 */
+    uint8_t diag_ym1_timer_a_hi = 0, diag_ym1_timer_a_lo = 0, diag_ym1_timer_ctrl = 0;
+    uint8_t diag_ym1_status = 0, diag_ym1_prev_bit = 0;
+    bool diag_ym1_have_prev = false;
+    unsigned int diag_ym1_reads = 0, diag_ym1_low = 0, diag_ym1_high = 0;
+    unsigned int diag_ym1_transitions = 0, diag_ym1_last_delta = 0;
+    unsigned int diag_ym1_last_transition_cycle = 0;"""
+        if sound_text.count(state_anchor) != 1:
+            raise RuntimeError("Cannot install YM1 timer trace: audio-state anchor changed.")
+        sound_text = sound_text.replace(state_anchor, state_new, 1)
+        read_anchor = """    case 0x80: return a->ym1.read(port & 3);"""
+        read_new = """    case 0x80: {
+        uint8_t status = a->ym1.read(port & 3);
+        if ((port & 3u) == 0u) {
+            unsigned int bit = status & 1u;
+            a->diag_ym1_status = status;
+            a->diag_ym1_reads++;
+            if (bit) a->diag_ym1_high++; else a->diag_ym1_low++;
+            if (!a->diag_ym1_have_prev || bit != a->diag_ym1_prev_bit) {
+                if (a->diag_ym1_have_prev) {
+                    a->diag_ym1_last_delta =
+                        (unsigned int)(a->cpu.cyc - a->diag_ym1_last_transition_cycle);
+                    a->diag_ym1_transitions++;
+                }
+                a->diag_ym1_prev_bit = (uint8_t)bit;
+                a->diag_ym1_last_transition_cycle = a->cpu.cyc;
+                a->diag_ym1_have_prev = true;
+            }
+        }
+        return status;
+    }"""
+        if sound_text.count(read_anchor) != 1:
+            raise RuntimeError("Cannot install YM1 timer trace: status-read anchor changed.")
+        sound_text = sound_text.replace(read_anchor, read_new, 1)
+        reg_anchor = """            uint8_t reg = a->ym_addr[chip][bank];
+            if (bank == 0 && reg == 0x28) {"""
+        reg_new = """            uint8_t reg = a->ym_addr[chip][bank];
+            if (chip == 0u && bank == 0u) {
+                if (reg == 0x24) a->diag_ym1_timer_a_hi = data;
+                else if (reg == 0x25) a->diag_ym1_timer_a_lo = data & 3u;
+                else if (reg == 0x27) a->diag_ym1_timer_ctrl = data;
+            }
+            if (bank == 0 && reg == 0x28) {"""
+        if sound_text.count(reg_anchor) != 1:
+            raise RuntimeError("Cannot install YM1 timer trace: register-write anchor changed.")
+        sound_text = sound_text.replace(reg_anchor, reg_new, 1)
+        snapshot_anchor = """static uint8_t rf_mem_read(s18_audio *a, uint16_t addr);"""
+        snapshot_new = snapshot_anchor + """
+
+extern "C" void s18_audio_timer_snapshot(unsigned int *timer_value,
+                                           unsigned int *control,
+                                           unsigned int *status,
+                                           unsigned int *timer_remaining,
+                                           unsigned int *reads,
+                                           unsigned int *low_reads,
+                                           unsigned int *high_reads,
+                                           unsigned int *transitions,
+                                           unsigned int *transition_delta)
+{
+    s18_audio *a = g_audio;
+    if (!a) {
+        if (timer_value) *timer_value = 0;
+        if (control) *control = 0;
+        if (status) *status = 0;
+        if (timer_remaining) *timer_remaining = 0xffffffffu;
+        if (reads) *reads = 0;
+        if (low_reads) *low_reads = 0;
+        if (high_reads) *high_reads = 0;
+        if (transitions) *transitions = 0;
+        if (transition_delta) *transition_delta = 0;
+        return;
+    }
+    if (timer_value) *timer_value =
+        ((((unsigned int)a->diag_ym1_timer_a_hi << 2) | a->diag_ym1_timer_a_lo) & 0x3ffu);
+    if (control) *control = a->diag_ym1_timer_ctrl;
+    if (status) *status = a->diag_ym1_status;
+    if (timer_remaining) *timer_remaining = (unsigned int)a->i1.timer[0];
+    if (reads) *reads = a->diag_ym1_reads;
+    if (low_reads) *low_reads = a->diag_ym1_low;
+    if (high_reads) *high_reads = a->diag_ym1_high;
+    if (transitions) *transitions = a->diag_ym1_transitions;
+    if (transition_delta) *transition_delta = a->diag_ym1_last_delta;
+    a->diag_ym1_reads = a->diag_ym1_low = a->diag_ym1_high = 0;
+    a->diag_ym1_transitions = a->diag_ym1_last_delta = 0;
+}"""
+        if sound_text.count(snapshot_anchor) != 1:
+            raise RuntimeError("Cannot install YM1 timer trace: snapshot insertion anchor changed.")
+        sound_text = sound_text.replace(snapshot_anchor, snapshot_new, 1)
+        sound_source.write_text(sound_text, encoding="utf-8", newline="\n")
+        verified_sound = sound_source.read_text(encoding="utf-8")
+    if ("LINDELANI_YM1_TIMER_TRACE_V1" not in verified_sound
+            or "a->ym1.read(port & 3)" not in verified_sound
+            or "a->i1.timer[0]" not in verified_sound
+            or "diag_ym1_timer_ctrl = data" not in verified_sound
+            or "diag_ym1_last_delta" not in verified_sound):
+        raise RuntimeError("YM1 Timer-A trace verification failed after writing sound.cpp.")
+    print("VERIFIED: YM1 Timer-A register writes, status transitions and timer countdown are traced without changing emulation.")
 
     # The parity LUT was benchmarked and did not materially reduce Z80 time.
     # Restore the pinned public interpreter so the next test isolates the
@@ -3154,7 +3881,9 @@ static unsigned long long g_cpu_compiled_us, g_cpu_mcu_us, g_cpu_sound_us;
 static unsigned int g_cpu_phase_calls, g_cpu_sound_calls;
 extern void naomi_cpu_phase_update(unsigned int compiled_us, unsigned int mcu_us, unsigned int sound_us);
 extern void naomi_z80_phase_update(unsigned int elapsed_us, unsigned int steps, unsigned int total_us, unsigned int calls, unsigned int silent_samples, unsigned int fm_samples, unsigned int pcm_samples);
-extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples);
+extern void naomi_z80_hotspots_update(unsigned int *pcs, unsigned int *ops, unsigned int *counts, unsigned int jr_taken, unsigned int jr_not_taken, unsigned int jr_target, unsigned int jr_disp, unsigned int *context, unsigned int context_valid);
+extern void s18_audio_context_snapshot(unsigned int *bytes, unsigned int *valid);
+extern void s18_audio_profile_take(unsigned int *elapsed_us, unsigned int *steps, unsigned int *total_us, unsigned int *calls, unsigned int *silent_samples, unsigned int *fm_samples, unsigned int *pcm_samples, unsigned int *hot_pc, unsigned int *hot_opcode, unsigned int *hot_count, unsigned int *jr_taken, unsigned int *jr_not_taken, unsigned int *jr_target, unsigned int *jr_disp);
 static unsigned long long cpu_profile_clock_us(void)
 {
     struct timeval tv;
@@ -3172,9 +3901,7 @@ static unsigned long long cpu_profile_clock_us(void)
                   s18_mcu_run(m->mcu, slice);
                   g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
         audio_call = "                s18_audio_run(m->audio, (slice * 8) / 10);"
-        audio_repl = """                { unsigned long long t = cpu_profile_clock_us();
-                  s18_audio_run(m->audio, (slice * 8) / 10);
-                  g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
+        audio_repl = """                { s18_audio_run(m->audio, (slice * 8) / 10); g_cpu_sound_calls++; }"""
         if glue_text.count(mcu_call) != 3 or glue_text.count(audio_call) != 3:
             raise RuntimeError("Cannot install CPU phase profiler: reset/stopped peripheral call sites changed.")
         glue_text = glue_text.replace(mcu_call, mcu_repl)
@@ -3187,9 +3914,7 @@ static unsigned long long cpu_profile_clock_us(void)
         ran_mcu_repl = """            { unsigned long long t = cpu_profile_clock_us();
               s18_mcu_run(m->mcu, ran);
               g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
-        ran_audio_repl = """            { unsigned long long t = cpu_profile_clock_us();
-              s18_audio_run(m->audio, (ran * 8) / 10);
-              g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
+        ran_audio_repl = """            { s18_audio_run(m->audio, (ran * 8) / 10); g_cpu_sound_calls++; }"""
         if glue_text.count(ran_mcu) != 1 or glue_text.count(ran_audio) != 1:
             raise RuntimeError("Cannot install CPU phase profiler: interpreter peripheral call sites changed.")
         glue_text = glue_text.replace(ran_mcu, ran_mcu_repl, 1)
@@ -3207,9 +3932,7 @@ static unsigned long long cpu_profile_clock_us(void)
         normal_mcu_repl = """                { unsigned long long t = cpu_profile_clock_us();
                   s18_mcu_run(m->mcu, spent);
                   g_cpu_mcu_us += cpu_profile_clock_us() - t; }"""
-        normal_audio_repl = """                { unsigned long long t = cpu_profile_clock_us();
-                  s18_audio_run(m->audio, (spent * 8) / 10);
-                  g_cpu_sound_us += cpu_profile_clock_us() - t; g_cpu_sound_calls++; }"""
+        normal_audio_repl = """                { s18_audio_run(m->audio, (spent * 8) / 10); g_cpu_sound_calls++; }"""
         if glue_text.count(normal_mcu) != 1 or glue_text.count(normal_audio) != 1:
             raise RuntimeError("Cannot install CPU phase profiler: active peripheral call sites changed.")
         glue_text = glue_text.replace(normal_mcu, normal_mcu_repl, 1)
@@ -3220,14 +3943,22 @@ static unsigned long long cpu_profile_clock_us(void)
         finish_repl = """    mw68k_to_musashi(&g_rec);
     profile_report();
     if (++g_cpu_phase_calls >= 2u) {
-        naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
-                               (unsigned int)g_cpu_mcu_us,
-                               (unsigned int)g_cpu_sound_us);
         { unsigned int z80_us = 0, z80_steps = 0, audio_us = 0, audio_calls = 0;
           unsigned int silent_samples = 0, fm_samples = 0, pcm_samples = 0;
+          unsigned int hot_pc[3] = {0}, hot_opcode[3] = {0}, hot_count[3] = {0};
+          unsigned int jr_taken = 0, jr_not_taken = 0, jr_target = 0, jr_disp = 0;
+          unsigned int z80_context[16] = {0}, z80_context_valid = 0;
+          s18_audio_context_snapshot(z80_context, &z80_context_valid);
           s18_audio_profile_take(&z80_us, &z80_steps, &audio_us, 0,
-                                 &silent_samples, &fm_samples, &pcm_samples);
+                                 &silent_samples, &fm_samples, &pcm_samples,
+                                 hot_pc, hot_opcode, hot_count,
+                                 &jr_taken, &jr_not_taken, &jr_target, &jr_disp);
+          naomi_z80_hotspots_update(hot_pc, hot_opcode, hot_count,
+                                    jr_taken, jr_not_taken, jr_target, jr_disp,
+                                    z80_context, z80_context_valid);
           audio_calls = g_cpu_sound_calls;
+          naomi_cpu_phase_update((unsigned int)g_cpu_compiled_us,
+                                 (unsigned int)g_cpu_mcu_us, audio_us);
           naomi_z80_phase_update(z80_us, z80_steps, audio_us, audio_calls,
                                  silent_samples, fm_samples, pcm_samples); }
         g_cpu_compiled_us = g_cpu_mcu_us = g_cpu_sound_us = 0;
@@ -3241,6 +3972,8 @@ static unsigned long long cpu_profile_clock_us(void)
         glue_text = glue_text.replace(finish_anchor, finish_repl, 1)
     if "LINDELANI_CPU_PHASE_PROFILE_V1" not in glue_text:
         raise RuntimeError("CPU phase profiler marker missing.")
+    if "g_cpu_sound_us += cpu_profile_clock_us()" in glue_text:
+        raise RuntimeError("Per-call outer audio timing was not removed; profiler overhead would remain.")
     print("VERIFIED: compiled 68000, MCU and sound-board execution are timed separately.")
     if "LINDELANI_RUNTIME_PROFILE_V2" not in glue_text:
         raise RuntimeError("Runtime profiler marker missing after instrumentation.")
